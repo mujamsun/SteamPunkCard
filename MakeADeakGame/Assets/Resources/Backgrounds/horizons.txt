@@ -1,0 +1,14 @@
+battle_act1=0.664
+battle_act1_boss=0.727
+battle_act1_elite=0.688
+battle_act2=0.699
+battle_act2_boss=0.723
+battle_final=0.676
+battle_training=0.695
+event_engineer=0.785
+event_freight=0.820
+event_shop=0.742
+event_spring=0.812
+event_workshop=0.754
+screen_hub=0.617
+screen_map=0.023

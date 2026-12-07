@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace SteamPunkCard.Battle.View
+{
+    /// <summary>
+    /// 여정이 끝날 때 세이브 데이터로 남길 전투원을 고르는 창 (2026-11-29).
+    /// 고른 전투원은 세이브 데이터 하나씩, 고르지 않은 전투원은 1명당 영혼석 1개. [저장하고 끝내기]를 누르면 onDone
+    /// </summary>
+    public static class SaveSelect
+    {
+        /// <summary>지금 떠 있는 선택 창 (같은 창이 겹쳐 뜨지 않게)</summary>
+        static GameObject openRoot;
+
+        public static void Open(RectTransform layer, RunState run, Action onDone)
+        {
+            if (run == null || run.IsPrototype || run.IsTutorial || run.SaveSettled) { onDone?.Invoke(); return; } // 튜토리얼 · 이미 정산한 여정은 묻지 않음
+            if (openRoot != null) return; // 이미 떠 있음 (끝내기 버튼을 연달아 눌러도 창은 하나)
+            var picked = run.Party.Select(_ => true).ToList();
+            string partyName = PartyName(run);
+            var now = DateTime.Now;
+            var saves = run.Party.Select(ch => CharSave.From(run, ch, partyName, now)).ToList();
+            // 영혼석은 30층(1막 + 2막)을 모두 돌파한 여정에서만 생김 (2026-11-30 사용자 요청). 그 전에 끝나면 남기지 않은 전투원은 그냥 사라짐
+            bool stonesAllowed = run.Map != null && run.Map.JourneyCleared;
+            GameObject root = null;
+
+            void Build()
+            {
+                if (root != null) Object.Destroy(root);
+                var dim = UIKit.Img("SaveSelect", layer, null, new Color(0, 0, 0, 0.8f));
+                UIKit.Stretch(dim.rectTransform); MobileUI.Bleed(dim); // 넓은 화면: 무대 밖 좌우까지 덮음
+                dim.raycastTarget = true;
+                root = dim.gameObject;
+                openRoot = root;
+                const float W = 1240f, H = 640f;
+                var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true).rectTransform;
+                UIKit.Place(panel, new Vector2(960, 540), new Vector2(W, H));
+                MenuKit.Label(panel, "여정 끝 · 세이브 데이터", MenuKit.Title, MenuKit.Text, new Vector2(W / 2, H - 50), new Vector2(W - 60, 44), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
+                int stones = picked.Count(p => !p);
+                string stoneLine = stonesAllowed
+                    ? $"30층을 모두 돌파했어요! 고르지 않은 전투원은 1명당 <color={MenuKit.AccentHex}>영혼석 1개</color>가 돼요 (지금 {stones}개)."
+                    : $"고르지 않은 전투원은 기록 없이 사라져요. <color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요.</color>";
+                MenuKit.Label(panel, $"남길 전투원을 고르세요. 전투원의 카드 · 장비 · 강화 · 공용 카드가 기록돼요.\n{stoneLine}",
+                    MenuKit.Body, MenuKit.Text2, new Vector2(W / 2, H - 112), new Vector2(W - 80, 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+
+                const float tileW = 270f, tileH = 300f, gap = 18f;
+                float x0 = (W - run.Party.Count * tileW - (run.Party.Count - 1) * gap) / 2f;
+                for (int i = 0; i < run.Party.Count; i++)
+                {
+                    int idx = i;
+                    var ch = run.Party[i];
+                    bool on = picked[i];
+                    var tile = MenuKit.Tile(panel, new Vector2(x0 + i * (tileW + gap), 130), new Vector2(tileW, tileH), on ? MenuKit.Surface3 : MenuKit.Surface,
+                        () => { picked[idx] = !picked[idx]; Build(); });
+                    UIKit.Place(CharacterArt.Portrait(tile, ch, 110), new Vector2(tileW / 2, tileH - 80), new Vector2(110, 110));
+                    MenuKit.Label(tile, (on ? $"<color=#7CFF9B>■</color> " : "□ ") + ch.Name, MenuKit.Headline, on ? MenuKit.Text : MenuKit.Text3,
+                        new Vector2(tileW / 2, tileH - 160), new Vector2(tileW - 20, 32), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
+                    var s = saves[i];
+                    MenuKit.Label(tile, on ? $"카드 {s.CardCount}장 · 장비 {s.equips.Count}개\n강화 {s.epiphanies.Count(e => e.epiphany)}종 · 공용 {s.commons.Count}장" : stonesAllowed ? $"<color={MenuKit.AccentHex}>영혼석 1개로</color>" : $"<color={MenuKit.Text3Hex}>남기지 않음</color>",
+                        MenuKit.Caption, MenuKit.Text2, new Vector2(tileW / 2, 60), new Vector2(tileW - 20, 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+                }
+
+                MenuKit.Button(panel, "저장하고 끝내기", MenuKit.Kind.Primary, new Vector2(W - 40, 62), new Vector2(320, 64), () =>
+                {
+                    if (run.SaveSettled) return; // 같은 여정을 두 번 정산하지 않음 (영혼석으로 바꾼 전투원이 저장까지 되던 버그)
+                    run.SaveSettled = true;
+                    var book = SaveStore.Load();
+                    for (int i = 0; i < saves.Count; i++)
+                        if (picked[i]) book.saves.Add(saves[i]);  // 고른 전투원만 저장
+                        else if (stonesAllowed) book.soulStones++; // 남기지 않은 전투원: 30층을 모두 돌파했을 때만 영혼석 (저장은 하지 않음)
+                    SaveStore.Save(book);
+                    Object.Destroy(root);
+                    openRoot = null;
+                    onDone?.Invoke();
+                }, new Vector2(1, 0.5f), 22);
+            }
+
+            Build();
+        }
+
+        static string PartyName(RunState run)
+        {
+            if (run.PartySlot < 0) return "";
+            var book = PartyStore.Load();
+            return run.PartySlot < book.parties.Count ? book.parties[run.PartySlot].name : "";
+        }
+    }
+}

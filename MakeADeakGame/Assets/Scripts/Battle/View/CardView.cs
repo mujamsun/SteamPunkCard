@@ -1,0 +1,562 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace SteamPunkCard.Battle.View
+{
+    /// <summary>카드 한 장의 화면 표현. 위치는 BattleView가 정한 목표로 부드럽게 따라감.</summary>
+    public class CardView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler,
+        IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerDownHandler, IPointerUpHandler
+    {
+        public enum Mode { Hidden, Hand, Dragging, Flying }
+
+        public static readonly Vector2 Size = new Vector2(160, 228);
+        /// <summary>카드 위 얼굴 핀 지름 (2026-11-29)</summary>
+        public const float PinSize = 38f;
+
+        public CardInstance Card;
+        public Mode State = Mode.Hidden;
+        public Vector2 TargetPos;
+        public float TargetScale = 1f;
+        public float TargetRot;
+        public float Delay;            // 손에 들어오기 전 대기 (연속 드로우 연출용)
+        public float FlyScale = 1f;    // Flying 상태에서 코루틴이 정하는 크기
+
+        BattleView owner;
+        RectTransform rt;
+        CanvasGroup group;
+        GameObject face;
+        Image back, border, dim, noCostBand, glow;
+        Text costText, nameText, ownerText, tagText, epiText;
+        Outline borderOutline;
+        RectTransform costCircle;
+        float flip = 1f;              // 가로 스케일 (뒤집기 연출)
+        bool faceUp = true;
+        bool dragged;
+        bool pendingGlow;
+        Color glowBase;               // 바깥 빛의 원래 색 (카드 색). 맥동이 끝나면 이 색으로 되돌림
+        bool heatOn;
+        RectTransform arcLayer;
+
+        /// <summary>
+        /// 손에 있는 동안 바깥 빛을 이 색으로 (알파 0이면 끔). 카스틸 포신 예열 맥동 (CastilFx가 매 프레임 정함, 2026-11-28).
+        /// 강화 대기 반짝임이 있으면 그쪽이 먼저. 손을 떠나면 원래 색으로 돌아감
+        /// </summary>
+        [System.NonSerialized] public Color HeatGlow;
+        /// <summary>HeatGlow가 켜져 있는 동안 바깥 빛의 크기 (카드 크기 배수, 원래 1.6). 카스틸 맥동이 매 프레임 정함</summary>
+        [System.NonSerialized] public float HeatGlowScale = 1.6f;
+
+        public RectTransform Rt => rt;
+
+        /// <summary>코스트 원 바로 뒤에 깔리는 자리 (로제타 압력 조절로 0이 된 카드의 밸브 고리). 처음 부를 때 만듦</summary>
+        public RectTransform CostBackLayer()
+        {
+            if (costBack != null) return costBack;
+            costBack = UIKit.Rect("CostBack", face.transform);
+            UIKit.Place(costBack, CostLocalPos, new Vector2(42, 42));
+            costBack.SetSiblingIndex(costCircle.GetSiblingIndex());
+            return costBack;
+        }
+        RectTransform costBack;
+
+        /// <summary>NO COST 띠 색 (null이면 원래 빨강). 로제타가 0으로 만든 카드는 금빛</summary>
+        public void SetNoCostColor(Color? c) => noCostBand.color = c ?? new Color(0.85f, 0.12f, 0.15f, 0.92f);
+
+        /// <summary>카드 원화 영역(위쪽 55%)만 보이게 자르는 자리. 카스틸 포신 예열 중인 피해 카드의 불티 · 탄 궤적이 여기 그려짐 (2026-11-29) (처음 부를 때 만듦)</summary>
+        public RectTransform ArcLayer()
+        {
+            if (arcLayer != null) return arcLayer;
+            arcLayer = UIKit.Rect("Arcs", face.transform);
+            UIKit.Place(arcLayer, new Vector2(80, Size.y * 0.45f + 2f), new Vector2(Size.x - 8f, Size.y * 0.55f - 6f), new Vector2(0.5f, 0f));
+            arcLayer.gameObject.AddComponent<RectMask2D>();
+            return arcLayer;
+        }
+
+        public static CardView Create(BattleView owner, Transform parent, CardInstance card)
+        {
+            var rt = UIKit.Rect("Card_" + card.Def.Name, parent);
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = Size;
+            var v = rt.gameObject.AddComponent<CardView>();
+            v.owner = owner;
+            v.rt = rt;
+            v.Card = card;
+            v.Build();
+            return v;
+        }
+
+        /// <summary>
+        /// 전투 밖(파티 고르기 화면 카드 설명)에서 보여 줄 카드 (2026-11-23). 전투에서 보이는 카드와 같은 모양,
+        /// 코스트는 기본값. 입력을 받지 않고 손패처럼 위치를 따라가지도 않음 (owner 없음)
+        /// </summary>
+        public static CardView CreatePreview(Transform parent, CardDef def, float scale)
+        {
+            var v = Create(null, parent, new CardInstance { Def = def, Zone = Zone.Deck });
+            v.State = Mode.Flying;          // Update가 크기만 FlyScale로 맞춤
+            v.FlyScale = scale;
+            v.rt.localScale = new Vector3(scale, scale, 1f);
+            v.SetRaycast(false);            // 스크롤을 막지 않게
+            v.dim.gameObject.SetActive(false);
+            v.noCostBand.gameObject.SetActive(false);
+            return v;
+        }
+
+        void Build()
+        {
+            group = gameObject.AddComponent<CanvasGroup>();
+            var def = Card.Def;
+            var col = UIKit.CardColorOf(def.Color);
+            var ownerCol = def.IsDerivative ? Color.Lerp(col, Color.white, 0.25f) : UIKit.Hex(OwnerRgb(def.Owner));
+
+            glowBase = col;
+            glow = UIKit.Img("Glow", transform, UIKit.Glow, new Color(col.r, col.g, col.b, 0f));
+            UIKit.Place(glow.rectTransform, Size / 2f, Size * 1.6f);
+
+            border = UIKit.Img("Border", transform, UIKit.RoundRect, def.IsDerivative ? Color.Lerp(col, Color.white, 0.35f) : col, true);
+            UIKit.Stretch(border.rectTransform);
+            border.raycastTarget = true;
+            borderOutline = UIKit.AddOutline(border, new Color(1f, 0.85f, 0.3f, 0f), 3f);
+
+            face = UIKit.Rect("Face", transform).gameObject;
+            UIKit.Stretch((RectTransform)face.transform);
+
+            var inner = UIKit.Img("Inner", face.transform, UIKit.RoundRect, UIKit.Neutral(0x1A1C23), true);
+            UIKit.Stretch(inner.rectTransform, 4);
+
+            var art = UIKit.Img("Art", face.transform, UIKit.RoundRect, new Color(ownerCol.r, ownerCol.g, ownerCol.b, def.IsDerivative ? 0.35f : 0.55f), true);
+            UIKit.Place(art.rectTransform, new Vector2(80, 148), new Vector2(148, 148));
+
+            var initial = UIKit.Label("Initial", art.transform, def.IsDerivative ? "◆" : OwnerInitial(def.Owner), 96, new Color(1, 1, 1, 0.16f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(initial.rectTransform);
+
+            var diamondShadow = UIKit.Img("DiamondShadow", face.transform, UIKit.Diamond, new Color(0, 0, 0, 0.55f));
+            UIKit.Place(diamondShadow.rectTransform, new Vector2(80, 108), new Vector2(78, 78));
+            var diamond = UIKit.Img("Diamond", face.transform, UIKit.Diamond, col);
+            UIKit.Place(diamond.rectTransform, new Vector2(80, 110), new Vector2(64, 64));
+            var diamondCore = UIKit.Img("DiamondCore", face.transform, UIKit.Diamond, new Color(1, 1, 1, 0.55f));
+            UIKit.Place(diamondCore.rectTransform, new Vector2(80, 110), new Vector2(24, 24));
+
+            // 카드 원화 (2026-11-23): 그림이 있으면 카드 전체에 깔고, 색 네모 · 머리글자 · 가운데 마름모는 숨김 (색은 테두리로 보임).
+            // 이름 · 주인 글자가 읽히게 아래쪽을 어둡게
+            var illust = CharacterArt.Card(def);
+            if (illust != null)
+            {
+                inner.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+                var pic = UIKit.Img("Illust", inner.transform, illust, Color.white);
+                UIKit.Stretch(pic.rectTransform);
+                // 2026-11-23: 아래 절반을 딱 끊기게 덮던 것 → 아래 1/4 남짓만, 위로 갈수록 부드럽게 옅어지게 (이름 · 주인 글자 자리만)
+                var shade = UIKit.Img("Shade", inner.transform, UIKit.FadeUp, new Color(0, 0, 0, 0.8f));
+                UIKit.Place(shade.rectTransform, new Vector2(76, 0), new Vector2(152, 66), new Vector2(0.5f, 0f));
+                art.gameObject.SetActive(false);
+                diamondShadow.gameObject.SetActive(false);
+                diamond.gameObject.SetActive(false);
+                diamondCore.gameObject.SetActive(false);
+            }
+
+            noCostBand = UIKit.Img("NoCost", face.transform, null, new Color(0.85f, 0.12f, 0.15f, 0.92f));
+            UIKit.Place(noCostBand.rectTransform, new Vector2(80, 66), new Vector2(152, 20));
+            var nc = UIKit.Label("Text", noCostBand.transform, "NO COST", 14, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(nc.rectTransform);
+
+            nameText = UIKit.Label("Name", face.transform, def.Name, 20, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(nameText.rectTransform, new Vector2(80, 40), new Vector2(150, 28));
+            UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.8f), 1.5f);
+
+            ownerText = UIKit.Label("Owner", face.transform, def.OnDrawn != null ? "파생 · 뽑히면 발동" : def.IsDerivative ? "파생 · 사용 시 소멸" : OwnerName(def.Owner), 13, new Color(0.75f, 0.77f, 0.82f));
+            UIKit.Place(ownerText.rectTransform, new Vector2(80, 18), new Vector2(150, 18));
+
+            // 손패 카드 위 얼굴 핀 (2026-11-29, 아트 가이드 §5): 누구 카드인지 위쪽 가장자리에 둥근 얼굴. 그림이 없으면 이름 첫 글자
+            var ownerCh = string.IsNullOrEmpty(def.Owner) ? null : CardLibrary.Character(def.Owner);
+            if (ownerCh != null)
+            {
+                var pin = CharacterArt.Portrait(face.transform, ownerCh, PinSize);
+                UIKit.Place(pin, new Vector2(Size.x / 2, Size.y + PinSize * 0.18f), new Vector2(PinSize, PinSize));
+                foreach (var g in pin.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+                var pinRing = UIKit.Img("PinRing", pin, UIKit.Ring, new Color(0, 0, 0, 0.75f));
+                pinRing.raycastTarget = false;
+                UIKit.Stretch(pinRing.rectTransform, -1.5f);
+            }
+
+            var costBg = UIKit.Img("CostBg", face.transform, UIKit.Circle, UIKit.Neutral(0x111216));
+            costCircle = costBg.rectTransform;
+            UIKit.Place(costBg.rectTransform, new Vector2(134, 202), new Vector2(42, 42));
+            var costRing = UIKit.Img("CostRing", costBg.transform, UIKit.Ring, new Color(col.r, col.g, col.b, 0.9f));
+            UIKit.Stretch(costRing.rectTransform);
+            costText = UIKit.Label("Cost", costBg.transform, def.Cost.ToString(), 24, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(costText.rectTransform);
+
+            tagText = UIKit.Label("Tag", face.transform, def.IsLeaderCard ? "필살기" : "", 13, UIKit.Hex(0xFFD36B), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(tagText.rectTransform, new Vector2(52, 208), new Vector2(90, 18));
+            if (illust != null) UIKit.AddOutline(tagText, new Color(0, 0, 0, 0.9f), 1.5f);
+
+            epiText = UIKit.Label("Epi", face.transform, "", 13, UIKit.Hex(0xFFE08A), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(epiText.rectTransform, new Vector2(52, 190), new Vector2(90, 18));
+            UIKit.AddOutline(epiText, new Color(0, 0, 0, 0.9f), 1f);
+
+            dim = UIKit.Img("Dim", face.transform, UIKit.RoundRect, new Color(0, 0, 0, 0.5f), true);
+            UIKit.Stretch(dim.rectTransform);
+
+            back = UIKit.Img("Back", transform, UIKit.CardBack, Color.white);
+            UIKit.Stretch(back.rectTransform);
+            back.gameObject.SetActive(false);
+        }
+
+        static uint OwnerRgb(string id)
+        {
+            switch (id)
+            {
+                case CardLibrary.Nayu: return 0x6C5BD9;
+                case CardLibrary.Rose: return 0xE0A030;
+                case CardLibrary.Mari: return 0x8EE8C4; // 2026-11-30: 민트 (CharacterDef.Rgb와 같음)
+                case CardLibrary.Cast: return 0xD8454A;
+                case CardLibrary.Iso: return 0x4FB8C8;
+                case CardLibrary.Beast: return 0xC46A3A;
+                case CardLibrary.Cols: return 0xA6D93A;
+                case CardLibrary.Luci: return 0xC850A0;
+                case CardLibrary.Spil: return 0x5B86E5;
+                default: return 0x777777;
+            }
+        }
+
+        public static string OwnerName(string id)
+        {
+            switch (id)
+            {
+                case CardLibrary.Nayu: return "나유시우스";
+                case CardLibrary.Rose: return "로제타";
+                case CardLibrary.Mari: return "마리엔";
+                case CardLibrary.Cast: return "카스틸";
+                case CardLibrary.Iso: return "이소카";
+                case CardLibrary.Beast: return "비스티";
+                case CardLibrary.Cols: return "콜스틴";
+                case CardLibrary.Luci: return "루시프";
+                case CardLibrary.Spil: return "스필디";
+                default: return "";
+            }
+        }
+
+        static string OwnerInitial(string id)
+        {
+            var n = OwnerName(id);
+            return string.IsNullOrEmpty(n) ? "?" : n.Substring(0, 1);
+        }
+
+        // ───────── 상태 표시 ─────────
+        public void Refresh(Battle b)
+        {
+            if (!faceUp) return;
+            int eff = b.EffectiveCost(Card);
+            costText.text = eff.ToString();
+            // 원래 코스트(강화로 바뀌는 카드는 강화 후 값)보다 싸면 초록, 비싸면 빨강 (2026-11-30: CPU 표적 +2 · 감전 +1 · 최종 보스 +2 등)
+            int baseCost = b.BaseCost(Card.Def);
+            costText.color = eff > baseCost ? UIKit.Hex(0xFF4A4A) : eff < Card.Def.Cost ? UIKit.Hex(0x7CFF9B) : Color.white;
+            bool refund = b.RefundsOnPlay(Card);
+            noCostBand.gameObject.SetActive(Card.Def.Cost > 0 && eff == 0 || refund);
+            if (refund) noCostBand.GetComponentInChildren<Text>().text = "NO COST +1";
+            else if (noCostBand.gameObject.activeSelf) noCostBand.GetComponentInChildren<Text>().text = "NO COST";
+
+            bool epi = b.IsEpiphany(Card.Def);
+            var divine = b.DivineOf(Card.Def);
+            bool pendEpi = b.IsPendingEpiphany(Card.Def);
+            bool pendDiv = b.IsPendingDivine(Card.Def);
+            bool pendFlash = b.FlashRewardOf(Card.Def) != null;
+            float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f);
+            var flashCol = UIKit.Hex(0x7FE3F0);
+            // 강화된 카스틸 카드: 금빛 대신 하얀 테두리가 숨 쉬듯 밝아졌다 어두워짐 (2026-11-29부터 속 불티 · 탄 궤적은 강화가 아니라 포신 예열 중인 피해 카드에 CastilFx가 그림)
+            bool castEpi = epi && !pendEpi && Card.Def.Owner == CardLibrary.Cast;
+            // 2026-11-30 사용자 요청: 카스틸 필살기는 처음부터 강화 카드와 같은 흰 테두리, 로제타 · 마리엔의 강화 카드와 필살기도 숨 쉬는 테두리
+            // (카드 원화 위 입자는 RosettaFx · MarienFx가 그림)
+            var accent = AccentOf(Card.Def, epi && !pendEpi);
+            bool castLook = castEpi || accent == Accent.CastUlt;
+
+            if (pendFlash) { epiText.text = "★ 발현"; epiText.color = Color.Lerp(flashCol, Color.white, pulse * 0.5f); }
+            else if (pendDiv) { epiText.text = "★ 초강화"; epiText.color = Color.Lerp(UIKit.Hex(0xFF8CF0), Color.white, pulse * 0.5f); }
+            else if (pendEpi) { epiText.text = "★ 강화"; epiText.color = Color.Lerp(UIKit.Hex(0xFFE08A), Color.white, pulse * 0.5f); }
+            else
+            {
+                epiText.text = divine != DivineKind.None ? "초강화" : epi ? "강화" : "";
+                epiText.color = divine != DivineKind.None ? UIKit.Hex(0xFF8CF0) : castEpi ? Color.white
+                    : accent == Accent.RoseEpi ? RoseYellow : accent == Accent.MariEpi ? MariMint : UIKit.Hex(0xFFE08A);
+            }
+
+            float breath = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 2.5f);
+            borderOutline.effectColor = pendFlash ? new Color(flashCol.r, flashCol.g, flashCol.b, pulse)
+                : divine != DivineKind.None || pendDiv ? new Color(1f, 0.5f, 0.95f, pendDiv ? pulse : 0.6f)
+                : castLook ? new Color(1f, 1f, 1f, breath)
+                : accent != Accent.None ? AccentBorder(accent, breath)
+                : epi || pendEpi ? new Color(1f, 0.85f, 0.3f, pendEpi ? pulse : 0.6f) : new Color(0, 0, 0, 0);
+
+            // 이번 전투에 발현 · 강화가 대기 중인 카드는 반짝임
+            if (State == Mode.Hand && (pendEpi || pendDiv || pendFlash))
+            {
+                var gc = pendFlash ? flashCol : pendDiv ? new Color(1f, 0.5f, 0.95f) : new Color(1f, 0.85f, 0.35f);
+                glow.color = new Color(gc.r, gc.g, gc.b, 0.25f + 0.35f * pulse);
+                pendingGlow = true;
+            }
+            else if (pendingGlow)
+            {
+                SetGlow(0f);
+                pendingGlow = false;
+            }
+
+            // 로제타 · 마리엔 강조 카드는 카드 테두리와 색이 비슷해서 (노랑 · 보라 · 초록 카드) 바깥 빛도 같은 색으로 숨 쉼 (2026-11-30 화면 확인 후)
+            bool accentGlow = !pendingGlow && divine == DivineKind.None && (State == Mode.Hand || State == Mode.Dragging)
+                              && accent != Accent.None && accent != Accent.CastUlt;
+            if (accentGlow)
+            {
+                var gc = AccentBorder(accent, breath);
+                glow.color = new Color(gc.r, gc.g, gc.b, 0.2f + 0.5f * (breath - 0.5f) + (accent == Accent.RoseUlt || accent == Accent.MariUlt ? 0.1f : 0f));
+                glow.rectTransform.sizeDelta = Size * 1.75f;
+                accentGlowOn = true;
+            }
+            else if (accentGlowOn) ClearAccentGlow();
+
+            bool playable = Card.Zone == Zone.Hand && b.CanPlay(Card);
+            dim.gameObject.SetActive(Card.Zone == Zone.Hand && !playable);
+        }
+
+        // ───────── 캐릭터별 강조 테두리 (2026-11-30) ─────────
+        public enum Accent { None, CastUlt, RoseEpi, RoseUlt, MariEpi, MariUlt }
+
+        /// <summary>로제타 강화 카드 강조색 (노랑)</summary>
+        public static readonly Color RoseYellow = UIKit.Hex(0xFFD43B);
+        /// <summary>로제타 필살기 강조색 (보라 · 빨강이 번갈아)</summary>
+        public static readonly Color RoseViolet = UIKit.Hex(0xA45CFF), RoseRed = UIKit.Hex(0xFF3B4E);
+        /// <summary>마리엔 테마 민트 (사용자 첨부 그림의 리본 · 완장 색)</summary>
+        public static readonly Color MariMint = UIKit.Hex(0x8EE8C4);
+
+        /// <summary>이 카드에 붙는 강조 (강화가 끝난 카드 · 필살기 카드). 대기 중인 강화(★ 강화)는 epi=false로 넘김</summary>
+        public static Accent AccentOf(CardDef def, bool epi)
+        {
+            if (def == null || def.IsDerivative) return Accent.None;
+            switch (def.Owner)
+            {
+                case CardLibrary.Cast: return def.IsLeaderCard ? Accent.CastUlt : Accent.None;
+                case CardLibrary.Rose: return def.IsLeaderCard ? Accent.RoseUlt : epi ? Accent.RoseEpi : Accent.None;
+                case CardLibrary.Mari: return def.IsLeaderCard ? Accent.MariUlt : epi ? Accent.MariEpi : Accent.None;
+                default: return Accent.None;
+            }
+        }
+
+        /// <summary>리더 스킬 버튼 둘레 강조 고리 색 (로제타 · 마리엔이 리더일 때, 손패 필살기 카드 테두리와 같은 색). 카스틸은 CastilFx가 그림</summary>
+        public static Color? LeaderAccentColor(string leaderId)
+        {
+            float breath = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 2.5f);
+            switch (leaderId)
+            {
+                case CardLibrary.Rose: return AccentBorder(Accent.RoseUlt, breath);
+                case CardLibrary.Mari: return AccentBorder(Accent.MariUlt, breath);
+                default: return null;
+            }
+        }
+
+        /// <summary>강조 테두리 색: 카스틸 흰 테두리와 같은 박자(2.5)로 숨 쉼. 로제타 필살기는 보라 ↔ 빨강이 오감</summary>
+        static Color AccentBorder(Accent a, float breath)
+        {
+            float t = Time.unscaledTime;
+            switch (a)
+            {
+                case Accent.RoseEpi: return new Color(RoseYellow.r, RoseYellow.g, RoseYellow.b, breath);
+                case Accent.RoseUlt:
+                {
+                    var c = Color.Lerp(RoseViolet, RoseRed, 0.5f + 0.5f * Mathf.Sin(t * 3.2f));
+                    return new Color(c.r, c.g, c.b, 0.8f + 0.2f * Mathf.Sin(t * 6.4f));
+                }
+                case Accent.MariEpi:
+                case Accent.MariUlt:
+                {
+                    var c = a == Accent.MariUlt ? Color.Lerp(MariMint, Color.white, 0.3f * (0.5f + 0.5f * Mathf.Sin(t * 5f))) : MariMint;
+                    return new Color(c.r, c.g, c.b, breath);
+                }
+                default: return new Color(1f, 1f, 1f, breath);
+            }
+        }
+
+        bool accentGlowOn;
+
+        void ClearAccentGlow()
+        {
+            accentGlowOn = false;
+            glow.color = new Color(glowBase.r, glowBase.g, glowBase.b, 0f);
+            glow.rectTransform.sizeDelta = Size * 1.6f;
+        }
+
+        public void SetGlow(float a)
+        {
+            var c = glow.color;
+            c.a = a;
+            glow.color = c;
+        }
+
+        public void SetAlpha(float a) => group.alpha = a;
+
+        /// <summary>카드 위 왼쪽 위 코스트 원의 자리 (카드 안 좌표, 좌하단 기준)</summary>
+        public static readonly Vector2 CostLocalPos = new Vector2(134, 202);
+
+        /// <summary>코스트 숫자가 바뀌었음을 보여 줌: 원이 톡 커졌다 돌아오고 색 고리가 퍼짐 (로제타 압력 조절 · 오버클럭)</summary>
+        public void PulseCost(Color color, float delay = 0f)
+        {
+            if (isActiveAndEnabled) StartCoroutine(PulseCostRoutine(color, delay));
+        }
+
+        IEnumerator PulseCostRoutine(Color color, float delay)
+        {
+            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+            var ring = UIKit.Img("CostPulse", face.transform, UIKit.Ring, color);
+            UIKit.Place(ring.rectTransform, CostLocalPos, new Vector2(42, 42));
+            const float dur = 0.5f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = t / dur;
+                float s = 1f + 0.55f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, k * 1.6f));
+                costCircle.localScale = new Vector3(s, s, 1f);
+                float r = Mathf.Lerp(1f, 2.6f, UIKit.EaseOutCubic(k));
+                ring.rectTransform.localScale = new Vector3(r, r, 1f);
+                ring.color = new Color(color.r, color.g, color.b, 1f - k);
+                yield return null;
+            }
+            costCircle.localScale = Vector3.one;
+            Destroy(ring.gameObject);
+        }
+
+        public void SetRaycast(bool on)
+        {
+            group.blocksRaycasts = on;
+            group.interactable = on;
+        }
+
+        public void ShowFace(bool up, bool animate)
+        {
+            if (!animate)
+            {
+                faceUp = up;
+                face.SetActive(up);
+                back.gameObject.SetActive(!up);
+                flip = 1f;
+                return;
+            }
+            if (faceUp == up) return;
+            StartCoroutine(FlipRoutine(up));
+        }
+
+        IEnumerator FlipRoutine(bool up)
+        {
+            const float half = 0.09f;
+            for (float t = 0; t < half; t += Time.unscaledDeltaTime) { flip = 1f - t / half; yield return null; }
+            faceUp = up;
+            face.SetActive(up);
+            back.gameObject.SetActive(!up);
+            for (float t = 0; t < half; t += Time.unscaledDeltaTime) { flip = t / half; yield return null; }
+            flip = 1f;
+        }
+
+        void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            // 카스틸 포신 예열 맥동: 손에 있을 때만, 강화 대기 반짝임이 없을 때만. 손을 떠나면 바깥 빛을 원래 카드 색으로 돌려놓음
+            if (State == Mode.Hand && !pendingGlow && HeatGlow.a > 0.001f)
+            {
+                glow.color = HeatGlow;
+                glow.rectTransform.sizeDelta = Size * HeatGlowScale;
+                heatOn = true;
+            }
+            else if (heatOn)
+            {
+                heatOn = false;
+                glow.color = new Color(glowBase.r, glowBase.g, glowBase.b, 0f);
+                glow.rectTransform.sizeDelta = Size * 1.6f;
+            }
+            if (accentGlowOn && State != Mode.Hand && State != Mode.Dragging) ClearAccentGlow(); // 손을 떠나면 강조 빛도 끔
+            if (State == Mode.Hidden)
+            {
+                group.alpha = 0f;
+                Delay -= dt;
+                if (Delay <= 0f)
+                {
+                    State = Mode.Hand;
+                    group.alpha = 1f;
+                    StartCoroutine(DelayedFlipUp());
+                }
+            }
+            if (State == Mode.Hand || State == Mode.Dragging)
+            {
+                float k = 1f - Mathf.Exp(-(State == Mode.Dragging ? 30f : 13f) * dt);
+                rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, TargetPos, k);
+                float s = Mathf.Lerp(rt.localScale.y, TargetScale, k);
+                rt.localScale = new Vector3(s * flip, s, 1f);
+                float rot = Mathf.LerpAngle(rt.localEulerAngles.z, TargetRot, k);
+                rt.localEulerAngles = new Vector3(0, 0, rot);
+            }
+            else if (State == Mode.Flying)
+            {
+                rt.localScale = new Vector3(FlyScale * flip, FlyScale, 1f);
+            }
+        }
+
+        IEnumerator DelayedFlipUp()
+        {
+            yield return new WaitForSecondsRealtime(0.08f);
+            ShowFace(true, true);
+        }
+
+        // ───────── 입력 ─────────
+        public void OnPointerEnter(PointerEventData e) { if (State == Mode.Hand) owner.SetHovered(this); }
+        public void OnPointerExit(PointerEventData e) { owner.ClearHovered(this); }
+
+        // 누르고 있는 시간 (2026-12-07 모바일): 터치는 길게 누르면 카드 정보만 보고 내지 않음 (BattleView.OnCardClicked)
+        float pressAt;
+        bool pressing, lastLong;
+
+        /// <summary>지금 길게 누르고 있음 (터치에서 카드 정보를 띄우는 조건)</summary>
+        public bool LongHeld => pressing && Time.unscaledTime - pressAt >= MobileUI.LongPress;
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            pressing = true;
+            pressAt = Time.unscaledTime;
+        }
+
+        public void OnPointerUp(PointerEventData e)
+        {
+            lastLong = pressing && Time.unscaledTime - pressAt >= MobileUI.LongPress;
+            pressing = false;
+        }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (dragged || State != Mode.Hand) return;
+            if (e.button == PointerEventData.InputButton.Right) return;
+            owner.OnCardClicked(this, lastLong);
+        }
+
+        public void OnBeginDrag(PointerEventData e)
+        {
+            if (State != Mode.Hand || e.button != PointerEventData.InputButton.Left) return;
+            dragged = true;
+            State = Mode.Dragging;
+            owner.OnCardDragBegin(this);
+        }
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (State != Mode.Dragging) return;
+            owner.OnCardDrag(this, e.position);
+        }
+
+        public void OnEndDrag(PointerEventData e)
+        {
+            if (State != Mode.Dragging) { dragged = false; return; }
+            State = Mode.Hand;
+            owner.OnCardDragEnd(this, e.position);
+            StartCoroutine(ClearDragFlag());
+        }
+
+        IEnumerator ClearDragFlag()
+        {
+            yield return null;
+            dragged = false;
+        }
+    }
+}

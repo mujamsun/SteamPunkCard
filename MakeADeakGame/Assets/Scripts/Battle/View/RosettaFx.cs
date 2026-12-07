@@ -1,0 +1,812 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SteamPunkCard.Battle.View
+{
+    /// <summary>
+    /// 로제타 카드 이펙트 (2026-11-23, Docs/Art/로제타_아트.md "카드별 원화 · 이펙트").
+    /// 그림은 Resources/Characters/Rosetta/fx_*.png (원본은 Art/Characters/Rosetta/export/vfx/). 그림이 없으면 그 이펙트만 건너뜀.
+    ///   압력 조절   로제타 머리 위 압력계: 바늘이 빨강에서 떨다가 초록으로 내려감 + 김 → 뽑힌 카드에 김이 서리고 코스트 원이 초록으로 톡
+    ///   밸브 개방   밸브 휠이 빠르게 돌고 증기가 터짐 → 금빛 코스트 구슬 3개(강화 4개)가 코스트 칸으로 날아감
+    ///   기관 최신화 톱니들이 모여 톱니 고리로 조립 → 카드 3장이 뽑을 패로 날아감
+    ///   오버클럭    로제타 뒤에 빨강 · 보라 톱니 고리 (2026-11-30: 주황 → 빨강) + 발밑 증기 기둥, 오버클럭이 걸려 있는 동안 화면 가장자리 열기, 걸리는 순간 손패 코스트가 일제히 깜빡임
+    ///   최신 기관   작은 톱니 코어가 한 바퀴 돌고 금빛 가루로 흩어짐
+    ///   강조 (2026-11-30)  손패의 강화 카드 = 노란 테두리 + 노란 톱니 · 금빛 가루, 필살기 카드 = 보라 ↔ 빨강 테두리 + 보라 · 빨강 증기 · 불꽃
+    ///   패시브      자연 드로우 때 발밑에 톱니 고리가 퍼짐, 자연 코스트 회복 1칸마다 등 뒤 탱크에서 짧은 김
+    /// 모든 이펙트는 2초 안에 끝남 (실시간 전투라 다음 카드와 겹치지 않게). 시간은 컷인 · 다른 연출처럼 unscaled.
+    /// </summary>
+    public class RosettaFx : MonoBehaviour
+    {
+        const string Who = CardLibrary.Rose;
+        const float StartDelay = 0.08f;   // 컷인이 빠지기 시작할 때쯤 보이게
+
+        static readonly Color Light = UIKit.Hex(0xFFCF6E);      // 테마색 빛
+        static readonly Color SteamCol = UIKit.Hex(0xF4F1EA);   // 증기 흰색
+        static readonly Color Safe = UIKit.Hex(0x8FD46A);       // 압력계 안전 구간 (눈 색을 밝게)
+        static readonly Color Heat = UIKit.Hex(0xFF7A2E);       // 과열 주황 (필살기)
+        // 2026-11-30 사용자 요청: 로제타 필살기(오버클럭 증기관)는 보라 · 빨강. 카드 강조 테두리와 같은 색
+        static Color UltViolet => CardView.RoseViolet;
+        static Color UltRed => CardView.RoseRed;
+
+        Battle b;
+        System.Func<UnitView> rose;
+        System.Func<CardInstance, CardView> viewOf;
+        Vector2 deckPos, costPos;
+        RectTransform root;
+        Image vignette;
+        float vigAlpha, lastOverclock, lastCost;
+        int tuneFrame = -1;
+
+        public static RosettaFx Create(RectTransform layer, Battle battle, System.Func<UnitView> rosetta,
+            System.Func<CardInstance, CardView> viewOf, Vector2 deckPos, Vector2 costPos)
+        {
+            var root = UIKit.Rect("RosettaFx", layer);
+            UIKit.Stretch(root);
+            var fx = root.gameObject.AddComponent<RosettaFx>();
+            fx.root = root;
+            fx.b = battle;
+            fx.rose = rosetta;
+            fx.viewOf = viewOf;
+            fx.deckPos = deckPos;
+            fx.costPos = costPos;
+            fx.lastCost = battle.Cost;
+            battle.CardBurst += fx.OnEngineBurst;
+            var vs = Spr("overclock_vignette");
+            if (vs != null)
+            {
+                fx.vignette = UIKit.Img("OverclockVignette", root, vs, new Color(1, 1, 1, 0));
+                UIKit.Stretch(fx.vignette.rectTransform);
+                fx.vignette.enabled = false;
+            }
+            return fx;
+        }
+
+        static Sprite Spr(string name) => CharacterArt.Fx(Who, name);
+
+        int engineFrame = -1, engineIndex;
+
+        /// <summary>최신 기관이 뽑혀서 바로 발동 (2026-12-05): 로제타 머리 위에서 톱니가 한 바퀴 돌고 흩어짐. 한 프레임에 여럿이면 3번까지만</summary>
+        void OnEngineBurst(CardInstance c)
+        {
+            if (c == null || c.Def.Id != CardLibrary.EngineId || !GameSettings.FxCards) return;
+            var v = rose?.Invoke();
+            if (v == null) return;
+            if (engineFrame != Time.frameCount) { engineFrame = Time.frameCount; engineIndex = 0; }
+            if (engineIndex++ < 3) StartCoroutine(EngineCore(Above(v) - new Vector2(0, 20) + new Vector2((engineIndex - 1) * 46f, 0f)));
+        }
+
+        // ───────── 로제타 위치 (SD 발바닥 기준) ─────────
+        static Vector2 Feet(UnitView v) => v.HomePos + new Vector2(0, -v.BodySize * 0.5f + 2f);
+        static float Height(UnitView v) => v.HasArt ? v.BodySize * 1.75f : v.BodySize;
+        static Vector2 Above(UnitView v) => v.HomePos + new Vector2(0, -v.BodySize * 0.5f + v.ArtTop + 125f);   // 이름 · 효과 글자 위
+        static Vector2 Tank(UnitView v) => Feet(v) + new Vector2(-Height(v) * 0.14f, Height(v) * 0.6f); // 등 뒤 (아군은 오른쪽을 봄)
+
+        // ───────── BattleView가 부름 ─────────
+        /// <summary>카드를 냈거나 리더 스킬을 씀 (리더 스킬은 리더 카드로)</summary>
+        public void OnCardPlayed(CardDef def)
+        {
+            tuneFrame = -1;
+            if (def == null || def.Owner != Who || !GameSettings.FxCards) return; // 설정 [카드 이펙트: 끔]이면 카드 이펙트 없음 (2026-12-01)
+            var v = rose?.Invoke();
+            if (v == null) return;
+            switch (def.Id)
+            {
+                case "r_tune": tuneFrame = Time.frameCount; StartCoroutine(Tune(Above(v))); break;
+                case "r_valve": StartCoroutine(Valve(Above(v), b.IsEpiphany(def) ? 3 : 2)); break;
+                case "r_update": StartCoroutine(EngineUpdate(Above(v) + new Vector2(0, 10))); break;
+                case "r_overclock": StartCoroutine(Overclock(v)); break;
+            }
+            // 패시브 (2026-12-05): 로제타의 카드를 쓸 때마다 최신 기관 1장이 덱으로 (강화된 카드는 1장 더)
+            int engines = 1 + (b.IsEpiphany(def) ? 1 : 0);
+            for (int i = 0; i < engines; i++) StartCoroutine(CardToDeck(Above(v), 0.3f + i * 0.1f));
+        }
+
+        /// <summary>카드가 손에 들어옴. 압력 조절이 방금 뽑은 카드면 김을 씌우고, 자연 드로우면 패시브 문양</summary>
+        public void OnCardEnteredHand(CardInstance c, DrawSource src, CardView v)
+        {
+            if (!GameSettings.FxCards) return;
+            if (src == DrawSource.Natural) { PassiveRing(); return; }
+            // 압력 조절은 CardPlayed 바로 뒤 같은 프레임에 뽑음 (다른 카드를 내면 tuneFrame이 풀림)
+            if (tuneFrame == Time.frameCount && v != null) StartCoroutine(SteamOnCard(c, v));
+        }
+
+        void Update()
+        {
+            if (b == null) return;
+
+            // 오버클럭: 걸리는 순간 손패 코스트 깜빡임, 걸려 있는 동안 화면 가장자리 열기 (끝나기 1초 전부터 옅어짐)
+            float oc = b.OverclockTimer;
+            if (oc > lastOverclock + 0.5f && GameSettings.FxCards) PulseHand();
+            lastOverclock = oc;
+            if (vignette != null)
+            {
+                float target = oc > 0f ? 0.8f * Mathf.Clamp01(oc / 1.2f) * (0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 3f)) : 0f;
+                vigAlpha = Mathf.MoveTowards(vigAlpha, target, Time.unscaledDeltaTime * 2.5f);
+                vignette.enabled = vigAlpha > 0.001f;
+                vignette.color = new Color(1f, 0.5f, 0.8f, vigAlpha); // 2026-11-30: 주황 · 보라 → 빨강 · 보라 (필살기 색)
+            }
+
+            // 자연 코스트 회복으로 1칸이 찰 때 (카드 효과로 한꺼번에 오른 건 제외)
+            float cost = b.Cost;
+            if (Mathf.Floor(cost) > Mathf.Floor(lastCost) && cost - lastCost < 0.5f && GameSettings.FxCards) TankPuff();
+            lastCost = cost;
+
+            UpdateTuned();
+            if (GameSettings.FxAmbient) UpdateCardAccents(); // 장식 입자: 설정 [카드 이펙트: 전체]일 때만 (2026-12-01)
+        }
+
+        // ───────── 강화 카드 · 필살기 카드 강조 (2026-11-30 사용자 요청) ─────────
+        // 카스틸 강화 카드의 상시 효과처럼 손패에 있는 동안 계속: 테두리는 CardView (강화 = 노랑, 필살기 = 보라 ↔ 빨강),
+        // 여기서는 카드 원화 칸 안에 입자. 강화 카드 = 노란 톱니가 돌며 떠오르고 금빛 가루, 필살기 = 보라 · 빨강 증기와 불꽃이 번갈아 피어오름
+        readonly Dictionary<CardView, float> accentNext = new Dictionary<CardView, float>();
+        int accentFlip;
+
+        void UpdateCardAccents()
+        {
+            float now = Time.unscaledTime;
+            foreach (var c in b.Hand)
+            {
+                if (c.Def.Owner != Who) continue;
+                var acc = CardView.AccentOf(c.Def, b.IsEpiphany(c.Def) && !b.IsPendingEpiphany(c.Def));
+                if (acc == CardView.Accent.None) continue;
+                var v = viewOf?.Invoke(c);
+                if (v == null || (v.State != CardView.Mode.Hand && v.State != CardView.Mode.Dragging)) continue;
+                bool ult = acc == CardView.Accent.RoseUlt;
+                bool big = v.State == CardView.Mode.Dragging || v.TargetScale > 1.05f;
+                if (!accentNext.TryGetValue(v, out float next)) next = now + Random.Range(0f, 0.2f);
+                if (now >= next)
+                {
+                    next = now + Random.Range(0.14f, 0.24f) * (ult ? 0.65f : 1f) * (big ? 0.75f : 1f);
+                    if (ult) StartCoroutine(UltMote(v, (accentFlip++ & 1) == 0 ? CardView.RoseViolet : CardView.RoseRed));
+                    else StartCoroutine(EpiMote(v));
+                }
+                accentNext[v] = next;
+            }
+            if (accentNext.Count > 16) foreach (var k in accentNext.Keys.Where(k => k == null).ToList()) accentNext.Remove(k);
+        }
+
+        /// <summary>노란 강조: 작은 톱니가 돌며 떠오르거나(1/3) 금빛 가루가 흔들리며 올라감 (원화 칸 자식이라 카드 밖으로 안 나감)</summary>
+        IEnumerator EpiMote(CardView v)
+        {
+            if (v == null) yield break;
+            var layer = v.ArcLayer();
+            var sz = layer.rect.size;
+            var at = new Vector2(Random.Range(10f, sz.x - 10f), Random.Range(0f, sz.y * 0.35f));
+            bool cog = Random.value < 0.35f;
+            var img = cog ? Spawn(layer, "cog", at, Random.Range(18f, 26f)) : Glow(layer, at, Random.Range(12f, 20f), Color.clear);
+            if (img == null) yield break;
+            img.raycastTarget = false;
+            float life = Random.Range(0.7f, 1.1f), sway = Random.Range(0f, 6f), spin = Random.Range(-200f, 200f);
+            var col = cog ? Color.Lerp(CardView.RoseYellow, Color.white, 0.25f) : Color.Lerp(CardView.RoseYellow, Color.white, Random.value * 0.5f);
+            Vector2 p = at;
+            for (float t = 0; t < life; t += Time.unscaledDeltaTime)
+            {
+                if (img == null || v == null) yield break;
+                p += new Vector2(Mathf.Sin(sway + t * 7f) * 22f, 75f) * Time.unscaledDeltaTime;
+                img.rectTransform.anchoredPosition = p;
+                if (cog) img.rectTransform.localEulerAngles = new Vector3(0, 0, spin * t);
+                img.color = new Color(col.r, col.g, col.b, (t < 0.1f ? t / 0.1f : 1f - (t - 0.1f) / (life - 0.1f)) * (cog ? 0.9f : 1f));
+                yield return null;
+            }
+            Kill(img);
+        }
+
+        /// <summary>필살기 강조: 보라 또는 빨강 증기 한 뭉치 + 같은 색 불꽃 가루가 빠르게 피어오름</summary>
+        IEnumerator UltMote(CardView v, Color col)
+        {
+            if (v == null) yield break;
+            var layer = v.ArcLayer();
+            var sz = layer.rect.size;
+            var at = new Vector2(Random.Range(12f, sz.x - 12f), Random.Range(0f, sz.y * 0.3f));
+            if (Random.value < 0.45f)
+                StartCoroutine(Puff(layer, at, new Vector2(Random.Range(-15f, 15f), Random.Range(60f, 90f)), Random.Range(46f, 64f), 0.9f, new Color(col.r, col.g, col.b, 0.55f)));
+            var img = Glow(layer, at, Random.Range(12f, 22f), Color.clear);
+            img.raycastTarget = false;
+            float life = Random.Range(0.55f, 0.9f), sway = Random.Range(0f, 6f);
+            var c = Color.Lerp(col, Color.white, Random.value * 0.35f);
+            Vector2 p = at;
+            for (float t = 0; t < life; t += Time.unscaledDeltaTime)
+            {
+                if (img == null || v == null) yield break;
+                p += new Vector2(Mathf.Sin(sway + t * 9f) * 28f, 105f) * Time.unscaledDeltaTime;
+                img.rectTransform.anchoredPosition = p;
+                img.color = new Color(c.r, c.g, c.b, t < 0.08f ? t / 0.08f : 1f - (t - 0.08f) / (life - 0.08f));
+                yield return null;
+            }
+            Kill(img);
+        }
+
+        // ───────── 압력 조절 ─────────
+        IEnumerator Tune(Vector2 at)
+        {
+            yield return new WaitForSecondsRealtime(StartDelay);
+            var glow = Glow(root, at, 260f, Color.clear);
+            var dial = Spawn(root, "gauge_dial", at, 150f);
+            var needle = dial != null ? Spawn(dial.transform, "gauge_needle", Vector2.zero, 150f) : null;
+            if (needle == null) { Kill(glow, dial); yield break; }
+            UIKit.Stretch(needle.rectTransform);
+
+            const float Total = 1.4f;
+            bool vented = false;
+            for (float t = 0; t < Total; t += Time.unscaledDeltaTime)
+            {
+                float fade = t > 1.1f ? 1f - (t - 1.1f) / 0.3f : Mathf.Clamp01(t / 0.1f);
+                float s = Mathf.LerpUnclamped(0.6f, 1f, UIKit.EaseOutBack(t / 0.15f)) * (t > 1.1f ? 1f + (t - 1.1f) * 0.4f : 1f);
+                dial.rectTransform.localScale = new Vector3(s, s, 1f);
+                dial.color = needle.color = new Color(1, 1, 1, fade);
+                // 바늘 그림은 위(12시)를 가리킴. -110° = 빨강 구간(오른쪽 아래)에서 떨다가 반시계로 +60° = 초록 구간(왼쪽 위)
+                const float RedAngle = -110f, SafeAngle = 60f;
+                float k = Mathf.Clamp01((t - 0.4f) / 0.45f);
+                float ang = t < 0.4f ? RedAngle + Mathf.Sin(t * 60f) * 5f : Mathf.LerpUnclamped(RedAngle, SafeAngle, UIKit.EaseOutBack(k));
+                needle.rectTransform.localEulerAngles = new Vector3(0, 0, ang);
+                if (!vented && t >= 0.4f)
+                {
+                    vented = true;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float side = i % 2 == 0 ? -1f : 1f;
+                        StartCoroutine(Puff(root, at + new Vector2(side * 70f, Random.Range(-30f, 20f)),
+                            new Vector2(side * Random.Range(120f, 200f), Random.Range(30f, 110f)), Random.Range(80f, 120f), 0.8f, SteamCol, i * 0.04f));
+                    }
+                }
+                var gc = Color.Lerp(Heat, Safe, k);
+                glow.color = new Color(gc.r, gc.g, gc.b, 0.55f * fade);
+                yield return null;
+            }
+            Kill(glow, dial);
+        }
+
+        IEnumerator SteamOnCard(CardInstance c, CardView v)
+        {
+            while (v != null && v.State == CardView.Mode.Hidden) yield return null;
+            yield return new WaitForSecondsRealtime(0.22f);
+            if (v == null || (v.State != CardView.Mode.Hand && v.State != CardView.Mode.Dragging)) yield break;
+            if (b.EffectiveCost(c) != 0) yield break; // 손패 상한으로 버려지는 등 0이 안 된 카드
+            v.PulseCost(Safe);
+            for (int i = 0; i < 4; i++)
+                StartCoroutine(Puff(v.transform, CardView.CostLocalPos + new Vector2(Random.Range(-40f, 5f), Random.Range(-70f, 0f)),
+                    new Vector2(Random.Range(-30f, 30f), Random.Range(50f, 90f)), Random.Range(70f, 100f), 0.75f, new Color(1, 1, 1, 0.9f), i * 0.06f));
+            if (c.HandCostMod < 0) Mount(c, v); // 코스트를 0으로 만든 카드만 (이미 0이라 코스트 1 회복으로 바뀐 카드는 제외)
+        }
+
+        // ───────── 압력 조절로 0이 된 카드: 코스트 원 둘레에 황동 밸브 (2026-11-28) ─────────
+        // 손에 있는 동안: 코스트 원 뒤에 밸브 휠이 끼워져 있고, NO COST 띠가 로제타 금빛, 2 ~ 3초마다 카드 아래에서 가는 김.
+        // 낼 때: 밸브가 확 돌며 "푸슉" 증기가 빠지고 금빛 톱니가 로제타에게 날아감 (원래 코스트 5 이상이면 더 크게).
+        // 버려지거나 코스트가 다시 생기면: 밸브가 풀려 떨어지며 김이 흩어짐
+        static readonly Color BandGold = UIKit.Hex(0xB8862B, 0.95f);
+
+        class Tuned
+        {
+            public CardView v;
+            public Image wheel;
+            public float nextWisp;
+        }
+
+        readonly Dictionary<CardInstance, Tuned> tuned = new Dictionary<CardInstance, Tuned>();
+
+        void Mount(CardInstance c, CardView v)
+        {
+            if (tuned.ContainsKey(c)) return;
+            var wheel = Spawn(v.CostBackLayer(), "valve_wheel", new Vector2(21f, 21f), 84f);
+            if (wheel == null) return;
+            wheel.raycastTarget = false;
+            wheel.color = Color.white; // 그림이 이미 황동색
+            v.SetNoCostColor(BandGold);
+            tuned[c] = new Tuned { v = v, wheel = wheel, nextWisp = Time.unscaledTime + Random.Range(1.5f, 2.5f) };
+            StartCoroutine(Clamp(wheel));
+        }
+
+        /// <summary>"찰칵": 크게 나타나 반 바퀴 돌며 코스트 원에 끼워짐</summary>
+        IEnumerator Clamp(Image wheel)
+        {
+            for (float t = 0; t < 0.22f; t += Time.unscaledDeltaTime)
+            {
+                if (wheel == null) yield break;
+                float k = UIKit.EaseOutCubic(t / 0.22f);
+                float s = Mathf.Lerp(1.7f, 1f, k);
+                wheel.rectTransform.localScale = new Vector3(s, s, 1f);
+                wheel.rectTransform.localEulerAngles = new Vector3(0, 0, Mathf.Lerp(-120f, 0f, k));
+                wheel.color = new Color(1f, 1f, 1f, k);
+                yield return null;
+            }
+            if (wheel == null) yield break;
+            wheel.rectTransform.localScale = Vector3.one;
+            // 끼워지는 순간 살짝 튕김
+            for (float t = 0; t < 0.12f; t += Time.unscaledDeltaTime)
+            {
+                if (wheel == null) yield break;
+                float s = 1f + 0.12f * Mathf.Sin(Mathf.PI * t / 0.12f);
+                wheel.rectTransform.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            if (wheel != null) wheel.rectTransform.localScale = Vector3.one;
+        }
+
+        void UpdateTuned()
+        {
+            if (tuned.Count == 0) return;
+            float now = Time.unscaledTime;
+            foreach (var kv in tuned.ToList())
+            {
+                var c = kv.Key;
+                var t = kv.Value;
+                if (t.v == null || t.wheel == null) { tuned.Remove(c); continue; }
+                if (c.Zone != Zone.Hand || c.HandCostMod >= 0 || b.EffectiveCost(c) != 0)
+                {
+                    Release(c, t, false);
+                    continue;
+                }
+                // 손에 있는 동안: 밸브가 아주 천천히 흔들리고, 가끔 카드 아래에서 가는 김
+                t.wheel.rectTransform.localEulerAngles = new Vector3(0, 0, Mathf.Sin(now * 1.6f + c.Uid) * 8f);
+                if (now >= t.nextWisp && t.v.State == CardView.Mode.Hand)
+                {
+                    t.nextWisp = now + Random.Range(2f, 3f);
+                    StartCoroutine(Puff(t.v.transform, new Vector2(Random.Range(30f, 130f), 4f), new Vector2(Random.Range(-10f, 10f), Random.Range(40f, 60f)),
+                        Random.Range(40f, 60f), 0.9f, new Color(1, 1, 1, 0.55f)));
+                }
+            }
+        }
+
+        /// <summary>BattleView가 부름: 카드를 냄 (카드 효과보다 먼저, 카드는 아직 손패 자리)</summary>
+        public void OnInstancePlayed(CardInstance c)
+        {
+            if (c == null || !tuned.TryGetValue(c, out var t)) return;
+            Release(c, t, true);
+        }
+
+        void Release(CardInstance c, Tuned t, bool played)
+        {
+            tuned.Remove(c);
+            if (t.v != null) t.v.SetNoCostColor(null);
+            if (t.wheel == null) return;
+            // 밸브를 카드에서 떼어 이펙트 자리로 옮김 (카드는 곧 날아가거나 사라짐)
+            Vector2 at = ToRoot(t.wheel.rectTransform.position);
+            t.wheel.transform.SetParent(root, false);
+            UIKit.Place(t.wheel.rectTransform, at, new Vector2(84f, 84f));
+            bool big = played && c.Def.Cost >= 5;
+            if (played) StartCoroutine(Vent(t.wheel, at, big));
+            else StartCoroutine(Loosen(t.wheel, at));
+        }
+
+        Vector2 ToRoot(Vector3 world)
+        {
+            Vector2 l = root.InverseTransformPoint(world);
+            return l - root.rect.min;
+        }
+
+        /// <summary>낼 때: 밸브가 확 돌며 커지고 "푸슉" 증기 → 금빛 톱니가 로제타에게 날아감</summary>
+        IEnumerator Vent(Image wheel, Vector2 at, bool big)
+        {
+            float sc = big ? 1.5f : 1f;
+            int puffs = big ? 7 : 4;
+            for (int i = 0; i < puffs; i++)
+            {
+                float a = (i * 360f / puffs + Random.Range(-20f, 20f)) * Mathf.Deg2Rad;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                StartCoroutine(Puff(root, at + dir * 14f, dir * Random.Range(110f, 170f) * sc + new Vector2(0, 50f), Random.Range(60f, 85f) * sc, 0.55f, SteamCol, i * 0.01f));
+            }
+            StartCoroutine(RingFlash(at, Light, 40f, 150f * sc, 0.3f));
+            StartCoroutine(Fade(Glow(root, at, 90f * sc, new Color(Light.r, Light.g, Light.b, 0.8f)), 0.2f));
+            const float dur = 0.3f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                if (wheel == null) yield break;
+                float k = t / dur;
+                float s = Mathf.Lerp(1f, 1.8f * sc, UIKit.EaseOutCubic(k));
+                wheel.rectTransform.localScale = new Vector3(s, s, 1f);
+                wheel.rectTransform.localEulerAngles = new Vector3(0, 0, -720f * k);
+                wheel.color = new Color(1f, 1.05f, 1.1f, 1f - k);
+                yield return null;
+            }
+            Kill(wheel);
+            var rv = rose?.Invoke();
+            if (rv != null && rv.Unit != null && rv.Unit.Alive) StartCoroutine(CogHome(at, Tank(rv), big));
+        }
+
+        /// <summary>금빛 톱니가 휘어 로제타 등 뒤 탱크로 날아감</summary>
+        IEnumerator CogHome(Vector2 from, Vector2 to, bool big)
+        {
+            var cog = Spawn(root, "cog", from, big ? 64f : 44f);
+            if (cog == null) yield break;
+            Vector2 mid = (from + to) / 2f + new Vector2(0, 160f);
+            const float dur = 0.4f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                if (cog == null) yield break;
+                float k = UIKit.EaseInCubic(t / dur) * 0.5f + (t / dur) * 0.5f;
+                cog.rectTransform.anchoredPosition = Vector2.Lerp(Vector2.Lerp(from, mid, k), Vector2.Lerp(mid, to, k), k);
+                cog.rectTransform.localEulerAngles = new Vector3(0, 0, -540f * k);
+                if (Random.value < 0.4f) StartCoroutine(Fade(Glow(root, cog.rectTransform.anchoredPosition, 18f, new Color(Light.r, Light.g, Light.b, 0.8f)), 0.2f));
+                yield return null;
+            }
+            Kill(cog);
+            StartCoroutine(RingFlash(to, Light, 30f, big ? 170f : 110f, 0.3f));
+        }
+
+        /// <summary>버려지거나 코스트가 다시 생김: 밸브가 풀려 떨어지며 김이 흩어짐</summary>
+        IEnumerator Loosen(Image wheel, Vector2 at)
+        {
+            StartCoroutine(Puff(root, at, new Vector2(Random.Range(-30f, 30f), 60f), 60f, 0.6f, new Color(1, 1, 1, 0.6f)));
+            Vector2 p = at, vel = new Vector2(Random.Range(-60f, 60f), 120f);
+            const float dur = 0.45f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                if (wheel == null) yield break;
+                vel += new Vector2(0, -900f) * Time.unscaledDeltaTime;
+                p += vel * Time.unscaledDeltaTime;
+                wheel.rectTransform.anchoredPosition = p;
+                wheel.rectTransform.localEulerAngles = new Vector3(0, 0, 300f * t);
+                wheel.color = new Color(1f, 1f, 1f, 1f - t / dur);
+                yield return null;
+            }
+            Kill(wheel);
+        }
+
+        // ───────── 밸브 개방 ─────────
+        IEnumerator Valve(Vector2 at, int orbs)
+        {
+            yield return new WaitForSecondsRealtime(StartDelay);
+            var glow = Glow(root, at, 280f, Color.clear);
+            var wheel = Spawn(root, "valve_wheel", at, 170f);
+            if (wheel == null) { Kill(glow); yield break; }
+
+            const float Total = 1.2f;
+            float ang = 0f;
+            bool burst = false, launched = false;
+            for (float t = 0; t < Total; t += Time.unscaledDeltaTime)
+            {
+                float fade = t > 0.9f ? 1f - (t - 0.9f) / 0.3f : Mathf.Clamp01(t / 0.1f);
+                float s = Mathf.LerpUnclamped(0.5f, 1f, UIKit.EaseOutBack(t / 0.15f));
+                wheel.rectTransform.localScale = new Vector3(s, s, 1f);
+                float speed = t < 0.12f ? 0f : 1100f * Mathf.Exp(-(t - 0.12f) * 3f);
+                ang -= speed * Time.unscaledDeltaTime; // 시계 방향으로 확 돌림
+                wheel.rectTransform.localEulerAngles = new Vector3(0, 0, ang);
+                wheel.color = new Color(1, 1, 1, fade);
+                glow.color = new Color(Light.r, Light.g, Light.b, fade * (0.45f + 0.2f * Mathf.Sin(t * 25f)));
+                if (!burst && t >= 0.2f)
+                {
+                    burst = true;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = (i * 45f + Random.Range(-12f, 12f)) * Mathf.Deg2Rad;
+                        var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                        StartCoroutine(Puff(root, at + dir * 50f, dir * Random.Range(220f, 300f), Random.Range(100f, 130f), 0.8f, SteamCol, i * 0.01f));
+                    }
+                    StartCoroutine(RingFlash(at, Light, 120f, 340f, 0.4f));
+                }
+                if (!launched && t >= 0.4f)
+                {
+                    launched = true;
+                    for (int i = 0; i < orbs; i++) StartCoroutine(Orb(at, costPos, i * 0.09f));
+                }
+                yield return null;
+            }
+            Kill(glow, wheel);
+        }
+
+        /// <summary>금빛 코스트 구슬: 휘어지며 코스트 칸으로 날아가 도착하면 고리가 번쩍</summary>
+        IEnumerator Orb(Vector2 from, Vector2 to, float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var halo = Glow(root, from, 58f, Light);
+            var core = UIKit.Img("Core", halo.transform, UIKit.Glow, Color.white);
+            UIKit.Stretch(core.rectTransform, 19f);
+            Vector2 ctrl = (from + to) / 2f + new Vector2(Random.Range(-140f, 140f), 280f);
+            const float dur = 0.5f;
+            float trail = 0f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = t / dur;
+                k = k * k * (3f - 2f * k);
+                var p = Vector2.Lerp(Vector2.Lerp(from, ctrl, k), Vector2.Lerp(ctrl, to, k), k);
+                halo.rectTransform.anchoredPosition = p;
+                float s = 1f + 0.18f * Mathf.Sin(t * 30f);
+                halo.rectTransform.localScale = new Vector3(s, s, 1f);
+                trail -= Time.unscaledDeltaTime;
+                if (trail <= 0f) { trail = 0.025f; StartCoroutine(Fade(Glow(root, p, 26f, Light), 0.25f)); }
+                yield return null;
+            }
+            Destroy(halo.gameObject);
+            StartCoroutine(RingFlash(to, Light, 40f, 130f, 0.35f));
+        }
+
+        // ───────── 기관 최신화 ─────────
+        IEnumerator EngineUpdate(Vector2 at)
+        {
+            yield return new WaitForSecondsRealtime(StartDelay);
+            var glow = Glow(root, at, 320f, Color.clear);
+            var ring = Spawn(root, "gear_ring", at, 200f);
+            if (ring == null) { Kill(glow); yield break; }
+            ring.color = Color.clear;
+
+            const int N = 5;
+            var cogs = new Image[N];
+            var from = new Vector2[N];
+            var to = new Vector2[N];
+            var spin = new float[N];
+            for (int i = 0; i < N; i++)
+            {
+                float a = (i * 360f / N + Random.Range(-10f, 10f)) * Mathf.Deg2Rad;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                from[i] = at + dir * 260f;
+                to[i] = at + dir * 92f;
+                spin[i] = Random.Range(200f, 360f) * (i % 2 == 0 ? 1f : -1f);
+                cogs[i] = Spawn(root, "cog", from[i], 64f);
+                if (cogs[i] != null) cogs[i].color = Color.clear;
+            }
+
+            const float Total = 1.4f, Snap = 0.45f;
+            bool snapped = false, sent = false;
+            for (float t = 0; t < Total; t += Time.unscaledDeltaTime)
+            {
+                float fade = t > 1.05f ? 1f - (t - 1.05f) / 0.35f : 1f;
+                float k = UIKit.EaseInCubic(t / Snap);   // 점점 빨라지다 딱 맞물림
+                for (int i = 0; i < N; i++)
+                {
+                    if (cogs[i] == null) continue;
+                    cogs[i].rectTransform.anchoredPosition = Vector2.Lerp(from[i], to[i], k);
+                    cogs[i].rectTransform.localEulerAngles = new Vector3(0, 0, spin[i] * t);
+                    float ca = Mathf.Clamp01(t / 0.1f) * (t > Snap ? Mathf.Clamp01(1f - (t - Snap) / 0.2f) : 1f);
+                    cogs[i].color = new Color(1, 1, 1, ca);
+                }
+                float ra = Mathf.Clamp01((t - 0.3f) / 0.15f) * fade;
+                float rs = Mathf.LerpUnclamped(0.7f, 1f, UIKit.EaseOutBack((t - 0.3f) / 0.3f));
+                ring.rectTransform.localScale = new Vector3(rs, rs, 1f);
+                ring.rectTransform.localEulerAngles = new Vector3(0, 0, -90f * t);
+                ring.color = new Color(1, 1, 1, 0.9f * ra);
+                glow.color = new Color(Light.r, Light.g, Light.b, (t > Snap ? 0.6f : 0.25f) * fade * (0.8f + 0.2f * Mathf.Sin(t * 20f)));
+                if (!snapped && t >= Snap)
+                {
+                    snapped = true;
+                    StartCoroutine(RingFlash(at, Light, 140f, 330f, 0.4f));
+                }
+                if (!sent && t >= 0.6f)
+                {
+                    sent = true; // 2026-12-05: 최신 기관 3장을 넣던 카드 → 지속 효과. 덱으로 가는 최신 기관은 OnCardPlayed의 패시브 연출이 보여 줌
+                }
+                yield return null;
+            }
+            Kill(glow, ring);
+            foreach (var c in cogs) if (c != null) Destroy(c.gameObject);
+        }
+
+        IEnumerator CardToDeck(Vector2 from, float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var img = UIKit.Img("EngineCard", root, UIKit.CardBack, Color.white);
+            UIKit.Place(img.rectTransform, from, new Vector2(56, 80));
+            var halo = Glow(img.transform, Vector2.zero, 120f, new Color(Light.r, Light.g, Light.b, 0.6f));
+            UIKit.Stretch(halo.rectTransform, -30f);
+            halo.transform.SetAsFirstSibling();
+            Vector2 mid = (from + deckPos) / 2f + new Vector2(0, 140f);
+            const float dur = 0.5f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = UIKit.EaseOutCubic(t / dur);
+                img.rectTransform.anchoredPosition = Vector2.Lerp(Vector2.Lerp(from, mid, k), Vector2.Lerp(mid, deckPos, k), k);
+                img.rectTransform.localEulerAngles = new Vector3(0, 0, 360f * k);
+                float s = Mathf.Lerp(0.6f, 1.2f, k);
+                img.rectTransform.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            Destroy(img.gameObject);
+            StartCoroutine(RingFlash(deckPos, Light, 60f, 180f, 0.3f));
+        }
+
+        // ───────── 오버클럭 증기관 (필살기 · 리더 스킬) ─────────
+        IEnumerator Overclock(UnitView v)
+        {
+            yield return new WaitForSecondsRealtime(StartDelay);
+            Vector2 feet = Feet(v), mid = feet + new Vector2(0, Height(v) * 0.5f);
+            var glow = Glow(root, mid, 440f, Color.clear);
+            var outer = Spawn(root, "gear_ring", mid, 330f);
+            var inner = Spawn(root, "gear_ring", mid, 210f);
+            for (int i = 0; i < 10; i++)
+                StartCoroutine(Puff(root, feet + new Vector2(Random.Range(-50f, 50f), 10f),
+                    new Vector2(Random.Range(-30f, 30f), Random.Range(300f, 420f)), Random.Range(110f, 150f), 0.9f, i % 3 == 0 ? SteamCol : Color.Lerp(i % 3 == 1 ? UltViolet : UltRed, Color.white, 0.35f), i * 0.05f));
+            StartCoroutine(RingFlash(mid, UltRed, 160f, 520f, 0.5f));
+            StartCoroutine(RingFlash(mid, UltViolet, 100f, 380f, 0.45f));
+
+            const float Total = 1.3f;
+            for (float t = 0; t < Total; t += Time.unscaledDeltaTime)
+            {
+                float fade = t > 0.8f ? 1f - (t - 0.8f) / 0.5f : Mathf.Clamp01(t / 0.12f);
+                float s = Mathf.Lerp(0.6f, 1.15f, UIKit.EaseOutCubic(t / 0.6f));
+                if (outer != null)
+                {
+                    outer.rectTransform.localScale = new Vector3(s, s, 1f);
+                    outer.rectTransform.localEulerAngles = new Vector3(0, 0, 200f * t);
+                    outer.color = new Color(UltRed.r, UltRed.g, UltRed.b, 0.85f * fade);
+                }
+                if (inner != null)
+                {
+                    inner.rectTransform.localScale = new Vector3(s, s, 1f);
+                    inner.rectTransform.localEulerAngles = new Vector3(0, 0, -320f * t);
+                    inner.color = new Color(UltViolet.r, UltViolet.g, UltViolet.b, 0.85f * fade);
+                }
+                var gc = Color.Lerp(UltViolet, UltRed, 0.5f + 0.5f * Mathf.Sin(t * 12f));
+                glow.color = new Color(gc.r, gc.g, gc.b, 0.5f * fade);
+                yield return null;
+            }
+            Kill(glow, outer, inner);
+        }
+
+        void PulseHand()
+        {
+            int i = 0;
+            foreach (var c in b.Hand)
+            {
+                var cv = viewOf?.Invoke(c);
+                if (cv != null) cv.PulseCost(UltViolet, i++ * 0.035f);
+            }
+        }
+
+        // ───────── 최신 기관 (파생 · 소멸) ─────────
+        IEnumerator EngineCore(Vector2 at)
+        {
+            yield return new WaitForSecondsRealtime(StartDelay);
+            var glow = Glow(root, at, 200f, Color.clear);
+            var cog = Spawn(root, "cog", at, 100f);
+            if (cog == null) { Kill(glow); yield break; }
+
+            const float Spin = 0.55f, Total = 0.8f;
+            bool scattered = false;
+            for (float t = 0; t < Total; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.Clamp01(t / Spin);
+                float s = t < Spin ? Mathf.LerpUnclamped(0.4f, 1f, UIKit.EaseOutBack(t / 0.15f)) : Mathf.Lerp(1f, 1.45f, (t - Spin) / (Total - Spin));
+                float a = t < Spin ? Mathf.Clamp01(t / 0.08f) : 1f - (t - Spin) / (Total - Spin);
+                cog.rectTransform.localScale = new Vector3(s, s, 1f);
+                cog.rectTransform.localEulerAngles = new Vector3(0, 0, -360f * k * k * (3f - 2f * k));
+                cog.color = new Color(1, 1, 1, a);
+                glow.color = new Color(Light.r, Light.g, Light.b, 0.55f * a);
+                if (!scattered && t >= Spin)
+                {
+                    scattered = true;
+                    for (int i = 0; i < 16; i++) StartCoroutine(Dust(at));
+                }
+                yield return null;
+            }
+            Kill(glow, cog);
+        }
+
+        IEnumerator Dust(Vector2 at)
+        {
+            var img = Glow(root, at, Random.Range(8f, 16f), Light);
+            Vector2 vel = Random.insideUnitCircle.normalized * Random.Range(120f, 280f) + new Vector2(0, 60f);
+            float life = Random.Range(0.5f, 0.85f);
+            Vector2 p = at;
+            for (float t = 0; t < life; t += Time.unscaledDeltaTime)
+            {
+                vel += new Vector2(0, -260f) * Time.unscaledDeltaTime; // 가루가 천천히 떨어짐
+                vel *= 0.97f;
+                p += vel * Time.unscaledDeltaTime;
+                img.rectTransform.anchoredPosition = p;
+                img.color = new Color(Light.r, Light.g, Light.b, 1f - t / life);
+                yield return null;
+            }
+            Destroy(img.gameObject);
+        }
+
+        // ───────── 패시브: 증기 저장 탱크 ─────────
+        bool RosettaAlive(out UnitView v)
+        {
+            v = rose?.Invoke();
+            return v != null && v.Unit != null && v.Unit.Alive;
+        }
+
+        void PassiveRing()
+        {
+            if (!RosettaAlive(out var v)) return;
+            StartCoroutine(FloorRing(Feet(v)));
+            TankPuff();
+        }
+
+        void TankPuff()
+        {
+            if (!RosettaAlive(out var v)) return;
+            StartCoroutine(Puff(root, Tank(v), new Vector2(Random.Range(-60f, -30f), Random.Range(70f, 110f)), 64f, 0.7f, new Color(SteamCol.r, SteamCol.g, SteamCol.b, 0.6f)));
+        }
+
+        /// <summary>발밑에 납작하게 퍼지는 톱니 고리 (납작한 부모 안에서 돌려서 원근이 유지되게)</summary>
+        IEnumerator FloorRing(Vector2 at)
+        {
+            var spr = Spr("gear_ring");
+            if (spr == null) yield break;
+            var holder = UIKit.Rect("PassiveRing", root);
+            UIKit.Place(holder, at, new Vector2(200, 200));
+            var ring = UIKit.Img("Ring", holder, spr, Color.clear);
+            UIKit.Stretch(ring.rectTransform);
+            const float dur = 0.9f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = t / dur;
+                float s = Mathf.Lerp(0.5f, 1.25f, UIKit.EaseOutCubic(k));
+                holder.localScale = new Vector3(s, s * 0.32f, 1f);
+                ring.rectTransform.localEulerAngles = new Vector3(0, 0, 70f * t);
+                ring.color = new Color(1, 1, 1, 0.6f * (k < 0.15f ? k / 0.15f : 1f - (k - 0.15f) / 0.85f));
+                yield return null;
+            }
+            Destroy(holder.gameObject);
+        }
+
+        // ───────── 공통 ─────────
+        Image Spawn(Transform parent, string name, Vector2 pos, float size)
+        {
+            var s = Spr(name);
+            if (s == null) return null;
+            var img = UIKit.Img("Fx_" + name, parent, s, Color.white);
+            UIKit.Place(img.rectTransform, pos, new Vector2(size, size));
+            img.preserveAspect = true;
+            return img;
+        }
+
+        static Image Glow(Transform parent, Vector2 pos, float size, Color col)
+        {
+            var img = UIKit.Img("Glow", parent, UIKit.Glow, col);
+            UIKit.Place(img.rectTransform, pos, new Vector2(size, size));
+            return img;
+        }
+
+        static void Kill(params Image[] imgs)
+        {
+            foreach (var i in imgs) if (i != null) Destroy(i.gameObject);
+        }
+
+        IEnumerator Fade(Image img, float dur)
+        {
+            var c = img.color;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                if (img == null) yield break;
+                img.color = new Color(c.r, c.g, c.b, c.a * (1f - t / dur));
+                yield return null;
+            }
+            if (img != null) Destroy(img.gameObject);
+        }
+
+        IEnumerator RingFlash(Vector2 at, Color col, float from, float to, float dur)
+        {
+            var img = UIKit.Img("RingFlash", root, UIKit.Ring, col);
+            UIKit.Place(img.rectTransform, at, new Vector2(from, from));
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = t / dur;
+                float s = Mathf.Lerp(from, to, UIKit.EaseOutCubic(k));
+                img.rectTransform.sizeDelta = new Vector2(s, s);
+                img.color = new Color(col.r, col.g, col.b, 1f - k);
+                yield return null;
+            }
+            Destroy(img.gameObject);
+        }
+
+        /// <summary>증기 한 뭉치: 커지면서 떠오르고 사라짐. parent가 카드면 카드를 따라다님 (카드가 사라지면 같이 사라짐)</summary>
+        IEnumerator Puff(Transform parent, Vector2 pos, Vector2 vel, float size, float life, Color col, float delay = 0f)
+        {
+            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+            var spr = Spr("steam_" + Random.Range(1, 4));
+            if (spr == null || parent == null) yield break;
+            var img = UIKit.Img("Steam", parent, spr, Color.clear);
+            UIKit.Place(img.rectTransform, pos, new Vector2(size, size));
+            float rot0 = Random.Range(0f, 360f), spin = Random.Range(-60f, 60f);
+            Vector2 p = pos;
+            for (float t = 0; t < life; t += Time.unscaledDeltaTime)
+            {
+                if (img == null) yield break;
+                float k = t / life;
+                p += vel * Time.unscaledDeltaTime * (1f - k * 0.7f);
+                img.rectTransform.anchoredPosition = p;
+                float s = Mathf.Lerp(0.45f, 1.35f, UIKit.EaseOutCubic(k));
+                img.rectTransform.localScale = new Vector3(s, s, 1f);
+                img.rectTransform.localEulerAngles = new Vector3(0, 0, rot0 + spin * t);
+                float a = k < 0.15f ? k / 0.15f : 1f - (k - 0.15f) / 0.85f;
+                img.color = new Color(col.r, col.g, col.b, col.a * a);
+                yield return null;
+            }
+            if (img != null) Destroy(img.gameObject);
+        }
+    }
+}

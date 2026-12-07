@@ -1,0 +1,11 @@
+{
+  "name": "steampunkcard-tools",
+  "owner": { "name": "SteamPunkCard" },
+  "plugins": [
+    {
+      "name": "pixai-studio",
+      "source": "./pixai-studio",
+      "description": "PixAI connector and character-art workflow for SteamPunkCard."
+    }
+  ]
+}

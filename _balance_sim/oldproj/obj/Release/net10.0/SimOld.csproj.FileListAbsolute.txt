@@ -1,0 +1,15 @@
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\bin\Release\net10.0\SimOld.exe
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\bin\Release\net10.0\SimOld.deps.json
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\bin\Release\net10.0\SimOld.runtimeconfig.json
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\bin\Release\net10.0\SimOld.dll
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\bin\Release\net10.0\SimOld.pdb
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.GeneratedMSBuildEditorConfig.editorconfig
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.AssemblyInfoInputs.cache
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.AssemblyInfo.cs
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.csproj.CoreCompileInputs.cache
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.sourcelink.json
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.dll
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\refint\SimOld.dll
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.pdb
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\SimOld.genruntimeconfig.cache
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\oldproj\obj\Release\net10.0\ref\SimOld.dll

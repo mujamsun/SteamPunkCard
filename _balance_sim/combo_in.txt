@@ -1,0 +1,72 @@
+cast	cast,cols,rose,spil	
+cast	cast,cols,rose,spil	rose=r_tune,cast=c_shock,cols=k_amp,spil=p_echo
+cast	cast,cols,rose,spil	rose=r_overclock,cast=c_compress,cols=k_order,spil=p_extend
+rose	cast,cols,rose,spil	
+rose	cast,cols,rose,spil	rose=r_tune,cast=c_cannon,cols=k_bypass,spil=p_extend
+rose	cast,cols,rose,spil	rose=r_update,cast=c_compress,cols=k_order,spil=p_critical
+cast	cast,mari,rose,spil	
+cast	cast,mari,rose,spil	rose=r_update,mari=m_kit,cast=c_shock,spil=p_critical
+cast	cast,mari,rose,spil	rose=r_tune,mari=m_guard,cast=c_compress,spil=p_extend
+spil	beast,mari,rose,spil	
+spil	beast,mari,rose,spil	rose=r_overclock,mari=m_kit,beast=b_hammer,spil=p_echo
+spil	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_crack,spil=p_critical
+beast	beast,mari,rose,spil	
+beast	beast,mari,rose,spil	rose=r_tune,mari=m_curtain,beast=b_crack,spil=p_echo
+beast	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_boost,spil=p_extend
+mari	beast,mari,rose,spil	
+mari	beast,mari,rose,spil	rose=r_overclock,mari=m_curtain,beast=b_hammer,spil=p_echo
+mari	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_crack,spil=p_critical
+rose	beast,luci,rose,spil	
+rose	beast,luci,rose,spil	rose=r_update,beast=b_hammer,luci=l_static,spil=p_extend
+rose	beast,luci,rose,spil	rose=r_tune,beast=b_crack,luci=l_equal,spil=p_critical
+rose	cast,mari,rose,spil	
+rose	cast,mari,rose,spil	rose=r_tune,mari=m_curtain,cast=c_cannon,spil=p_critical
+rose	cast,mari,rose,spil	rose=r_update,mari=m_guard,cast=c_compress,spil=p_extend
+iso	beast,iso,rose,spil	
+iso	beast,iso,rose,spil	rose=r_tune,beast=b_hammer,spil=p_critical
+iso	beast,iso,rose,spil	rose=r_update,beast=b_crack,spil=p_extend
+rose	beast,cols,luci,rose	
+rose	beast,cols,luci,rose	rose=r_tune,cols=k_bypass,beast=b_crack,luci=l_equal
+rose	beast,cols,luci,rose	rose=r_update,cols=k_order,beast=b_boost,luci=l_deficit
+cast	cast,iso,rose,spil	
+cast	cast,iso,rose,spil	rose=r_tune,cast=c_shock,spil=p_critical
+cast	cast,iso,rose,spil	rose=r_update,cast=c_compress,spil=p_extend
+rose	cols,luci,rose,spil	
+rose	cols,luci,rose,spil	rose=r_tune,cols=k_order,luci=l_equal,spil=p_critical
+rose	cols,luci,rose,spil	rose=r_update,cols=k_amp,luci=l_deficit,spil=p_extend
+luci	beast,cast,luci,spil	
+luci	beast,cast,luci,spil	cast=c_compress,beast=b_boost,luci=l_deficit,spil=p_echo
+luci	beast,cast,luci,spil	cast=c_shock,beast=b_crack,luci=l_static,spil=p_extend
+luci	beast,cast,cols,luci	
+luci	beast,cast,cols,luci	cast=c_shock,cols=k_bypass,beast=b_hammer,luci=l_deficit
+luci	beast,cast,cols,luci	cast=c_cannon,cols=k_amp,beast=b_crack,luci=l_static
+beast	beast,cast,luci,mari	
+beast	beast,cast,luci,mari	mari=m_guard,cast=c_compress,beast=b_boost,luci=l_deficit
+beast	beast,cast,luci,mari	mari=m_curtain,cast=c_cannon,beast=b_crack,luci=l_equal
+beast	beast,cast,luci,spil	
+beast	beast,cast,luci,spil	cast=c_cannon,beast=b_boost,luci=l_deficit,spil=p_critical
+beast	beast,cast,luci,spil	cast=c_shock,beast=b_crack,luci=l_equal,spil=p_echo
+spil	beast,cast,luci,spil	
+spil	beast,cast,luci,spil	cast=c_cannon,beast=b_hammer,luci=l_deficit,spil=p_echo
+spil	beast,cast,luci,spil	cast=c_compress,beast=b_crack,luci=l_equal,spil=p_critical
+cols	beast,cast,cols,luci	
+cols	beast,cast,cols,luci	cast=c_compress,cols=k_order,beast=b_hammer,luci=l_deficit
+cols	beast,cast,cols,luci	cast=c_shock,cols=k_amp,beast=b_crack,luci=l_equal
+spil	beast,cast,cols,spil	
+spil	beast,cast,cols,spil	cast=c_compress,cols=k_bypass,beast=b_hammer,spil=p_echo
+spil	beast,cast,cols,spil	cast=c_cannon,cols=k_order,beast=b_crack,spil=p_critical
+cols	beast,cast,cols,rose	
+cols	beast,cast,cols,rose	rose=r_tune,cast=c_cannon,cols=k_order,beast=b_hammer
+cols	beast,cast,cols,rose	rose=r_overclock,cast=c_compress,cols=k_amp,beast=b_boost
+beast	beast,cast,cols,spil	
+beast	beast,cast,cols,spil	cast=c_shock,cols=k_bypass,beast=b_boost,spil=p_echo
+beast	beast,cast,cols,spil	cast=c_compress,cols=k_amp,beast=b_crack,spil=p_extend
+beast	beast,cast,cols,luci	
+beast	beast,cast,cols,luci	cast=c_cannon,cols=k_bypass,beast=b_boost,luci=l_deficit
+beast	beast,cast,cols,luci	cast=c_compress,cols=k_order,beast=b_crack,luci=l_equal
+cols	beast,cast,cols,spil	
+cols	beast,cast,cols,spil	cast=c_shock,cols=k_order,beast=b_crack,spil=p_critical
+cols	beast,cast,cols,spil	cast=c_cannon,cols=k_amp,beast=b_boost,spil=p_extend
+spil	beast,luci,mari,spil	
+spil	beast,luci,mari,spil	mari=m_guard,beast=b_hammer,luci=l_static,spil=p_echo
+spil	beast,luci,mari,spil	mari=m_curtain,beast=b_boost,luci=l_deficit,spil=p_critical

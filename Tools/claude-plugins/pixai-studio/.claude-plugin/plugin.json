@@ -1,0 +1,6 @@
+{
+  "name": "pixai-studio",
+  "version": "0.1.0",
+  "description": "PixAI connector for SteamPunkCard character art: Tsubaki.3 reference images, color palettes, inpaint/outpaint, video, model/LoRA search, plus web order sheets for free accounts.",
+  "keywords": ["pixai", "image-generation", "character-art", "mcp"]
+}

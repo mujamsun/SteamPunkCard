@@ -1,0 +1,41 @@
+label	full	bossSec	bossHp%	wonPerBattle	dmg/journey	heal+shield/journey
+nayu*|nayu,rose,mari,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+rose*|nayu,rose,mari,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+mari*|nayu,rose,mari,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+beast*|nayu,rose,mari,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+nayu*|nayu,rose,cast,beast	3/200	22	5	118,48,23,8,3	cast:340 nayu:309 beast:3 rose:0	beast:0 rose:0 nayu:0 cast:0	197	0	0.6
+rose*|nayu,rose,cast,beast	2/200	14	9	154,109,41,10,2	cast:525 nayu:404 beast:32 rose:0	beast:0 rose:0 cast:0 nayu:0	198	0	2.6
+cast*|nayu,rose,cast,beast	10/200	20	18	190,174,135,52,10	cast:1347 nayu:641 beast:90 rose:0	rose:0 beast:0 nayu:0 cast:0	190	0	6.0
+beast*|nayu,rose,cast,beast	7/200	30	16	185,168,123,57,7	cast:1126 nayu:642 beast:183 rose:0	rose:0 beast:0 cast:0 nayu:0	193	0	5.7
+nayu*|nayu,rose,cols,beast	6/200	21	10	124,72,40,19,6	cols:812 nayu:143 beast:11 rose:0	cols:0 rose:0 nayu:0 beast:0	193	1	0.6
+rose*|nayu,rose,cols,beast	11/200	23	8	95,80,62,41,11	cols:1399 nayu:22 beast:14 rose:0	cols:0 rose:0 beast:0 nayu:0	189	0	0.6
+cols*|nayu,rose,cols,beast	11/200	20	9	88,68,53,42,11	cols:1317 nayu:18 beast:11 rose:0	cols:0 rose:0 beast:0 nayu:0	189	0	0.6
+beast*|nayu,rose,cols,beast	33/200	14	16	104,91,74,64,33	cols:1937 beast:23 rose:0 nayu:0	cols:0 rose:0 nayu:0 beast:0	167	0	0.6
+nayu*|nayu,rose,iso,beast	21/200	60	100	23,22,22,21,21	beast:360 nayu:264 rose:0 iso:0	iso:8411 nayu:17 beast:0 rose:0	0	179	1.7
+rose*|nayu,rose,iso,beast	105/200	98	100	179,136,119,113,105	beast:2874 nayu:469 rose:0 iso:0	iso:108475 nayu:65 rose:0 beast:0	0	95	10.3
+iso*|nayu,rose,iso,beast	137/200	90	100	183,170,158,143,137	beast:3578 nayu:689 rose:0 iso:0	iso:95260 nayu:76 rose:0 beast:0	0	63	13.3
+beast*|nayu,rose,iso,beast	171/200	85	100	196,188,176,173,171	beast:5119 rose:0 iso:0 nayu:0	iso:87877 nayu:103 rose:0 beast:0	0	29	16.0
+nayu*|nayu,mari,cast,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+mari*|nayu,mari,cast,beast	89/200	202	100	170,152,128,108,89	cast:1581 nayu:1381 beast:161 mari:0	mari:6984 nayu:2851 beast:0 cast:0	1	110	8.5
+cast*|nayu,mari,cast,beast	135/200	125	99	186,176,162,152,135	cast:3020 nayu:1092 beast:253 mari:0	mari:5733 nayu:1697 beast:0 cast:0	6	59	10.9
+beast*|nayu,mari,cast,beast	99/200	151	99	174,154,134,114,99	cast:1716 nayu:1135 beast:507 mari:0	mari:5766 nayu:1864 cast:0 beast:0	3	98	9.6
+nayu*|nayu,mari,cols,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+mari*|nayu,mari,cols,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+cols*|nayu,mari,cols,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+beast*|nayu,mari,cols,beast	0/200	0	0	0,0,0,0,0			0	200	0.0
+nayu*|nayu,mari,iso,beast	51/200	72	100	51,51,51,51,51	beast:823 nayu:673 iso:0 mari:0	iso:16363 nayu:5044 mari:940 beast:0	0	149	4.0
+mari*|nayu,mari,iso,beast	167/200	126	100	190,183,174,167,167	beast:3762 nayu:1229 mari:0 iso:0	iso:100485 mari:9690 nayu:2662 beast:0	0	33	15.9
+iso*|nayu,mari,iso,beast	126/200	132	100	186,167,147,134,126	beast:2968 nayu:1024 iso:0 mari:0	iso:166208 mari:8634 nayu:2141 beast:0	0	74	13.2
+beast*|nayu,mari,iso,beast	161/200	103	100	193,180,168,166,161	beast:4865 iso:0 nayu:0 mari:0	iso:104522 mari:7463 nayu:1493 beast:0	0	39	16.5
+nayu*|nayu,cast,cols,beast	11/200	12	22	125,74,41,20,11	cols:497 cast:285 nayu:268 beast:0	cols:0 nayu:0 beast:0 cast:0	186	3	0.4
+cast*|nayu,cast,cols,beast	5/200	13	15	175,142,69,18,5	cast:518 cols:473 nayu:358 beast:3	cols:0 beast:0 cast:0 nayu:0	195	0	2.9
+cols*|nayu,cast,cols,beast	6/200	14	16	129,91,37,15,6	cols:418 cast:307 nayu:248 beast:0	cols:0 beast:0 cast:0 nayu:0	194	0	0.7
+beast*|nayu,cast,cols,beast	13/200	15	24	176,144,64,29,13	cols:613 cast:438 nayu:383 beast:24	cols:0 beast:0 cast:0 nayu:0	187	0	2.9
+nayu*|nayu,cast,iso,beast	32/200	72	100	40,34,33,32,32	cast:434 nayu:382 beast:139 iso:0	iso:9331 nayu:37 beast:0 cast:0	0	168	2.5
+cast*|nayu,cast,iso,beast	200/200	94	100	200,200,200,200,200	cast:4000 nayu:1474 beast:395 iso:0	iso:17744 nayu:217 beast:0 cast:0	0	0	13.9
+iso*|nayu,cast,iso,beast	145/200	108	100	194,188,173,152,145	cast:2114 nayu:2060 beast:386 iso:0	iso:29935 nayu:136 beast:0 cast:0	0	55	11.7
+beast*|nayu,cast,iso,beast	200/200	103	99	200,200,200,200,200	cast:3157 nayu:1751 beast:961 iso:0	iso:18464 nayu:206 beast:0 cast:0	0	0	15.1
+nayu*|nayu,cols,iso,beast	4/200	41	100	4,4,4,4,4	cols:70 nayu:27 beast:19 iso:0	iso:1409 nayu:4 cols:0 beast:0	0	196	0.3
+cols*|nayu,cols,iso,beast	8/200	169	100	102,46,29,15,8	cols:455 nayu:55 beast:46 iso:0	iso:118858 cols:19 nayu:10 beast:0	0	192	2.4
+iso*|nayu,cols,iso,beast	31/200	160	100	181,147,100,68,31	cols:1392 nayu:274 beast:179 iso:0	iso:85381 nayu:43 cols:18 beast:0	0	169	6.9
+beast*|nayu,cols,iso,beast	43/200	127	100	184,155,114,76,43	cols:1748 beast:412 nayu:0 iso:0	iso:58978 nayu:59 cols:21 beast:0	0	157	8.4

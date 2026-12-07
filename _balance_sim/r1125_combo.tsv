@@ -1,0 +1,144 @@
+cast	cast,cols,rose,spil		start	100	100	0	0	10.5	66	100,100,100,100,100	cast:3966 spil:1493 cols:411 rose:0	cols:0 rose:0 spil:0 cast:0
+cast	cast,cols,rose,spil		full	99	100	1	0	10.1	63	100,100,100,100,99	cast:3440 spil:1954 cols:446 rose:0	cols:0 rose:0 spil:0 cast:0
+cast	cast,cols,rose,spil	rose=r_tune,cast=c_shock,cols=k_amp,spil=p_echo	start	100	100	0	0	10.5	66	100,100,100,100,100	cast:3966 spil:1493 cols:411 rose:0	cols:0 rose:0 spil:0 cast:0
+cast	cast,cols,rose,spil	rose=r_tune,cast=c_shock,cols=k_amp,spil=p_echo	full	99	100	1	0	10.1	63	100,100,100,100,99	cast:3440 spil:1954 cols:446 rose:0	cols:0 rose:0 spil:0 cast:0
+cast	cast,cols,rose,spil	rose=r_overclock,cast=c_compress,cols=k_order,spil=p_extend	start	100	100	0	0	10.6	63	100,100,100,100,100	cast:3836 spil:1557 cols:477 rose:0	cols:0 rose:0 spil:0 cast:0
+cast	cast,cols,rose,spil	rose=r_overclock,cast=c_compress,cols=k_order,spil=p_extend	full	99	100	1	0	10.1	63	100,100,100,100,99	cast:3440 spil:1954 cols:446 rose:0	cols:0 rose:0 spil:0 cast:0
+rose	cast,cols,rose,spil		start	100	100	0	0	14.9	65	100,100,100,100,100	cast:3510 spil:1842 cols:518 rose:0	cols:0 rose:0 spil:0 cast:0
+rose	cast,cols,rose,spil		full	100	100	0	0	12.5	66	100,100,100,100,100	cast:4208 spil:1251 cols:410 rose:0	cols:0 rose:0 spil:0 cast:0
+rose	cast,cols,rose,spil	rose=r_tune,cast=c_cannon,cols=k_bypass,spil=p_extend	start	99	100	1	0	11.9	70	100,100,100,100,99	cast:4419 spil:1041 cols:382 rose:0	cols:0 rose:0 spil:0 cast:0
+rose	cast,cols,rose,spil	rose=r_tune,cast=c_cannon,cols=k_bypass,spil=p_extend	full	100	100	0	0	12.5	66	100,100,100,100,100	cast:4208 spil:1251 cols:410 rose:0	cols:0 rose:0 spil:0 cast:0
+rose	cast,cols,rose,spil	rose=r_update,cast=c_compress,cols=k_order,spil=p_critical	start	93	100	7	0	16.5	53	100,100,100,100,93	cast:2991 spil:2191 cols:609 rose:0	cols:0 rose:0 spil:0 cast:0
+rose	cast,cols,rose,spil	rose=r_update,cast=c_compress,cols=k_order,spil=p_critical	full	100	100	0	0	12.5	66	100,100,100,100,100	cast:4208 spil:1251 cols:410 rose:0	cols:0 rose:0 spil:0 cast:0
+cast	cast,mari,rose,spil		start	100	100	0	0	13.8	91	100,100,100,100,100	cast:4660 spil:1210 rose:0 mari:0	mari:766 spil:123 rose:0 cast:0
+cast	cast,mari,rose,spil		full	100	100	0	0	21.3	84	100,100,100,100,100	cast:4548 spil:1322 rose:0 mari:0	mari:1176 spil:102 rose:0 cast:0
+cast	cast,mari,rose,spil	rose=r_update,mari=m_kit,cast=c_shock,spil=p_critical	start	100	100	0	0	14.4	92	100,100,100,100,100	cast:4305 spil:1565 rose:0 mari:0	mari:835 spil:67 rose:0 cast:0
+cast	cast,mari,rose,spil	rose=r_update,mari=m_kit,cast=c_shock,spil=p_critical	full	100	100	0	0	21.3	84	100,100,100,100,100	cast:4548 spil:1322 rose:0 mari:0	mari:1176 spil:102 rose:0 cast:0
+cast	cast,mari,rose,spil	rose=r_tune,mari=m_guard,cast=c_compress,spil=p_extend	start	100	100	0	0	19.7	93	100,100,100,100,100	cast:5044 spil:826 rose:0 mari:0	mari:1742 spil:85 rose:0 cast:0
+cast	cast,mari,rose,spil	rose=r_tune,mari=m_guard,cast=c_compress,spil=p_extend	full	100	100	0	0	21.3	84	100,100,100,100,100	cast:4548 spil:1322 rose:0 mari:0	mari:1176 spil:102 rose:0 cast:0
+spil	beast,mari,rose,spil		start	100	100	0	0	17.8	98	100,100,100,100,100	beast:2984 spil:2886 rose:0 mari:0	mari:2461 spil:1003 rose:0 beast:0
+spil	beast,mari,rose,spil		full	100	100	0	0	25.9	97	100,100,100,100,100	beast:3725 spil:2145 rose:0 mari:0	mari:2806 spil:355 rose:0 beast:0
+spil	beast,mari,rose,spil	rose=r_overclock,mari=m_kit,beast=b_hammer,spil=p_echo	start	100	100	0	0	17.0	98	100,100,100,100,100	beast:3110 spil:2760 rose:0 mari:0	mari:2241 spil:749 rose:0 beast:0
+spil	beast,mari,rose,spil	rose=r_overclock,mari=m_kit,beast=b_hammer,spil=p_echo	full	100	100	0	0	25.9	97	100,100,100,100,100	beast:3725 spil:2145 rose:0 mari:0	mari:2806 spil:355 rose:0 beast:0
+spil	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_crack,spil=p_critical	start	12	100	0	88	21.0	97	12,12,12,12,12	beast:459 spil:246 rose:0 mari:0	mari:494 spil:32 rose:0 beast:0
+spil	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_crack,spil=p_critical	full	100	100	0	0	25.9	97	100,100,100,100,100	beast:3725 spil:2145 rose:0 mari:0	mari:2806 spil:355 rose:0 beast:0
+beast	beast,mari,rose,spil		start	99	100	0	1	16.0	98	100,100,99,99,99	beast:3611 spil:2207 rose:0 mari:0	mari:1673 spil:409 rose:0 beast:0
+beast	beast,mari,rose,spil		full	100	100	0	0	25.3	97	100,100,100,100,100	beast:3923 spil:1947 rose:0 mari:0	mari:2827 spil:252 rose:0 beast:0
+beast	beast,mari,rose,spil	rose=r_tune,mari=m_curtain,beast=b_crack,spil=p_echo	start	99	100	0	1	16.0	98	100,100,99,99,99	beast:3611 spil:2207 rose:0 mari:0	mari:1673 spil:409 rose:0 beast:0
+beast	beast,mari,rose,spil	rose=r_tune,mari=m_curtain,beast=b_crack,spil=p_echo	full	100	100	0	0	25.3	97	100,100,100,100,100	beast:3923 spil:1947 rose:0 mari:0	mari:2827 spil:252 rose:0 beast:0
+beast	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_boost,spil=p_extend	start	97	100	0	3	20.0	99	97,97,97,97,97	beast:4143 spil:1551 rose:0 mari:0	mari:4238 spil:210 rose:0 beast:0
+beast	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_boost,spil=p_extend	full	100	100	0	0	25.3	97	100,100,100,100,100	beast:3923 spil:1947 rose:0 mari:0	mari:2827 spil:252 rose:0 beast:0
+mari	beast,mari,rose,spil		start	99	100	0	1	19.4	98	100,100,100,99,99	beast:3313 spil:2512 rose:0 mari:0	mari:2732 spil:696 rose:0 beast:0
+mari	beast,mari,rose,spil		full	100	100	0	0	22.1	97	100,100,100,100,100	beast:3740 spil:2130 rose:0 mari:0	mari:2598 spil:247 rose:0 beast:0
+mari	beast,mari,rose,spil	rose=r_overclock,mari=m_curtain,beast=b_hammer,spil=p_echo	start	100	100	0	0	19.0	98	100,100,100,100,100	beast:3436 spil:2434 rose:0 mari:0	mari:2546 spil:647 rose:0 beast:0
+mari	beast,mari,rose,spil	rose=r_overclock,mari=m_curtain,beast=b_hammer,spil=p_echo	full	100	100	0	0	22.1	97	100,100,100,100,100	beast:3740 spil:2130 rose:0 mari:0	mari:2598 spil:247 rose:0 beast:0
+mari	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_crack,spil=p_critical	start	10	100	0	90	20.5	98	10,10,10,10,10	beast:389 spil:198 rose:0 mari:0	mari:427 spil:21 rose:0 beast:0
+mari	beast,mari,rose,spil	rose=r_update,mari=m_guard,beast=b_crack,spil=p_critical	full	100	100	0	0	22.1	97	100,100,100,100,100	beast:3740 spil:2130 rose:0 mari:0	mari:2598 spil:247 rose:0 beast:0
+rose	beast,luci,rose,spil		start	100	100	0	0	22.1	91	100,100,100,100,100	luci:3529 spil:1493 beast:848 rose:0	luci:1266 spil:673 rose:0 beast:0
+rose	beast,luci,rose,spil		full	100	100	0	0	22.8	82	100,100,100,100,100	luci:2393 beast:1849 spil:1628 rose:0	luci:1539 spil:674 beast:0 rose:0
+rose	beast,luci,rose,spil	rose=r_update,beast=b_hammer,luci=l_static,spil=p_extend	start	92	100	0	8	22.3	90	93,93,93,92,92	luci:2046 beast:1912 spil:1456 rose:0	luci:1230 spil:408 rose:0 beast:0
+rose	beast,luci,rose,spil	rose=r_update,beast=b_hammer,luci=l_static,spil=p_extend	full	100	100	0	0	22.8	82	100,100,100,100,100	luci:2393 beast:1849 spil:1628 rose:0	luci:1539 spil:674 beast:0 rose:0
+rose	beast,luci,rose,spil	rose=r_tune,beast=b_crack,luci=l_equal,spil=p_critical	start	100	100	0	0	27.3	90	100,100,100,100,100	luci:3419 spil:1598 beast:854 rose:0	luci:1482 spil:498 rose:0 beast:0
+rose	beast,luci,rose,spil	rose=r_tune,beast=b_crack,luci=l_equal,spil=p_critical	full	100	100	0	0	22.8	82	100,100,100,100,100	luci:2393 beast:1849 spil:1628 rose:0	luci:1539 spil:674 beast:0 rose:0
+rose	cast,mari,rose,spil		start	100	100	0	0	23.3	96	100,100,100,100,100	cast:4024 spil:1846 rose:0 mari:0	mari:1494 spil:344 rose:0 cast:0
+rose	cast,mari,rose,spil		full	100	100	0	0	22.0	92	100,100,100,100,100	cast:4605 spil:1265 mari:0 rose:0	mari:1233 spil:120 rose:0 cast:0
+rose	cast,mari,rose,spil	rose=r_tune,mari=m_curtain,cast=c_cannon,spil=p_critical	start	100	100	0	0	17.3	94	100,100,100,100,100	cast:4544 spil:1326 rose:0 mari:0	mari:766 spil:75 rose:0 cast:0
+rose	cast,mari,rose,spil	rose=r_tune,mari=m_curtain,cast=c_cannon,spil=p_critical	full	100	100	0	0	22.0	92	100,100,100,100,100	cast:4605 spil:1265 mari:0 rose:0	mari:1233 spil:120 rose:0 cast:0
+rose	cast,mari,rose,spil	rose=r_update,mari=m_guard,cast=c_compress,spil=p_extend	start	100	100	0	0	29.2	97	100,100,100,100,100	cast:3719 spil:2151 rose:0 mari:0	mari:5195 spil:503 rose:0 cast:0
+rose	cast,mari,rose,spil	rose=r_update,mari=m_guard,cast=c_compress,spil=p_extend	full	100	100	0	0	22.0	92	100,100,100,100,100	cast:4605 spil:1265 mari:0 rose:0	mari:1233 spil:120 rose:0 cast:0
+iso	beast,iso,rose,spil		start	100	100	0	0	23.1	98	100,100,100,100,100	beast:3597 spil:2273 rose:0 iso:0	iso:10817 spil:22 rose:0 beast:0
+iso	beast,iso,rose,spil		full	100	100	0	0	23.5	98	100,100,100,100,100	beast:3943 spil:1927 rose:0 iso:0	iso:6560 spil:25 rose:0 beast:0
+iso	beast,iso,rose,spil	rose=r_tune,beast=b_hammer,spil=p_critical	start	100	100	0	0	25.6	99	100,100,100,100,100	beast:4198 spil:1672 rose:0 iso:0	iso:10094 spil:12 rose:0 beast:0
+iso	beast,iso,rose,spil	rose=r_tune,beast=b_hammer,spil=p_critical	full	100	100	0	0	23.5	98	100,100,100,100,100	beast:3943 spil:1927 rose:0 iso:0	iso:6560 spil:25 rose:0 beast:0
+iso	beast,iso,rose,spil	rose=r_update,beast=b_crack,spil=p_extend	start	10	100	0	90	27.9	99	10,10,10,10,10	beast:460 spil:127 rose:0 iso:0	iso:726 spil:1 rose:0 beast:0
+iso	beast,iso,rose,spil	rose=r_update,beast=b_crack,spil=p_extend	full	100	100	0	0	23.5	98	100,100,100,100,100	beast:3943 spil:1927 rose:0 iso:0	iso:6560 spil:25 rose:0 beast:0
+rose	beast,cols,luci,rose		start	100	100	0	0	24.7	94	100,100,100,100,100	luci:3958 cols:1599 beast:314 rose:0	luci:1221 cols:260 rose:0 beast:0
+rose	beast,cols,luci,rose		full	100	100	0	0	24.7	90	100,100,100,100,100	luci:3539 cols:1830 beast:501 rose:0	luci:1520 cols:262 rose:0 beast:0
+rose	beast,cols,luci,rose	rose=r_tune,cols=k_bypass,beast=b_crack,luci=l_equal	start	100	100	0	0	23.6	96	100,100,100,100,100	luci:4076 cols:1630 beast:164 rose:0	luci:1160 cols:322 rose:0 beast:0
+rose	beast,cols,luci,rose	rose=r_tune,cols=k_bypass,beast=b_crack,luci=l_equal	full	100	100	0	0	24.7	90	100,100,100,100,100	luci:3539 cols:1830 beast:501 rose:0	luci:1520 cols:262 rose:0 beast:0
+rose	beast,cols,luci,rose	rose=r_update,cols=k_order,beast=b_boost,luci=l_deficit	start	100	100	0	0	37.6	97	100,100,100,100,100	cols:3409 luci:2260 beast:201 rose:0	luci:1494 cols:597 rose:0 beast:0
+rose	beast,cols,luci,rose	rose=r_update,cols=k_order,beast=b_boost,luci=l_deficit	full	100	100	0	0	24.7	90	100,100,100,100,100	luci:3539 cols:1830 beast:501 rose:0	luci:1520 cols:262 rose:0 beast:0
+cast	cast,iso,rose,spil		start	100	100	0	0	22.4	95	100,100,100,100,100	cast:4944 spil:926 rose:0 iso:0	iso:1165 spil:37 rose:0 cast:0
+cast	cast,iso,rose,spil		full	100	100	0	0	23.5	94	100,100,100,100,100	cast:4493 spil:1377 rose:0 iso:0	iso:1082 spil:35 rose:0 cast:0
+cast	cast,iso,rose,spil	rose=r_tune,cast=c_shock,spil=p_critical	start	100	100	0	0	23.0	95	100,100,100,100,100	cast:4567 spil:1303 rose:0 iso:0	iso:1117 spil:14 rose:0 cast:0
+cast	cast,iso,rose,spil	rose=r_tune,cast=c_shock,spil=p_critical	full	100	100	0	0	23.5	94	100,100,100,100,100	cast:4493 spil:1377 rose:0 iso:0	iso:1082 spil:35 rose:0 cast:0
+cast	cast,iso,rose,spil	rose=r_update,cast=c_compress,spil=p_extend	start	100	100	0	0	27.0	95	100,100,100,100,100	cast:5185 spil:685 rose:0 iso:0	iso:1276 spil:13 rose:0 cast:0
+cast	cast,iso,rose,spil	rose=r_update,cast=c_compress,spil=p_extend	full	100	100	0	0	23.5	94	100,100,100,100,100	cast:4493 spil:1377 rose:0 iso:0	iso:1082 spil:35 rose:0 cast:0
+rose	cols,luci,rose,spil		start	100	100	0	0	24.2	97	100,100,100,100,100	luci:3954 spil:1249 cols:666 rose:0	luci:1450 spil:1000 cols:318 rose:0
+rose	cols,luci,rose,spil		full	100	100	0	0	25.6	97	100,100,100,100,100	luci:3219 spil:1839 cols:813 rose:0	luci:1907 spil:1508 cols:396 rose:0
+rose	cols,luci,rose,spil	rose=r_tune,cols=k_order,luci=l_equal,spil=p_critical	start	100	100	0	0	23.9	98	100,100,100,100,100	luci:3674 spil:1526 cols:670 rose:0	luci:1386 spil:704 cols:355 rose:0
+rose	cols,luci,rose,spil	rose=r_tune,cols=k_order,luci=l_equal,spil=p_critical	full	100	100	0	0	25.6	97	100,100,100,100,100	luci:3219 spil:1839 cols:813 rose:0	luci:1907 spil:1508 cols:396 rose:0
+rose	cols,luci,rose,spil	rose=r_update,cols=k_amp,luci=l_deficit,spil=p_extend	start	100	100	0	0	65.4	99	100,100,100,100,100	luci:2158 spil:2076 cols:1636 rose:0	luci:2807 spil:1011 cols:683 rose:0
+rose	cols,luci,rose,spil	rose=r_update,cols=k_amp,luci=l_deficit,spil=p_extend	full	100	100	0	0	25.6	97	100,100,100,100,100	luci:3219 spil:1839 cols:813 rose:0	luci:1907 spil:1508 cols:396 rose:0
+luci	beast,cast,luci,spil		start	58	100	42	0	65.7	58	100,100,100,98,58	luci:2446 cast:1664 spil:605 beast:61	luci:2209 spil:767 cast:0 beast:0
+luci	beast,cast,luci,spil		full	10	100	90	0	74.9	46	100,100,96,64,10	cast:1588 luci:1145 spil:182 beast:23	luci:1151 spil:210 beast:0 cast:0
+luci	beast,cast,luci,spil	cast=c_compress,beast=b_boost,luci=l_deficit,spil=p_echo	start	58	100	42	0	65.2	53	100,100,100,90,58	luci:2472 cast:1598 spil:571 beast:49	luci:2503 spil:975 cast:0 beast:0
+luci	beast,cast,luci,spil	cast=c_compress,beast=b_boost,luci=l_deficit,spil=p_echo	full	10	100	90	0	74.9	46	100,100,96,64,10	cast:1588 luci:1145 spil:182 beast:23	luci:1151 spil:210 beast:0 cast:0
+luci	beast,cast,luci,spil	cast=c_shock,beast=b_crack,luci=l_static,spil=p_extend	start	30	100	70	0	82.0	49	100,100,99,73,30	luci:1740 cast:1607 spil:259 beast:57	luci:1487 spil:266 beast:0 cast:0
+luci	beast,cast,luci,spil	cast=c_shock,beast=b_crack,luci=l_static,spil=p_extend	full	10	100	90	0	74.9	46	100,100,96,64,10	cast:1588 luci:1145 spil:182 beast:23	luci:1151 spil:210 beast:0 cast:0
+luci	beast,cast,cols,luci		start	50	100	50	0	80.6	48	100,100,100,94,50	luci:2604 cast:1179 cols:804 beast:1	luci:1977 cols:207 cast:0 beast:0
+luci	beast,cast,cols,luci		full	10	100	90	0	84.4	28	100,100,99,61,10	luci:1330 cast:1110 cols:563 beast:6	luci:1199 cols:96 beast:0 cast:0
+luci	beast,cast,cols,luci	cast=c_shock,cols=k_bypass,beast=b_hammer,luci=l_deficit	start	61	100	39	0	78.3	54	100,100,100,98,61	luci:2903 cast:1080 cols:958 beast:7	luci:1965 cols:302 cast:0 beast:0
+luci	beast,cast,cols,luci	cast=c_shock,cols=k_bypass,beast=b_hammer,luci=l_deficit	full	10	100	90	0	84.4	28	100,100,99,61,10	luci:1330 cast:1110 cols:563 beast:6	luci:1199 cols:96 beast:0 cast:0
+luci	beast,cast,cols,luci	cast=c_cannon,cols=k_amp,beast=b_crack,luci=l_static	start	22	100	78	0	83.7	41	100,100,97,69,22	luci:1778 cast:1044 cols:700 beast:12	luci:1372 cols:143 cast:0 beast:0
+luci	beast,cast,cols,luci	cast=c_cannon,cols=k_amp,beast=b_crack,luci=l_static	full	10	100	90	0	84.4	28	100,100,99,61,10	luci:1330 cast:1110 cols:563 beast:6	luci:1199 cols:96 beast:0 cast:0
+beast	beast,cast,luci,mari		start	33	100	66	1	175.6	71	100,100,100,79,33	cast:1747 luci:1099 beast:959 mari:0	mari:2321 luci:1139 cast:0 beast:0
+beast	beast,cast,luci,mari		full	21	100	79	0	145.7	76	100,100,99,71,21	cast:1893 luci:1154 beast:428 mari:0	mari:1832 luci:1243 cast:0 beast:0
+beast	beast,cast,luci,mari	mari=m_guard,cast=c_compress,beast=b_boost,luci=l_deficit	start	63	100	37	0	163.5	79	100,100,100,90,63	cast:2020 beast:1512 luci:1320 mari:0	mari:3919 luci:2789 beast:0 cast:0
+beast	beast,cast,luci,mari	mari=m_guard,cast=c_compress,beast=b_boost,luci=l_deficit	full	21	100	79	0	145.7	76	100,100,99,71,21	cast:1893 luci:1154 beast:428 mari:0	mari:1832 luci:1243 cast:0 beast:0
+beast	beast,cast,luci,mari	mari=m_curtain,cast=c_cannon,beast=b_crack,luci=l_equal	start	36	100	64	0	135.3	66	100,100,100,74,36	cast:1796 luci:1505 beast:579 mari:0	mari:2034 luci:1162 cast:0 beast:0
+beast	beast,cast,luci,mari	mari=m_curtain,cast=c_cannon,beast=b_crack,luci=l_equal	full	21	100	79	0	145.7	76	100,100,99,71,21	cast:1893 luci:1154 beast:428 mari:0	mari:1832 luci:1243 cast:0 beast:0
+beast	beast,cast,luci,spil		start	27	100	73	0	73.8	44	100,100,98,56,27	cast:1478 luci:922 spil:539 beast:366	luci:1066 spil:294 beast:0 cast:0
+beast	beast,cast,luci,spil		full	17	100	83	0	55.6	31	100,100,98,60,17	cast:1768 luci:877 beast:221 spil:213	luci:1154 spil:176 cast:0 beast:0
+beast	beast,cast,luci,spil	cast=c_cannon,beast=b_boost,luci=l_deficit,spil=p_critical	start	48	100	52	0	61.3	49	100,100,100,93,48	cast:2358 luci:832 beast:663 spil:656	luci:1915 spil:386 beast:0 cast:0
+beast	beast,cast,luci,spil	cast=c_cannon,beast=b_boost,luci=l_deficit,spil=p_critical	full	17	100	83	0	55.6	31	100,100,98,60,17	cast:1768 luci:877 beast:221 spil:213	luci:1154 spil:176 cast:0 beast:0
+beast	beast,cast,luci,spil	cast=c_shock,beast=b_crack,luci=l_equal,spil=p_echo	start	27	100	73	0	73.8	44	100,100,98,56,27	cast:1478 luci:922 spil:539 beast:366	luci:1066 spil:294 beast:0 cast:0
+beast	beast,cast,luci,spil	cast=c_shock,beast=b_crack,luci=l_equal,spil=p_echo	full	17	100	83	0	55.6	31	100,100,98,60,17	cast:1768 luci:877 beast:221 spil:213	luci:1154 spil:176 cast:0 beast:0
+spil	beast,cast,luci,spil		start	34	100	63	3	115.7	63	100,100,100,72,34	cast:1781 spil:1107 luci:850 beast:33	luci:1584 spil:1019 beast:0 cast:0
+spil	beast,cast,luci,spil		full	12	100	86	2	130.0	45	100,100,93,62,12	cast:1769 luci:844 spil:340 beast:25	luci:1981 spil:983 beast:0 cast:0
+spil	beast,cast,luci,spil	cast=c_cannon,beast=b_hammer,luci=l_deficit,spil=p_echo	start	66	100	33	1	136.5	77	100,100,100,99,66	cast:2479 spil:1630 luci:916 beast:0	luci:4436 spil:3587 beast:0 cast:0
+spil	beast,cast,luci,spil	cast=c_cannon,beast=b_hammer,luci=l_deficit,spil=p_echo	full	12	100	86	2	130.0	45	100,100,93,62,12	cast:1769 luci:844 spil:340 beast:25	luci:1981 spil:983 beast:0 cast:0
+spil	beast,cast,luci,spil	cast=c_compress,beast=b_crack,luci=l_equal,spil=p_critical	start	17	100	81	2	118.0	68	100,100,93,51,17	cast:1602 spil:799 luci:598 beast:21	luci:1590 spil:634 beast:0 cast:0
+spil	beast,cast,luci,spil	cast=c_compress,beast=b_crack,luci=l_equal,spil=p_critical	full	12	100	86	2	130.0	45	100,100,93,62,12	cast:1769 luci:844 spil:340 beast:25	luci:1981 spil:983 beast:0 cast:0
+cols	beast,cast,cols,luci		start	24	100	76	0	154.8	61	100,100,97,57,24	cols:1391 cast:1112 luci:688 beast:49	luci:1361 cols:400 cast:0 beast:0
+cols	beast,cast,cols,luci		full	7	100	93	0	147.0	60	100,100,98,40,7	cast:1069 cols:942 luci:553 beast:9	luci:1513 cols:217 beast:0 cast:0
+cols	beast,cast,cols,luci	cast=c_compress,cols=k_order,beast=b_hammer,luci=l_deficit	start	46	100	54	0	170.5	72	100,100,100,88,46	cols:2155 cast:1488 luci:726 beast:38	luci:3284 cols:816 cast:0 beast:0
+cols	beast,cast,cols,luci	cast=c_compress,cols=k_order,beast=b_hammer,luci=l_deficit	full	7	100	93	0	147.0	60	100,100,98,40,7	cast:1069 cols:942 luci:553 beast:9	luci:1513 cols:217 beast:0 cast:0
+cols	beast,cast,cols,luci	cast=c_shock,cols=k_amp,beast=b_crack,luci=l_equal	start	19	100	81	0	176.6	59	100,100,90,48,19	cols:1383 cast:1032 luci:550 beast:17	luci:1127 cols:386 cast:0 beast:0
+cols	beast,cast,cols,luci	cast=c_shock,cols=k_amp,beast=b_crack,luci=l_equal	full	7	100	93	0	147.0	60	100,100,98,40,7	cast:1069 cols:942 luci:553 beast:9	luci:1513 cols:217 beast:0 cast:0
+spil	beast,cast,cols,spil		start	34	100	66	0	29.4	39	100,100,100,82,34	cols:1706 cast:1386 spil:807 beast:18	cols:0 spil:0 beast:0 cast:0
+spil	beast,cast,cols,spil		full	2	100	98	0	128.5	19	100,100,80,19,2	cast:924 cols:771 spil:187 beast:6	cols:0 cast:0 beast:0 spil:0
+spil	beast,cast,cols,spil	cast=c_compress,cols=k_bypass,beast=b_hammer,spil=p_echo	start	50	100	50	0	32.1	36	100,100,100,82,50	cols:1904 cast:1504 spil:1024 beast:43	cols:0 spil:0 beast:0 cast:0
+spil	beast,cast,cols,spil	cast=c_compress,cols=k_bypass,beast=b_hammer,spil=p_echo	full	2	100	98	0	128.5	19	100,100,80,19,2	cast:924 cols:771 spil:187 beast:6	cols:0 cast:0 beast:0 spil:0
+spil	beast,cast,cols,spil	cast=c_cannon,cols=k_order,beast=b_crack,spil=p_critical	start	26	100	74	0	38.3	33	100,100,100,70,26	cols:1819 cast:1115 spil:608 beast:14	cols:0 spil:0 beast:0 cast:0
+spil	beast,cast,cols,spil	cast=c_cannon,cols=k_order,beast=b_crack,spil=p_critical	full	2	100	98	0	128.5	19	100,100,80,19,2	cast:924 cols:771 spil:187 beast:6	cols:0 cast:0 beast:0 spil:0
+cols	beast,cast,cols,rose		start	32	100	68	0	31.1	23	100,100,100,88,32	cast:2871 cols:1088 beast:283 rose:0	cols:0 rose:0 beast:0 cast:0
+cols	beast,cast,cols,rose		full	13	100	87	0	42.2	21	100,100,99,70,13	cast:2284 cols:725 beast:117 rose:0	cols:0 rose:0 cast:0 beast:0
+cols	beast,cast,cols,rose	rose=r_tune,cast=c_cannon,cols=k_order,beast=b_hammer	start	31	100	69	0	22.1	35	100,100,100,90,31	cast:3326 cols:856 beast:76 rose:0	cols:0 rose:0 beast:0 cast:0
+cols	beast,cast,cols,rose	rose=r_tune,cast=c_cannon,cols=k_order,beast=b_hammer	full	13	100	87	0	42.2	21	100,100,99,70,13	cast:2284 cols:725 beast:117 rose:0	cols:0 rose:0 cast:0 beast:0
+cols	beast,cast,cols,rose	rose=r_overclock,cast=c_compress,cols=k_amp,beast=b_boost	start	22	100	78	0	35.2	25	100,100,98,67,22	cast:2037 cols:1272 beast:212 rose:0	cols:0 rose:0 beast:0 cast:0
+cols	beast,cast,cols,rose	rose=r_overclock,cast=c_compress,cols=k_amp,beast=b_boost	full	13	100	87	0	42.2	21	100,100,99,70,13	cast:2284 cols:725 beast:117 rose:0	cols:0 rose:0 cast:0 beast:0
+beast	beast,cast,cols,spil		start	27	100	73	0	26.1	27	100,100,100,80,27	cast:1442 cols:1223 spil:660 beast:279	cols:0 beast:0 spil:0 cast:0
+beast	beast,cast,cols,spil		full	2	100	98	0	41.4	17	100,100,86,30,2	cast:992 cols:715 spil:178 beast:151	cols:0 spil:0 beast:0 cast:0
+beast	beast,cast,cols,spil	cast=c_shock,cols=k_bypass,beast=b_boost,spil=p_echo	start	45	100	55	0	27.2	35	100,100,100,91,45	cols:1684 cast:1530 spil:809 beast:286	cols:0 beast:0 spil:0 cast:0
+beast	beast,cast,cols,spil	cast=c_shock,cols=k_bypass,beast=b_boost,spil=p_echo	full	2	100	98	0	41.4	17	100,100,86,30,2	cast:992 cols:715 spil:178 beast:151	cols:0 spil:0 beast:0 cast:0
+beast	beast,cast,cols,spil	cast=c_compress,cols=k_amp,beast=b_crack,spil=p_extend	start	22	100	78	0	27.6	23	100,100,95,51,22	cols:1221 cast:1220 spil:324 beast:235	cols:0 beast:0 spil:0 cast:0
+beast	beast,cast,cols,spil	cast=c_compress,cols=k_amp,beast=b_crack,spil=p_extend	full	2	100	98	0	41.4	17	100,100,86,30,2	cast:992 cols:715 spil:178 beast:151	cols:0 spil:0 beast:0 cast:0
+beast	beast,cast,cols,luci		start	16	100	84	0	98.4	45	100,100,92,46,16	cast:1199 cols:721 luci:616 beast:258	luci:975 cols:145 beast:0 cast:0
+beast	beast,cast,cols,luci		full	8	100	92	0	63.1	37	100,100,94,44,8	cast:1274 cols:598 luci:563 beast:128	luci:964 cols:98 cast:0 beast:0
+beast	beast,cast,cols,luci	cast=c_cannon,cols=k_bypass,beast=b_boost,luci=l_deficit	start	26	100	74	0	105.4	46	100,100,100,74,26	cast:1611 cols:1007 luci:672 beast:399	luci:1944 cols:329 beast:0 cast:0
+beast	beast,cast,cols,luci	cast=c_cannon,cols=k_bypass,beast=b_boost,luci=l_deficit	full	8	100	92	0	63.1	37	100,100,94,44,8	cast:1274 cols:598 luci:563 beast:128	luci:964 cols:98 cast:0 beast:0
+beast	beast,cast,cols,luci	cast=c_compress,cols=k_order,beast=b_crack,luci=l_equal	start	13	100	87	0	86.0	69	100,100,89,43,13	cast:912 cols:892 luci:551 beast:337	luci:985 cols:270 beast:0 cast:0
+beast	beast,cast,cols,luci	cast=c_compress,cols=k_order,beast=b_crack,luci=l_equal	full	8	100	92	0	63.1	37	100,100,94,44,8	cast:1274 cols:598 luci:563 beast:128	luci:964 cols:98 cast:0 beast:0
+cols	beast,cast,cols,spil		start	13	100	87	0	58.0	24	100,100,100,73,13	cast:1351 cols:1302 spil:470 beast:23	cols:0 beast:0 spil:0 cast:0
+cols	beast,cast,cols,spil		full	0	100	100	0	-1.0	-1	100,100,76,13,0	cast:899 cols:631 spil:134 beast:23	cols:0 cast:0 spil:0 beast:0
+cols	beast,cast,cols,spil	cast=c_shock,cols=k_order,beast=b_crack,spil=p_critical	start	14	100	86	0	30.1	26	100,100,100,49,14	cols:1362 cast:1140 spil:407 beast:7	cols:0 beast:0 spil:0 cast:0
+cols	beast,cast,cols,spil	cast=c_shock,cols=k_order,beast=b_crack,spil=p_critical	full	0	100	100	0	-1.0	-1	100,100,76,13,0	cast:899 cols:631 spil:134 beast:23	cols:0 cast:0 spil:0 beast:0
+cols	beast,cast,cols,spil	cast=c_cannon,cols=k_amp,beast=b_boost,spil=p_extend	start	4	100	96	0	31.0	29	100,100,95,35,4	cast:1163 cols:918 spil:156 beast:6	cols:0 beast:0 spil:0 cast:0
+cols	beast,cast,cols,spil	cast=c_cannon,cols=k_amp,beast=b_boost,spil=p_extend	full	0	100	100	0	-1.0	-1	100,100,76,13,0	cast:899 cols:631 spil:134 beast:23	cols:0 cast:0 spil:0 beast:0
+spil	beast,luci,mari,spil		start	0	100	0	100	-1.0	-1	5,3,1,1,0	luci:45 spil:1 mari:0 beast:0	mari:773 spil:261 luci:111 beast:0
+spil	beast,luci,mari,spil		full	14	100	0	86	329.7	100	89,81,50,28,14	luci:1572 beast:110 spil:73 mari:0	mari:13034 spil:8343 luci:5858 beast:0
+spil	beast,luci,mari,spil	mari=m_guard,beast=b_hammer,luci=l_static,spil=p_echo	start	19	100	0	81	278.6	100	75,50,35,27,19	luci:1246 beast:211 spil:156 mari:0	mari:18181 spil:7242 luci:4015 beast:0
+spil	beast,luci,mari,spil	mari=m_guard,beast=b_hammer,luci=l_static,spil=p_echo	full	14	100	0	86	329.7	100	89,81,50,28,14	luci:1572 beast:110 spil:73 mari:0	mari:13034 spil:8343 luci:5858 beast:0
+spil	beast,luci,mari,spil	mari=m_curtain,beast=b_boost,luci=l_deficit,spil=p_critical	start	0	100	0	100	-1.0	-1	0,0,0,0,0		
+spil	beast,luci,mari,spil	mari=m_curtain,beast=b_boost,luci=l_deficit,spil=p_critical	full	14	100	0	86	329.7	100	89,81,50,28,14	luci:1572 beast:110 spil:73 mari:0	mari:13034 spil:8343 luci:5858 beast:0

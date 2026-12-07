@@ -1,0 +1,14 @@
+label	full	bossSec	bossHp%	wonPerBattle	dmg/journey	heal+shield/journey
+기본덱	40/40	16	94	40,40,40,40,40	cast:5418 cols:451 rose:0 mari:0	mari:851 cols:110 rose:0 cast:0	0	0	0.0
+rose*|rose,iso,mari,luci	40/40	69	100	40,40,40,40,40	luci:5870 rose:0 iso:0 mari:0	iso:7823 mari:2965 luci:2319 rose:0	0	0	0.0
+iso*|rose,iso,mari,luci	40/40	91	100	40,40,40,40,40	luci:5870 rose:0 iso:0 mari:0	iso:11223 mari:2804 luci:2326 rose:0	0	0	0.0
+mari*|rose,iso,mari,luci	40/40	131	100	40,40,40,40,40	luci:5870 rose:0 iso:0 mari:0	iso:8923 mari:4030 luci:2745 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci	40/40	47	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2646 luci:1502 mari:1384 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|rose=r_tune	40/40	47	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2646 luci:1502 mari:1384 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|rose=r_update	40/40	48	99	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2604 luci:1392 mari:1184 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|rose=r_overclock	40/40	50	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2421 luci:1434 mari:1243 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|mari=m_curtain	40/40	47	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2646 luci:1502 mari:1384 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|mari=m_guard	40/40	46	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:1939 mari:1881 luci:1353 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|mari=m_kit	40/40	45	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2583 luci:1501 mari:1306 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|luci=l_deficit	40/40	47	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2646 luci:1502 mari:1384 rose:0	0	0	0.0
+luci*|rose,iso,mari,luci|luci=l_static	40/40	48	100	40,40,40,40,40	luci:5870 rose:0 mari:0 iso:0	iso:2885 mari:1296 luci:1073 rose:0	0	0	0.0

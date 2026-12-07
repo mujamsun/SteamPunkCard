@@ -1,0 +1,9 @@
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\bin\Debug\netstandard2.1\ViewCheck.deps.json
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\bin\Debug\netstandard2.1\ViewCheck.dll
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\bin\Debug\netstandard2.1\ViewCheck.pdb
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\obj\Debug\netstandard2.1\ViewCheck.csproj.AssemblyReference.cache
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\obj\Debug\netstandard2.1\ViewCheck.GeneratedMSBuildEditorConfig.editorconfig
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\obj\Debug\netstandard2.1\ViewCheck.csproj.CoreCompileInputs.cache
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\obj\Debug\netstandard2.1\ViewCheck.sourcelink.json
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\obj\Debug\netstandard2.1\ViewCheck.dll
+C:\unityAfterSchoolProject\SteamPunkCard\_balance_sim\viewcheck\obj\Debug\netstandard2.1\ViewCheck.pdb

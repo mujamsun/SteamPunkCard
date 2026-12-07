@@ -1,0 +1,2822 @@
+﻿using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace SteamPunkCard.Battle.View
+{
+    /// <summary>
+    /// 전투 프로토타입 화면. 씬에 아무것도 배치하지 않아도 BattleBootstrap이 생성함.
+    /// 배치 기준은 1920x1080, 좌하단 원점.
+    /// </summary>
+    public partial class BattleView : MonoBehaviour
+    {
+        public Battle Battle { get; private set; }
+
+        // ───────── 배치 ─────────
+        // PC 배치. 터치 조작이면 Start에서 화면 양 끝(안전 영역 안)으로 옮기고 키움 (LayoutForTouch, 2026-12-07 모바일)
+        Vector2 DeckPos = new Vector2(120, 175);
+        Vector2 DiscardPos = new Vector2(1655, 150);
+        Vector2 LeaderPos = new Vector2(1810, 160);
+        float HandCenterX = 890f;
+        float handWidth = 1180f;
+        /// <summary>무대(1920) 밖으로 쓸 수 있는 왼쪽 · 오른쪽 폭 (가로로 긴 휴대폰 화면, 노치 등 안전 영역은 뺌). PC는 0</summary>
+        float marginL, marginR;
+        /// <summary>리더 스킬 버튼 배율 · 버리기 버튼 반지름</summary>
+        float leaderK = 1f, discardR = 52f;
+        /// <summary>코스트 막대 가운데 · 폭 · 코스트 숫자 자리 (터치는 LayoutForTouch가 손패 폭에 맞춤)</summary>
+        float costBarX = 880f, costBarW = 1060f;
+        Vector2 costTextPos = new Vector2(1425, 28);
+        static readonly Vector2 PlayCenter = new Vector2(960, 640);
+        static readonly float[] PlaySlotOffsets = { 0f, 200f, -200f, 400f, -400f };
+        // 터치 조작 (2026-12-07 모바일, MobileUI): 손패 카드를 1.22배로 키우고 그만큼 손패 · 내는 선을 올림. 전투를 열 때 정해짐
+        bool touch;
+        // 터치 (2026-12-07 사용자 참고 이미지): 손패가 화면 아래 1/3쯤을 차지하게 크게 (카드 높이 228 × 1.6 ≈ 365), 바닥에 붙여서
+        float HandY => touch ? 206f : 174f;
+        float HandWidth => handWidth;
+        float PlayLineY => touch ? 440f : 360f;
+        float HandScale => touch ? MobileUI.HandScale : 1f;
+        /// <summary>터치 조작 화면 (UnitView가 체력 막대를 머리 위로 올림)</summary>
+        public bool Touch => touch;
+        // 터치 (2026-12-07 사용자 요청): 캐릭터를 크게 · 가까이(아래로). 하반신은 손패에 가려져도 됨
+        const float TouchUnitK = 1.35f, TouchUnitDrop = 170f;
+        /// <summary>PC 자리(몸 가운데) · 크기 → 터치 자리: 발 높이를 TouchUnitDrop만큼 내리고 크기는 TouchUnitK배</summary>
+        Vector2 UnitSpot(Vector2 pos, float size) => touch ? new Vector2(pos.x, pos.y - size / 2f - TouchUnitDrop + size * TouchUnitK / 2f) : pos;
+        float UnitSize(float size) => touch ? size * TouchUnitK : size;
+        /// <summary>손패 카드 사이 간격 (카드가 많으면 좁아짐)</summary>
+        float HandSpacing(int n, float single) => n <= 1 ? single : Mathf.Min((touch ? 118f : 150f) * HandScale, (HandWidth - CardView.Size.x * HandScale) / (n - 1)); // 터치: 카드끼리 더 겹침
+
+        static RunState nextRun;   // "다음 전투 (여정 유지)"로 넘겨줄 여정 상태
+
+        IAutoBrain auto;           // 기본 오토 또는 플레이어가 짠 규칙 오토 (PlayerPrefs에서 불러옴)
+        AutoEditor autoEditor;
+        ContributionView contribution;   // 기여도 화면 (일시정지 · 전투 종료 화면에서 열림)
+        SettingsView settings;           // 설정 화면 (일시정지 화면에서 열림, 2026-12-01). 값은 GameSettings에
+        bool userPaused;
+        /// <summary>오토 켜짐. 전투가 바뀌어도 이어짐 (2026-11-29: 켜 두면 다음 전투도 오토로 시작). 게임을 껐다 켜면 꺼진 상태로 시작</summary>
+        static bool autoKept;
+        bool autoOn { get => autoKept; set => autoKept = value; }
+
+        Canvas canvas;
+        RectTransform stage, railLayer, unitLayer, fxLayer, handLayer, flyLayer, uiLayer, pauseLayer, modalLayer;
+        readonly Dictionary<int, CardView> views = new Dictionary<int, CardView>();
+        readonly Dictionary<Unit, UnitView> unitViews = new Dictionary<Unit, UnitView>();
+        CardView hovered, dragging;
+        CardView pinned;           // 일시정지 중 클릭해서 정보를 고정해 둔 카드
+        CutinView cutin;           // 카드를 집으면 왼쪽을 가리는 캐릭터 그림 (그림이 있는 캐릭터만)
+        RosettaFx rosettaFx;       // 로제타 카드 이펙트 (압력계 · 밸브 · 톱니 · 오버클럭 열기 · 패시브 문양)
+        MarienFx marienFx;         // 마리엔 카드 이펙트 (구급 캡슐 · 증기 커튼 · 방호 탄창 · 의료보급 · 패시브 십자)
+        ColstinFx colstinFx;       // 콜스틴 카드 이펙트 (안테나 · 전파 · 전신 띠지 · 축전기 · 패시브 번개 · 색 진공관)
+        CastilFx castilFx;         // 카스틸 카드 이펙트 (총구 섬광 · 탄 궤적 · 약점 저격 · 전탄 발사 · 탄약 응집 게이지 · 포신 예열 맥동)
+        ImpactGate impacts;        // 피해 · 회복 · 보호막을 이펙트가 닿는 순간에 보여 줌 (2026-11-28)
+        public ImpactGate Impacts => impacts;
+        float nextSpawnTime;
+        int playSlot, activePlays, activeBanners, activeToasts;
+
+        // HUD
+        Text timerText, bossNameText, bossHpText, deckCountText, drawTimerText, recycleText, handInfoText;
+        Text discardCountText, discardLabel, exhaustText, leaderText, leaderName, costText, costRateText;
+        Text buffText, hintText, autoText, burstText, burstLabel, tooltipTitle, tooltipBody;
+        Image bossHpFill, leaderFill, leaderGlow, discardBg, discardCdFill, costBarGlow, playZone;
+        Image leaderAccent; // 로제타 · 마리엔 리더의 필살기 강조 고리 (2026-11-30)
+        bool leaderHasFace; // 리더 스킬 버튼에 필살기 카드 원화의 머리(icon_leader)가 들어가 있는지 (2026-12-03)
+        RectTransform leaderNeedle; // 리더 스킬 계기의 바늘 (2026-12-04)
+        const float LeaderNeedleRadius = 86f;
+        RectTransform leaderButtonRt; // 리더 스킬 버튼 (CastilFx가 포신 예열 중에 안에 불티 · 탄 궤적을 그림, 2026-11-29)
+        Image[] costSegFill;
+        RectTransform tooltip, leaderTip;
+        Text[] comboRows;
+        readonly Dictionary<string, (int count, float time, Color color)> combos = new Dictionary<string, (int, float, Color)>();
+        float burstAmount, lastBurstTime = -10f;
+        RectTransform[] railTies;
+        GameObject modal, pauseOverlay, codexOverlay;
+        object modalFor;
+        bool ended;
+        /// <summary>이번 전투가 최종 보스(아멜칸토) 전투였음 · 이겨서 나유시우스가 처음 합류했음</summary>
+        bool finalBattle, nayuJoinedNow;
+
+        // ───────────────────────────── 시작 ─────────────────────────────
+        void Start()
+        {
+            EnsureEventSystem();
+            touch = MobileUI.Active;
+            if (touch) LayoutForTouch();
+            var run = nextRun;
+            nextRun = null;
+            if (run == null) // 파티 선택 화면을 거치지 않고 바로 열린 경우: 마지막으로 고른 저장 파티
+            {
+                var book = PartyStore.Load();
+                run = book.Selected.IsComplete ? book.Selected.CreateRun(book.selected, BattleBootstrap.IsPrototypeScene) : RunState.NewPrototypeRun();
+            }
+            Battle = Battle.CreatePrototype(Random.Range(1, 1000000), run);
+            auto = PartyStore.BrainFor(run.PartySlot);
+            if (run.IsTutorial) TutorialPrepare(); // 덱 순서 · 리더 대기시간 · 오토 끄기 (시작 손패를 뽑기 전에)
+            BuildUI();
+            Subscribe();
+            Battle.Start();
+            if (run.IsTutorial) TutorialBegin();
+            else if (!Battle.Run.IsPrototype)
+                Banner(Battle.Encounter.Name, $"{(run.Challenge != null || run.Story != null ? "" : "여정 ")}{StageLabel(Battle.Run, true)} · {Battle.Encounter.Kind} 전투", UIKit.Hex(0x8C7A5A));
+        }
+
+        /// <summary>
+        /// 여정의 어디쯤인지. 지도 여정이면 "3/7층" (연장전이면 "연장전 1"), 지도가 없으면 "3/5전".
+        /// fighting = 지금 싸우는 중이거나 진 전투 (이긴 횟수에 아직 안 들어간 전투)
+        /// </summary>
+        /// <summary>
+        /// 터치 조작 배치 (2026-12-07 모바일, 사용자 요청: 손패 · 리더 스킬 · 버리기를 더 크게, 모든 것이 화면 양 끝까지).
+        /// 가로로 긴 휴대폰은 1920 무대 밖 좌우에 빈 폭이 생겨서, 덱 · 일시정지 · AUTO는 왼쪽 끝으로, 리더 스킬 · 버리기 · 콤보는 오른쪽 끝으로 붙이고
+        /// 그 사이 전부를 손패가 씀. 노치 · 둥근 모서리(Screen.safeArea)는 피함
+        /// </summary>
+        void LayoutForTouch()
+        {
+            float h = Mathf.Max(1, Screen.height);
+            float extra = Mathf.Max(0f, (1080f * Screen.width / h - 1920f) / 2f); // 무대 밖 한쪽 폭 (캔버스 단위)
+            float k = 1080f / h;                                                  // 화면 1px → 캔버스 단위
+            var sa = Screen.safeArea;
+            marginL = Mathf.Max(-60f, extra - sa.xMin * k);
+            marginR = Mathf.Max(-60f, extra - (Screen.width - sa.xMax) * k);
+
+            leaderK = 1.3f;   // 지름 140 → 182
+            discardR = 80f;   // 지름 104 → 160
+            LeaderPos = new Vector2(1920f + marginR - 132f, 176f);
+            DiscardPos = new Vector2(LeaderPos.x - 132f - 24f - discardR, 158f);
+            DeckPos = new Vector2(84f - marginL, 175f);
+            // 손패: 화면 정중앙(무대 x 960)에 놓고 (2026-12-07 사용자 요청), 왼쪽(덱 + 코스트 숫자)과 오른쪽(버리기) 중 가까운 쪽까지 좌우 같은 폭.
+            // 코스트 숫자는 손패 아래 코스트 막대의 왼쪽 끝 (덱과 손패 사이)
+            const float costW = 150f;
+            float leftLimit = DeckPos.x + 72f + costW, rightLimit = DiscardPos.x - discardR - 24f;
+            float half = Mathf.Max(300f, Mathf.Min(960f - leftLimit, rightLimit - 960f));
+            HandCenterX = 960f;
+            handWidth = half * 2f;
+            costBarX = HandCenterX;
+            costBarW = handWidth;
+            costTextPos = new Vector2(960f - half - 12f - costW, 28f);
+        }
+
+        // ───────── 터치: 왼쪽 전투원 목록 (2026-12-07 사용자 요청: 이름 · HP 바도 왼쪽 칸에) ─────────
+        class RosterRow
+        {
+            public Unit Unit;
+            public Image HpFill, ShieldFill, Face;
+            public Text Name, Hp, Status;
+        }
+        readonly List<RosterRow> roster = new List<RosterRow>();
+        const float RosterRowH = 80f;
+
+        /// <summary>왼쪽 칸 위에서부터 아군마다 한 줄: 얼굴 · 이름(★ 리더) · 체력 숫자 / HP 바(보호막 포함) / 상태. 목록이 끝나는 높이를 돌려줌</summary>
+        float BuildRoster(Vector2 topLeft, float w)
+        {
+            roster.Clear();
+            float y = topLeft.y;
+            foreach (var u in Battle.Allies)
+            {
+                if (u.Char == null) continue;
+                var row = new RosterRow { Unit = u };
+                const float face = 44f;
+                var faceRt = CharacterArt.Portrait(uiLayer, u.Char, face);
+                UIKit.Place(faceRt, new Vector2(topLeft.x + face / 2f, y - face / 2f - 2f), new Vector2(face, face));
+                row.Face = faceRt.GetComponent<Image>();
+                float tx = topLeft.x + face + 8f, tw = w - face - 8f;
+                bool leader = u.Char.Id == Battle.Leader.Id;
+                row.Name = UIKit.Label("RosterName", uiLayer, (leader ? "<color=#FFD36B>★</color> " : "") + u.Name, 19, UIKit.Hex(u.Rgb), TextAnchor.MiddleLeft, FontStyle.Bold);
+                UIKit.Place(row.Name.rectTransform, new Vector2(tx, y - 12f), new Vector2(tw, 24), new Vector2(0, 0.5f));
+                UIKit.AddOutline(row.Name, Color.black, 1.2f);
+                row.Hp = UIKit.Label("RosterHp", uiLayer, "", 15, Color.white, TextAnchor.MiddleRight);
+                UIKit.Place(row.Hp.rectTransform, new Vector2(tx + tw, y - 12f), new Vector2(tw, 22), new Vector2(1, 0.5f));
+                UIKit.AddOutline(row.Hp, Color.black, 1f);
+                var bg = UIKit.Img("RosterHpBg", uiLayer, null, new Color(0, 0, 0, 0.7f));
+                UIKit.Place(bg.rectTransform, new Vector2(tx, y - 34f), new Vector2(tw, 12), new Vector2(0, 0.5f));
+                row.HpFill = UIKit.Img("Hp", bg.transform, null, UIKit.Hex(0x4CD07D));
+                UIKit.Stretch(row.HpFill.rectTransform, 1);
+                row.HpFill.rectTransform.pivot = new Vector2(0, 0.5f);
+                row.ShieldFill = UIKit.Img("Shield", bg.transform, null, new Color(0.75f, 0.95f, 1f, 0.85f));
+                UIKit.Stretch(row.ShieldFill.rectTransform, 1);
+                row.ShieldFill.rectTransform.pivot = new Vector2(0, 0.5f);
+                UIKit.Hairline(bg, 0.7f);
+                UIKit.GaugeTicks(bg.rectTransform, 4, 0.4f, 1f);
+                row.Status = UIKit.Label("RosterStatus", uiLayer, "", 15, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
+                UIKit.Place(row.Status.rectTransform, new Vector2(topLeft.x, y - 46f), new Vector2(w, 30), new Vector2(0, 1));
+                row.Status.resizeTextForBestFit = true; row.Status.resizeTextMinSize = 10; row.Status.resizeTextMaxSize = 15;
+                row.Status.verticalOverflow = VerticalWrapMode.Truncate;
+                UIKit.AddOutline(row.Status, Color.black, 1f);
+                roster.Add(row);
+                y -= RosterRowH;
+            }
+            return y;
+        }
+
+        void RefreshRoster(Dictionary<Unit, string> status)
+        {
+            foreach (var r in roster)
+            {
+                var u = r.Unit;
+                int hp = impacts != null ? impacts.ShownHp(u) : u.Hp;
+                int shield = impacts != null ? impacts.ShownShield(u) : u.Shield;
+                bool alive = impacts != null ? impacts.ShownAlive(u) : u.Alive;
+                r.HpFill.rectTransform.localScale = new Vector3(u.MaxHp > 0 ? Mathf.Clamp01((float)hp / u.MaxHp) : 0f, 1, 1);
+                r.ShieldFill.rectTransform.localScale = new Vector3(u.MaxHp > 0 ? Mathf.Clamp01((float)shield / u.MaxHp) : 0f, 1, 1);
+                r.Hp.text = !alive ? "<color=#FF6B6B>전투 불능</color>" : shield > 0 ? $"{hp}/{u.MaxHp} <color=#BFF3FF>+{shield}</color>" : $"{hp}/{u.MaxHp}";
+                r.Status.text = alive && status != null && status.TryGetValue(u, out var s) ? s : "";
+                float dim = alive ? 1f : 0.45f;
+                if (r.Face != null) r.Face.color = new Color(r.Face.color.r, r.Face.color.g, r.Face.color.b, dim);
+                var nc = r.Name.color; r.Name.color = new Color(nc.r, nc.g, nc.b, dim);
+            }
+        }
+
+        /// <summary>터치: 네모 버튼을 동그란 아이콘으로 (어두운 원 + 황동 고리)</summary>
+        static void RoundIcon(Button b)
+        {
+            var img = (Image)b.targetGraphic;
+            img.sprite = UIKit.Circle;
+            img.type = Image.Type.Simple;
+            img.color = new Color(0, 0, 0, 0.6f);
+            var ring = UIKit.Img("Ring", img.transform, UIKit.RingThin, new Color(0.85f, 0.68f, 0.4f, 0.9f));
+            UIKit.Stretch(ring.rectTransform);
+            ring.transform.SetAsFirstSibling();
+            var t = b.GetComponentInChildren<Text>();
+            if (t != null) t.lineSpacing = 0.85f;
+        }
+
+        static string StageLabel(RunState run, bool fighting)
+        {
+            if (run.Story != null) // 스토리 모드 (2026-12-02): 장 하나가 전투 하나
+                return $"스토리 {Story.Chapters[run.Story.Chapter].Label}";
+            if (run.Challenge != null) // 세이브 데이터 도전 (2026-12-01: 스테이지 13개, 스테이지 하나가 전투 하나)
+                return $"도전 {run.Challenge.Stage + 1}/{ChallengeRun.StageCount}";
+            if (run.Map != null)
+                return run.Map.FinalBossFight ? "최종 보스" : run.Map.Overtime > 0 ? $"연장전 {run.Map.Overtime}" : $"{run.Map.Act}막 · {run.Map.Floor}/{JourneyMap.Layers}층";
+            return $"{run.BattlesWon + (fighting ? 1 : 0)}/{Encounters.JourneyLength}전";
+        }
+
+        /// <summary>파티 선택 화면에서 여정 시작</summary>
+        public static void StartRun(RunState run)
+        {
+            nextRun = run;
+            new GameObject("BattlePrototype").AddComponent<BattleView>();
+        }
+
+        public static void EnsureEventSystem()
+        {
+            if (EventSystem.current != null) { MobileUI.TuneEventSystem(EventSystem.current); return; } // 터치 설정이 바뀌었을 수 있어 끌기 거리는 화면마다 다시 맞춤
+            var go = new GameObject("EventSystem", typeof(EventSystem));
+            var module = go.AddComponent<InputSystemUIInputModule>();
+            module.AssignDefaultActions();
+            MobileUI.TuneEventSystem(go.GetComponent<EventSystem>());
+        }
+
+        int burstFxFrame = -1, burstFxCount; // 뽑히면 발동하는 카드의 반짝임: 이번 프레임에 몇 번 띄웠는지
+
+        void Subscribe()
+        {
+            var b = Battle;
+            b.CardEnteredHand += OnCardEnteredHand;
+            b.CardOverflowed += OnCardOverflowed;
+            b.CardPlayed += OnCardPlayed;
+            b.CardDiscarded += c => FlyAway(c, DiscardPos, true);
+            b.CardReturnedToDeck += c => FlyAway(c, DeckPos, true);
+            // 뽑히면 바로 발동하는 파생 카드: 뽑을 패에서 바로 터짐. 구급 캡슐은 마리엔 이펙트 그림이 있으면 MarienFx가 캡슐을 날려서 터뜨림 (2026-11-28).
+            // 최신 기관 · 밀도 증가 · 색 진공관 (2026-12-05)은 뽑을 패 위에서 그 색으로 반짝 (한 프레임에 여럿이면 6번까지만)
+            b.CardBurst += c =>
+            {
+                if (c.Def.Owner == CardLibrary.Mari && CharacterArt.Fx(CardLibrary.Mari, "capsule") != null) return;
+                if (burstFxFrame != Time.frameCount) { burstFxFrame = Time.frameCount; burstFxCount = 0; }
+                if (burstFxCount++ < 6) Burst(DeckPos + new Vector2(0, 20f + burstFxCount * 6f), UIKit.CardColorOf(c.Def.Color), 10, 220f);
+            };
+            // 콜스틴 방전 회로: 뽑은 카드 색으로 방전. 콜스틴 이펙트 그림이 있으면 ColstinFx가 진공관 · 번개로 보여 줌 (2026-11-28)
+            b.CircuitTriggered += (c, paid, target) => { if (!ColstinFx.HasArt) Burst(DeckPos + new Vector2(0, 40), UIKit.CardColorOf(c.Def.Color), paid ? 10 : 6, 260f); };
+            b.CardsFused += (parts, fused) => // 이소카 연쇄 수복 5장 → 완전 수복: 5장이 새 카드가 생기는 자리로 모여듦
+            {
+                foreach (var p in parts) FlyAway(p, PlayCenter + new Vector2(0, 60), false);
+                Burst(PlayCenter + new Vector2(0, 60), UIKit.CardColorOf(fused.Def.Color), 18, 260f);
+            };
+            b.UnitNote += (u, text) => impacts.Defer(u, () => Popup(u, text, u.IsEnemy ? UIKit.Hex(0xC9A8FF) : UIKit.Hex(0x9FD0FF), 20));
+            b.Recycled += OnRecycled;
+            b.LeaderSkillUsed += ch =>
+            {
+                if (GameSettings.Current.skillBanner) Banner(ch.LeaderCard.Name, $"{ch.Name} · 리더 스킬", UIKit.Hex(ch.Rgb), ch.Id); // 설정: 스킬 이름 띠 (2026-12-01)
+                AddCombo(ch.LeaderCard.Name, UIKit.CardColorOf(ch.LeaderCard.Color));
+                Burst(LeaderPos, UIKit.Hex(0xF2C230), 18, 260f);
+                if (ch.Id != CardLibrary.Cast) AllyView(ch.Id)?.Pose("cast_skill", 1.0f, hold: true); // 리더 스킬 = 스킬 시전 동작 (필살기 SD 그림 없음, 2026-11-27). 카스틸은 CastilFx가 정함 (11-29)
+                rosettaFx.OnCardPlayed(ch.LeaderCard);
+                marienFx.OnCardPlayed(ch.LeaderCard);
+                colstinFx.OnCardPlayed(ch.LeaderCard);
+                castilFx.OnCardPlayed(ch.LeaderCard);
+            };
+            b.UltimateUsed += def => { if (GameSettings.Current.skillBanner) Banner(def.Name, $"{CardView.OwnerName(def.Owner)} · 필살기", UIKit.CardColorOf(def.Color), def.Owner); };
+            b.EpiphanyTriggered += OnEpiphany;
+            b.FlashTriggered += (trigger, reward) =>
+            {
+                var col = UIKit.Hex(0x7FE3F0);
+                CenterBanner($"발현!  {reward.Name} 획득", col);
+                Burst(new Vector2(960, 740), col, 30, 380f);
+            };
+            b.DivineChosen += (def, kind) => Toast($"{def.Name}: 초강화 [{DivineName(kind)}]", UIKit.Hex(0xFF8CF0));
+            // 피해 · 회복 · 보호막 · 상태 · 쓰러짐은 이펙트가 닿는 순간에 보임 (ImpactGate, 2026-11-28). 적의 공격처럼 카드 밖에서 생긴 건 바로
+            b.Damaged += (u, dmg, weak) => impacts.Defer(u, () => OnDamaged(u, dmg, weak));
+            b.Healed += (u, heal, toShield) => impacts.Defer(u, () =>
+            {
+                if (!GameSettings.Current.damageNumbers) return; // 설정: 피해 · 회복 숫자 (2026-12-01)
+                if (heal > 0) Popup(u, $"+{heal}", UIKit.Hex(0x6BFF9E), 28);
+                if (toShield > 0) Popup(u, $"과잉 회복 → 보호막 +{toShield}", UIKit.Hex(0xBFF3FF), 20);
+            });
+            b.Shielded += (u, amt) => impacts.Defer(u, () => { if (GameSettings.Current.damageNumbers) Popup(u, $"보호막 +{amt}", UIKit.Hex(0xBFF3FF), 22); });
+            b.StatusApplied += (u, s) => impacts.Defer(u, () => Popup(u, UIKit.StatusName(s), UIKit.StatusColor(s), 20));
+            b.UnitDied += u => impacts.Defer(u, () => Popup(u, u.IsEnemy ? "격파!" : "전투 불능", u.IsEnemy ? UIKit.Hex(0xFFD36B) : UIKit.Hex(0xFF6B6B), 34), died: true);
+            b.EnemyActed += OnEnemyActed;
+            b.Toast += msg => Toast(msg, Color.white);
+            b.Ended += OnEnded;
+            b.WaveIncoming += OnWaveIncoming;
+            b.WaveStarted += w => BuildEnemies(true);
+            // 최종 보스 (아멜칸토): 손패 소멸 예고 → 경고 글자(UpdatePurgeWarn)가 사라지고 1초 뒤 손패가 보스 쪽으로 빨려 들어가며 사라짐
+            b.HandPurgeWarned += (e, sec) => Burst(UnitPos(e), UIKit.Hex(0xFF5A6E), 24, 360f);
+            b.HandPurged += (e, cards) =>
+            {
+                var to = UnitPos(e);
+                foreach (var c in cards) FlyAway(c, to, false);
+                Burst(to, UIKit.Hex(0xC060FF), 30, 420f);
+            };
+        }
+
+        // ───────────────────────────── UI 구성 ─────────────────────────────
+        void BuildUI()
+        {
+            var cgo = new GameObject("BattleCanvas", typeof(RectTransform));
+            canvas = cgo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            var scaler = cgo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            cgo.AddComponent<GraphicRaycaster>();
+            cgo.transform.SetParent(transform, false);
+
+            var bg = UIKit.Img("Background", cgo.transform, null, UIKit.Neutral(0x0C0E14));
+            UIKit.Stretch(bg.rectTransform);
+
+            stage = UIKit.Rect("Stage", cgo.transform);
+            stage.anchorMin = stage.anchorMax = new Vector2(0.5f, 0.5f);
+            stage.pivot = Vector2.zero;
+            stage.sizeDelta = new Vector2(1920, 1080);
+            stage.anchoredPosition = new Vector2(-960, -540);
+            ScreenWipe.Play(cgo.transform); // 전투가 뜰 때 증기 전환 (2026-12-04). 층은 stage 아래에 생기므로 이 막이 언제나 맨 위
+
+            BuildField();
+            impacts = ImpactGate.Create(transform, Battle); // 캐릭터 이펙트보다 먼저 (같은 이벤트에서 타격 묶음을 먼저 열어야 이펙트가 받아 감)
+            unitLayer = Layer("Units");
+            fxLayer = Layer("Fx");
+            // 로제타 이펙트는 Fx 맨 아래 (오버클럭 열기 테두리 위로 공통 입자 · 숫자가 보이게). 코스트 구슬은 코스트 숫자 쪽으로
+            rosettaFx = RosettaFx.Create(fxLayer, Battle, () => AllyView(CardLibrary.Rose),
+                c => views.TryGetValue(c.Uid, out var cv) ? cv : null, DeckPos, costTextPos + new Vector2(35, 2));
+            BuildUnits();
+            // 마리엔 이펙트는 유닛 위 · HUD 아래 (캡슐이 아군 가슴에서 터지므로 토큰 · SD에 가리지 않게)
+            marienFx = MarienFx.Create(Layer("MarienFx"), Battle, () => AllyView(CardLibrary.Mari),
+                u => unitViews.TryGetValue(u, out var uv) ? uv : null, DeckPos);
+            marienFx.Gate = impacts;
+            marienFx.CardOf = c => views.TryGetValue(c.Uid, out var cv) ? cv : null; // 강화 · 필살기 카드 강조 입자 (2026-11-30)
+            // 콜스틴 이펙트도 유닛 위 · HUD 아래 (번개가 적 · 아군 몸에 닿으므로). 코스트 불꽃은 로제타와 같은 코스트 숫자 자리로
+            colstinFx = ColstinFx.Create(Layer("ColstinFx"), Battle, () => AllyView(CardLibrary.Cols),
+                u => unitViews.TryGetValue(u, out var uv) ? uv : null, DeckPos, costTextPos + new Vector2(35, 2));
+            colstinFx.Gate = impacts;
+            colstinFx.CardOf = c => views.TryGetValue(c.Uid, out var cv) ? cv : null; // 대량 발주 할인 단계 효과 (2026-11-30)
+            // 카스틸 이펙트도 유닛 위 · HUD 아래 (탄 궤적 · 폭발이 적 몸에 닿고, 탄약 응집 게이지는 카스틸 아래). 전탄 발사는 stage를 흔듦
+            castilFx = CastilFx.Create(Layer("CastilFx"), Battle, () => AllyView(CardLibrary.Cast),
+                u => unitViews.TryGetValue(u, out var uv) ? uv : null, c => views.TryGetValue(c.Uid, out var cv) ? cv : null,
+                stage, DeckPos, LeaderPos);
+            castilFx.LeaderButton = () => leaderButtonRt;
+            castilFx.Gate = impacts;
+            uiLayer = Layer("UI");
+            BuildHud();
+            pauseLayer = Layer("Pause");   // 일시정지 화면은 손패 아래에 깔려서 손패는 계속 만질 수 있음
+            cutin = CutinView.Create(Layer("Cutin"));   // 컷인은 전장 · HUD 위, 손패 아래 (집은 카드가 컷인 위에 보임)
+            handLayer = Layer("Hand");
+            flyLayer = Layer("Fly");
+            BuildOverlayUi();
+            modalLayer = Layer("Modal");
+        }
+
+        RectTransform Layer(string name)
+        {
+            var rt = UIKit.Rect(name, stage);
+            UIKit.Stretch(rt);
+            return rt;
+        }
+
+        /// <summary>
+        /// 전투 배경 그림 (2026-12-04, EnemyArt.Background). 전장(화면 높이 330~1080)에 가로를 꽉 채워 깔고, 3:2 그림에서 가운데 띠만 보여 줌.
+        /// 글자 · 계기 · 적이 묻히지 않게 위에 어두운 막을 덮고, 아래쪽(선로 ~ 손패)은 예전 바닥 색으로 스며들게 함. 선로는 예전 그대로 그 위에서 움직임.
+        /// 그림이 없으면 아무것도 하지 않음 → 예전 단색 하늘 · 바닥 그대로
+        /// </summary>
+        void BuildBackdrop(Image sky, Image horizon, Image ground)
+        {
+            string key = EnemyArt.BackgroundKey(Battle.Encounter, Battle.Run);
+            var tex = EnemyArt.Background(key);
+            if (tex == null) return;
+            // 터치 (2026-12-07 사용자 참고 이미지): 배경 그림을 화면 맨 아래까지 (손패 뒤에도 전장이 보이게)
+            float bottom = touch ? 0f : 330f; const float top = 1080f; float fieldH = top - bottom;
+            var go = new GameObject("Backdrop", typeof(RectTransform));
+            go.transform.SetParent(stage, false);
+            go.transform.SetSiblingIndex(sky.transform.GetSiblingIndex());
+            var raw = go.AddComponent<RawImage>();
+            raw.texture = tex;
+            raw.raycastTarget = false;
+            UIKit.Place((RectTransform)go.transform, new Vector2(960, bottom + fieldH / 2f), new Vector2(FieldW, fieldH));
+            // 그림을 폭 1920에 맞추면 (터치 · 가로로 긴 화면이면 FieldW에 맞춤) 높이는 1920 × (h/w). 그중 전장 높이만큼의 띠를 보여 줌. 그림의 땅이 시작되는 높이(EnemyArt.BackgroundHorizon, 그림마다 재어 둔 값)가 화면의 BackdropHorizonY에 오게 (전투원 발이 그 아래 땅을 딛게)
+            float shownH = FieldW * tex.height / tex.width;
+            float vSize = Mathf.Min(1f, fieldH / shownH);
+            float vTop = Mathf.Clamp(EnemyArt.BackgroundHorizon(key) - (top - BackdropHorizonY) / shownH, 0f, 1f - vSize); // 띠의 위쪽 끝 (그림 위에서부터 0~1)
+            raw.uvRect = new Rect(0f, 1f - vTop - vSize, 1f, vSize);
+
+            sky.enabled = false;
+            horizon.color = new Color(horizon.color.r, horizon.color.g, horizon.color.b, 0.08f);
+            // 전체를 조금 어둡게 + 선로 아래는 예전 바닥 색으로 스며듦 (FadeUp: 아래 45%는 꽉 차 있고 위로 사라짐)
+            var dim = UIKit.Img("BackdropDim", stage, null, UIKit.Neutral(0x0C0E14, BackdropDim));
+            UIKit.Place(dim.rectTransform, new Vector2(960, bottom + fieldH / 2f), new Vector2(FieldW, fieldH));
+            dim.transform.SetSiblingIndex(go.transform.GetSiblingIndex() + 1);
+            ground.sprite = UIKit.FadeUp;
+            ground.color = UIKit.Neutral(0x10131B, 0.92f);
+            UIKit.Place(ground.rectTransform, new Vector2(960, bottom + 150f), new Vector2(FieldW, 300f));
+        }
+
+        /// <summary>
+        /// 전장(배경 그림 · 바닥 · 선로) 폭. PC는 1920. 터치 조작이고 화면이 16:9보다 가로로 길면 (요즘 휴대폰 19.5:9 ~ 20:9)
+        /// 무대 밖 좌우의 검은 띠까지 전장을 넓혀 채움 (2026-12-07 모바일). 전투원 · 손패 · HUD 배치는 1920 무대 그대로
+        /// </summary>
+        float FieldW => touch ? Mathf.Max(1920f, 1080f * Screen.width / Mathf.Max(1, Screen.height)) : 1920f;
+        float fieldLeft; // 선로 침목이 다시 오른쪽으로 돌아가는 왼쪽 끝 (무대 좌표)
+
+        /// <summary>
+        /// 배경 그림의 땅이 시작되는 선이 올 화면 높이 · 그림 위에 덮는 어두운 막의 진하기.
+        /// 2026-12-04: 1막 선로 · 검문소 그림을 실제 배치로 합성해 보고 맞춤 (적의 발 475~565, 아군의 발 535~595가 모두 땅 위)
+        /// </summary>
+        const float BackdropHorizonY = 620f, BackdropDim = 0.38f;
+
+        void BuildField()
+        {
+            float fw = FieldW;
+            fieldLeft = 960f - fw / 2f;
+            var sky = UIKit.Img("Sky", stage, null, UIKit.Neutral(0x131826));
+            UIKit.Place(sky.rectTransform, new Vector2(960, 860), new Vector2(fw, 440));
+            var horizon = UIKit.Img("Horizon", stage, UIKit.Glow, new Color(0.45f, 0.35f, 0.75f, 0.18f));
+            UIKit.Place(horizon.rectTransform, new Vector2(960, 700), new Vector2(Mathf.Max(2400f, fw + 480f), 260));
+            var ground = UIKit.Img("Ground", stage, null, UIKit.Neutral(0x171B25));
+            UIKit.Place(ground.rectTransform, new Vector2(960, 520), new Vector2(fw, 380));
+            BuildBackdrop(sky, horizon, ground);
+
+            railLayer = Layer("Rails");
+            for (int i = 0; i < 2; i++)
+            {
+                var rail = UIKit.Img("Rail", railLayer, null, UIKit.Neutral(0x3B4152));
+                UIKit.Place(rail.rectTransform, new Vector2(960, 452 + i * 26), new Vector2(fw, 4));
+            }
+            railTies = new RectTransform[Mathf.CeilToInt(fw / 80f) + 2]; // PC 1920 → 26개 (예전과 같음)
+            for (int i = 0; i < railTies.Length; i++)
+            {
+                var tie = UIKit.Img("Tie", railLayer, null, UIKit.Neutral(0x262A35));
+                UIKit.Place(tie.rectTransform, new Vector2(fieldLeft + i * 80f, 465), new Vector2(14, 44));
+                tie.transform.SetAsFirstSibling();
+                railTies[i] = tie.rectTransform;
+            }
+
+            playZone = UIKit.Img("PlayZone", stage, null, new Color(1f, 0.85f, 0.3f, 0f));
+            UIKit.Place(playZone.rectTransform, new Vector2(960, (1080 + PlayLineY) / 2f - 120), new Vector2(fw, 1080 - PlayLineY - 240));
+        }
+
+        void BuildUnits()
+        {
+            var allyPos = new[] { new Vector2(470, 590), new Vector2(330, 650), new Vector2(180, 590), new Vector2(620, 640) };
+            if (touch) for (int i = 0; i < allyPos.Length; i++) allyPos[i].x -= marginL * 0.2f; // 터치: 넓은 화면이면 아군을 왼쪽으로 조금 (맨 왼쪽 세로 칸은 상태 목록 자리)
+            for (int i = 0; i < Battle.Allies.Count; i++)
+                unitViews[Battle.Allies[i]] = UnitView.Create(this, unitLayer, Battle.Allies[i], UnitSpot(allyPos[i % allyPos.Length], 110), UnitSize(110));
+
+            BuildEnemies(false);
+        }
+
+        /// <summary>지금 웨이브의 적을 세움. 앞 웨이브의 적은 치움. enter = 오른쪽 밖에서 미끄러져 들어옴</summary>
+        void BuildEnemies(bool enter)
+        {
+            foreach (var old in unitViews.Where(kv => kv.Key.IsEnemy).ToList())
+            {
+                if (old.Value != null) Destroy(old.Value.gameObject);
+                unitViews.Remove(old.Key);
+            }
+            var enemyPos = EnemyPositions(Battle.Enemies);
+            if (touch) for (int i = 0; i < enemyPos.Length; i++) enemyPos[i].x += marginR * 0.6f; // 터치: 적은 오른쪽으로 펼침
+            for (int i = 0; i < Battle.Enemies.Count; i++)
+            {
+                var e = Battle.Enemies[i];
+                var view = UnitView.Create(this, unitLayer, e, UnitSpot(enemyPos[i], EnemySize(e)), UnitSize(EnemySize(e)));
+                unitViews[e] = view;
+                if (enter) view.EnterFrom(new Vector2(760f + i * 140f, 0f), 0.5f + i * 0.1f);
+            }
+        }
+
+        static float EnemySize(Unit e) => e.IsBoss ? 220 : e.IsElite ? 150 : 90;
+
+        /// <summary>
+        /// 적이 설 자리 (몸의 가운데). 3기까지는 예전 그대로 (여정의 웨이브).
+        /// 4기부터 (세이브 데이터 도전, 2026-12-01: 한 웨이브에 4~6기)는 두 줄로: 보스는 오른쪽 끝에 혼자 서고, 나머지는 뒷줄(위) · 앞줄(아래)에 엇갈려 섬.
+        /// 이름 · 체력 막대가 겹치지 않게 큰 적(정예)부터 뒷줄에 세우고, 앞줄은 뒷줄 사이사이에 옴
+        /// </summary>
+        static Vector2[] EnemyPositions(List<Unit> enemies)
+        {
+            int n = enemies.Count;
+            var pos = new Vector2[n];
+            if (n <= 3)
+            {
+                var three = new[] { new Vector2(1170, 560), new Vector2(1420, 610), new Vector2(1680, 520) };
+                for (int i = 0; i < n; i++) pos[i] = three[i];
+                return pos;
+            }
+            const float backFeet = 665f, frontFeet = 470f; // 줄마다 발이 닿는 높이
+            int boss = enemies.FindIndex(e => e.IsBoss);
+            float left = 1105f, right = boss >= 0 ? 1500f : 1800f;
+            if (boss >= 0) pos[boss] = new Vector2(1705f, 480f + EnemySize(enemies[boss]) / 2f);
+            var rest = Enumerable.Range(0, n).Where(i => i != boss).OrderByDescending(i => EnemySize(enemies[i])).ThenBy(i => i).ToList();
+            int back = (rest.Count + 1) / 2, front = rest.Count - back;
+            float step = (right - left) / Mathf.Max(1, back + front - 1);
+            // 뒷줄은 짝수 칸, 앞줄은 홀수 칸: 옆줄의 적과 가로로 한 칸씩 어긋남. 뒷줄은 큰 적부터 왼쪽에 (오른쪽 끝의 보스와 떨어지게)
+            var backIdx = rest.Take(back).ToList();
+            var frontIdx = rest.Skip(back).OrderBy(i => i).ToList();
+            for (int k = 0; k < backIdx.Count; k++)
+                pos[backIdx[k]] = new Vector2(left + step * (k * 2), backFeet + EnemySize(enemies[backIdx[k]]) / 2f);
+            for (int k = 0; k < frontIdx.Count; k++)
+                pos[frontIdx[k]] = new Vector2(left + step * (k * 2 + 1), frontFeet + EnemySize(enemies[frontIdx[k]]) / 2f);
+            return pos;
+        }
+
+        void BuildHud()
+        {
+            // 좌상단 버튼
+            // 전투 화면에는 일시정지 · AUTO 두 개만 (2026-11-27). 오토 설정 · 조작법 · 전체 카드 · 기여도는 일시정지 화면에서
+            // 터치 조작이면 왼쪽 위 끝에 동그란 아이콘 버튼 (2026-12-07 모바일, 사용자 참고 이미지)
+            var pauseBtn = UIKit.Btn("Pause", uiLayer, "||", new Color(0, 0, 0, 0.55f), Color.white, touch ? 42 : 28);
+            if (touch) { UIKit.Place((RectTransform)pauseBtn.transform, new Vector2(82 - marginL, 1000), new Vector2(128, 128)); RoundIcon(pauseBtn); TouchGrow.Skip(pauseBtn); } // 지름 128 (2026-12-07 사용자 요청: 전투 버튼도 넉넉하게)
+            else UIKit.Place((RectTransform)pauseBtn.transform, new Vector2(66, 1030), new Vector2(72, 60));
+            pauseBtn.onClick.AddListener(() => { Deselect(); userPaused = !userPaused; });
+
+            var autoBtn = UIKit.Btn("Auto", uiLayer, "AUTO", new Color(0, 0, 0, 0.55f), Color.white, touch ? 25 : 18);
+            if (touch) { UIKit.Place((RectTransform)autoBtn.transform, new Vector2(226 - marginL, 1000), new Vector2(128, 128)); RoundIcon(autoBtn); TouchGrow.Skip(autoBtn); }
+            else UIKit.Place((RectTransform)autoBtn.transform, new Vector2(200, 1030), new Vector2(172, 60));
+            autoBtn.onClick.AddListener(() => { Deselect(); if (!TutorialBlocks("오토")) autoOn = !autoOn; });
+            autoText = autoBtn.GetComponentInChildren<Text>();
+
+            // 상단 타이머 + 보스 체력
+            var timerBg = UIKit.Img("TimerBg", uiLayer, UIKit.RoundRectSmall, new Color(0, 0, 0, 0.6f), true);
+            UIKit.Hairline(timerBg);
+            UIKit.Place(timerBg.rectTransform, new Vector2(960, 1046), new Vector2(200, 40));
+            timerText = UIKit.Label("Timer", timerBg.transform, "00:00", 22, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(timerText.rectTransform);
+
+            var bossBg = UIKit.Img("BossHpBg", uiLayer, null, new Color(0, 0, 0, 0.7f));
+            UIKit.Place(bossBg.rectTransform, new Vector2(960, 1000), new Vector2(900, 18));
+            bossHpFill = UIKit.Img("Fill", bossBg.transform, null, UIKit.Patina); // 황동 계기판 테마: 녹청 압력계 + 10칸 눈금 (2026-12-04, 예전 하늘색 0x6FD3FF)
+            bossHpFill.rectTransform.pivot = new Vector2(0, 0.5f);
+            UIKit.Stretch(bossHpFill.rectTransform, 2);
+            UIKit.Hairline(bossBg);
+            UIKit.GaugeTicks(bossBg.rectTransform, 10);
+            bossNameText = UIKit.Label("BossName", uiLayer, "", 18, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
+            UIKit.Place(bossNameText.rectTransform, new Vector2(1410, 1022), new Vector2(400, 24), new Vector2(1, 0.5f));
+            bossHpText = UIKit.Label("BossHp", uiLayer, "", 15, Color.white, TextAnchor.MiddleLeft);
+            UIKit.Place(bossHpText.rectTransform, new Vector2(510, 1022), new Vector2(400, 24), new Vector2(0, 0.5f));
+
+            // 콤보 목록 (우측)
+            comboRows = new Text[6];
+            for (int i = 0; i < comboRows.Length; i++)
+            {
+                var t = UIKit.Label("Combo" + i, uiLayer, "", 22, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
+                UIKit.Place(t.rectTransform, new Vector2(1890 + marginR, 930 - i * 40), new Vector2(380, 38), new Vector2(1, 0.5f));
+                UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 1.5f);
+                comboRows[i] = t;
+            }
+
+            burstText = UIKit.Label("Burst", uiLayer, "", 64, Color.white, TextAnchor.MiddleRight, FontStyle.BoldAndItalic);
+            UIKit.Place(burstText.rectTransform, new Vector2(1890 + marginR, touch ? 360 : 320), new Vector2(600, 80), new Vector2(1, 0.5f));
+            UIKit.AddOutline(burstText, new Color(0.6f, 0.1f, 0.1f, 0.9f), 3f);
+            burstLabel = UIKit.Label("BurstLabel", uiLayer, "즉시 피해", 18, Color.white, TextAnchor.MiddleRight);
+            UIKit.Place(burstLabel.rectTransform, new Vector2(1890 + marginR, touch ? 315 : 275), new Vector2(200, 24), new Vector2(1, 0.5f));
+
+            // 덱 더미 (좌하단)
+            for (int i = 2; i >= 0; i--)
+            {
+                var pile = UIKit.Img("DeckPile" + i, uiLayer, UIKit.CardBack, Color.white);
+                UIKit.Place(pile.rectTransform, DeckPos + new Vector2(i * 4, i * 4), new Vector2(110, 156));
+            }
+            deckCountText = UIKit.Label("DeckCount", uiLayer, "", 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(deckCountText.rectTransform, DeckPos + new Vector2(0, 104), new Vector2(160, 36));
+            UIKit.AddOutline(deckCountText, Color.black, 1.5f);
+            drawTimerText = UIKit.Label("DrawTimer", uiLayer, "", 16, Color.white);
+            UIKit.Place(drawTimerText.rectTransform, DeckPos + new Vector2(0, -98), new Vector2(220, 22));
+            recycleText = UIKit.Label("Recycle", uiLayer, "", 15, UIKit.Hex(0xB9A8FF));
+            UIKit.Place(recycleText.rectTransform, DeckPos + new Vector2(10, 136), new Vector2(240, 22));
+            handInfoText = UIKit.Label("HandInfo", uiLayer, "", 16, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleLeft);
+            UIKit.Place(handInfoText.rectTransform, new Vector2(touch ? DeckPos.x - 40 : 290, touch ? 418 : 318), new Vector2(700, 24), new Vector2(0, 0.5f)); // 터치: 커진 손패 위 얼굴 핀에 가리지 않게
+
+            // 코스트 바 (하단)
+            var barBg = UIKit.Img("CostBarBg", uiLayer, null, new Color(0, 0, 0, 0.65f));
+            float barY = touch ? 12f : 30f; // 터치: 손패 바로 아래 바닥
+            UIKit.Place(barBg.rectTransform, new Vector2(costBarX, barY), new Vector2(costBarW, 22));
+            UIKit.Hairline(barBg, 0.8f);
+            costBarGlow = UIKit.Img("CostGlow", uiLayer, UIKit.Glow, new Color(1f, 0.5f, 0.1f, 0f));
+            UIKit.Place(costBarGlow.rectTransform, new Vector2(costBarX, barY), new Vector2(costBarW + 140, 90));
+            int segs = (int)BattleConfig.CostSoftCap;
+            costSegFill = new Image[segs];
+            float segW = costBarW / segs;
+            for (int i = 0; i < segs; i++)
+            {
+                // 칸마다 모서리를 깎은 작은 실린더 (황동 계기판 테마, 2026-12-04)
+                var sb = UIKit.Img("Seg" + i, barBg.transform, UIKit.RoundRectSmall, new Color(1, 1, 1, 0.07f), true);
+                UIKit.Place(sb.rectTransform, new Vector2(i * segW + segW / 2f, 11), new Vector2(segW - 4, 14));
+                var sf = UIKit.Img("Fill", sb.transform, UIKit.RoundRectSmall, MenuKit.Accent, true);
+                sf.rectTransform.pivot = new Vector2(0, 0.5f);
+                UIKit.Stretch(sf.rectTransform);
+                costSegFill[i] = sf;
+            }
+            costText = UIKit.Label("Cost", uiLayer, "", 38, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(costText.rectTransform, costTextPos, new Vector2(200, 44), new Vector2(0, 0.5f));
+            UIKit.AddOutline(costText, Color.black, 1.5f);
+            costRateText = UIKit.Label("CostRate", uiLayer, "", 15, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft);
+            UIKit.Place(costRateText.rectTransform, costTextPos + new Vector2(0, touch ? 34 : 36), new Vector2(240, 20), new Vector2(0, 0.5f));
+
+            buffText = UIKit.Label("Buffs", uiLayer, "", 18, Color.white, touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft, FontStyle.Bold);
+            // 터치: 커진 손패에 가리지 않게 손패 위 줄로 (손패 안내 줄 위)
+            if (touch)
+            {
+                // 터치 (2026-12-07 사용자 요청: 왼쪽 빈 화면에 특수 상태 포함 전부): AUTO 아래 ~ 덱 위의 왼쪽 세로 칸에 한 줄에 하나씩.
+                // 손패 정보 · 파티 상태(오버클럭 · 탄약 응집 · 연료 · 반전 …) · 아군마다 걸린 상태이상 · 차폐 · 수복. 길어지면 칸에 맞게 글자가 줄어듦
+                // 2026-12-07 사용자 요청: 전투원 이름 · HP 바도 왼쪽 칸에 (BuildRoster). 그 아래에 손패 정보 · 파티 상태
+                float w = Mathf.Max(210f, marginL + 4f);
+                float listBottom = BuildRoster(new Vector2(16 - marginL, 922), w);
+                UIKit.Place(buffText.rectTransform, new Vector2(16 - marginL, listBottom - 8f), new Vector2(w, Mathf.Max(120f, listBottom - 8f - 330f)), new Vector2(0, 1));
+                buffText.fontSize = 18;
+                buffText.lineSpacing = 1.05f;
+                buffText.resizeTextForBestFit = true; buffText.resizeTextMinSize = 11; buffText.resizeTextMaxSize = 18;
+                buffText.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+            else UIKit.Place(buffText.rectTransform, new Vector2(350, 62), new Vector2(900, 24), new Vector2(0, 0.5f));
+            UIKit.AddOutline(buffText, Color.black, 1f);
+
+            // 버리기 버튼
+            discardBg = UIKit.Img("Discard", uiLayer, UIKit.Circle, UIKit.Neutral(0x22252E));
+            UIKit.Place(discardBg.rectTransform, DiscardPos, new Vector2(discardR * 2f, discardR * 2f));
+            MobileUI.ExpandHit(discardBg, 10f);
+            discardBg.raycastTarget = true;
+            var dRing = UIKit.Img("Ring", discardBg.transform, UIKit.Ring, new Color(1, 1, 1, 0.6f));
+            UIKit.Stretch(dRing.rectTransform);
+            discardCdFill = UIKit.Img("Cd", discardBg.transform, UIKit.Circle, new Color(0, 0, 0, 0.6f));
+            UIKit.Stretch(discardCdFill.rectTransform);
+            discardCdFill.type = Image.Type.Filled;
+            discardCdFill.fillMethod = Image.FillMethod.Radial360;
+            discardCdFill.fillOrigin = (int)Image.Origin360.Top;
+            discardCountText = UIKit.Label("Count", discardBg.transform, "0", touch ? 40 : 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(discardCountText.rectTransform);
+            discardLabel = UIKit.Label("Label", uiLayer, "버리기", touch ? 24 : 18, Color.white);
+            UIKit.Place(discardLabel.rectTransform, DiscardPos + new Vector2(0, -discardR - 16f), new Vector2(160, 26));
+            exhaustText = UIKit.Label("Exhaust", uiLayer, "", touch ? 18 : 14, new Color(1, 1, 1, 0.6f));
+            UIKit.Place(exhaustText.rectTransform, DiscardPos + new Vector2(0, discardR + 18f), new Vector2(160, 20));
+            var dBtn = discardBg.gameObject.AddComponent<Button>();
+            dBtn.transition = Selectable.Transition.None;
+            dBtn.onClick.AddListener(OnDiscardButton);
+
+            // 리더 스킬 버튼
+            leaderGlow = UIKit.Img("LeaderGlow", uiLayer, UIKit.Glow, new Color(1f, 0.8f, 0.3f, 0f));
+            UIKit.Place(leaderGlow.rectTransform, LeaderPos, new Vector2(240, 240) * leaderK);
+            // 계기 눈금 + 바늘 (2026-12-04 황동 계기판 테마): 버튼 둘레에 눈금 12개, 대기시간이 찬 만큼 바늘이 위에서부터 시계 방향으로 돎.
+            // 버튼보다 먼저 만들어서 버튼 · 강조 고리 아래에 깔림. 채워지는 머리 그림(leaderFill)과 같은 값을 가리킴
+            for (int i = 0; i < 12; i++)
+            {
+                if (i == 6) continue; // 맨 아래 눈금은 그 자리의 리더 스킬 이름 글자와 겹쳐서 뺌
+                bool major = i % 3 == 0;
+                float ang = i * 30f * Mathf.Deg2Rad, r = (major ? 90f : 88f) * leaderK;
+                var tick = UIKit.Img("LeaderTick", uiLayer, null, new Color(UIKit.Line.r, UIKit.Line.g, UIKit.Line.b, major ? 1f : 0.75f));
+                UIKit.Place(tick.rectTransform, LeaderPos + new Vector2(Mathf.Sin(ang), Mathf.Cos(ang)) * r, new Vector2(major ? 4f : 2.5f, major ? 14f : 9f) * leaderK);
+                tick.rectTransform.localEulerAngles = new Vector3(0, 0, -i * 30f);
+            }
+            leaderNeedle = UIKit.Img("LeaderNeedle", uiLayer, UIKit.Diamond, MenuKit.Accent).rectTransform;
+            UIKit.Place(leaderNeedle, LeaderPos + new Vector2(0, LeaderNeedleRadius * leaderK), new Vector2(10f, 26f) * leaderK);
+            var leaderBg = UIKit.Img("Leader", uiLayer, UIKit.Circle, UIKit.Hex(0x1E1A33));
+            UIKit.Place(leaderBg.rectTransform, LeaderPos, new Vector2(140, 140) * leaderK);
+            leaderBg.raycastTarget = true;
+            leaderButtonRt = leaderBg.rectTransform;
+            // 2026-12-03 사용자 요청: 필살기가 리더 스킬이 되면 버튼 안에 필살기 카드 원화의 머리(icon_leader)를 넣음.
+            // 어두운 머리 위에 밝은 머리가 대기시간만큼 시계 방향으로 채워짐 (예전의 캐릭터 색 원 대신). 그림이 없는 캐릭터는 예전 그대로.
+            // 밝은 머리는 어두운 머리의 자식이라 버튼의 첫째 자식은 여전히 하나 (CastilFx가 그 바로 위에 불티 층을 끼움)
+            var leaderFace = CharacterArt.IconLeader(Battle.Leader.Id);
+            leaderHasFace = leaderFace != null;
+            if (leaderHasFace)
+            {
+                var faceDim = UIKit.Img("FaceDim", leaderBg.transform, leaderFace, new Color(0.32f, 0.32f, 0.38f, 1f));
+                UIKit.Stretch(faceDim.rectTransform, 6);
+                leaderFill = UIKit.Img("Fill", faceDim.transform, leaderFace, Color.white);
+                UIKit.Stretch(leaderFill.rectTransform);
+            }
+            else
+            {
+                leaderFill = UIKit.Img("Fill", leaderBg.transform, UIKit.Circle, UIKit.Hex(Battle.Leader.Rgb, 0.85f));
+                UIKit.Stretch(leaderFill.rectTransform, 6);
+            }
+            leaderFill.type = Image.Type.Filled;
+            leaderFill.fillMethod = Image.FillMethod.Radial360;
+            leaderFill.fillOrigin = (int)Image.Origin360.Top;
+            leaderFill.fillClockwise = true;
+            var lRing = UIKit.Img("Ring", leaderBg.transform, UIKit.Ring, new Color(1f, 0.85f, 0.4f, 0.9f));
+            UIKit.Stretch(lRing.rectTransform);
+            if (CardView.LeaderAccentColor(Battle.Leader.Id).HasValue)
+            {
+                leaderAccent = UIKit.Img("AccentRing", uiLayer, UIKit.Ring, Color.clear);
+                UIKit.Place(leaderAccent.rectTransform, LeaderPos, new Vector2(156, 156) * leaderK);
+                leaderAccent.raycastTarget = false;
+            }
+            leaderText = UIKit.Label("State", leaderBg.transform, "", touch ? 30 : 24, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(leaderText.rectTransform);
+            UIKit.AddOutline(leaderText, Color.black, leaderHasFace ? 2f : 1.5f);
+            if (leaderHasFace)
+            {
+                // 머리 그림이 있으면 글자(READY · 남은 시간)가 눈을 가리지 않게 원의 아래쪽에
+                leaderText.alignment = TextAnchor.LowerCenter;
+                leaderText.rectTransform.offsetMin = new Vector2(0, 12);
+            }
+            leaderName = UIKit.Label("Name", uiLayer, Battle.Leader.LeaderCard.Name, touch ? 22 : 18, UIKit.Hex(0xFFD36B), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(leaderName.rectTransform, LeaderPos + new Vector2(0, -84 * leaderK), new Vector2(240, 28));
+            if (touch) UIKit.AddOutline(leaderName, Color.black, 1.5f);
+            var lBtn = leaderBg.gameObject.AddComponent<Button>();
+            lBtn.transition = Selectable.Transition.None;
+            // 터치: 마우스 올리기가 없어서 길게 누르면 설명이 뜨고, 길게 눌렀다 떼면 스킬을 쓰지 않음 (MobileUI)
+            leaderPress = PressTimer.On(leaderBg);
+            MobileUI.ExpandHit(leaderBg, 10f);
+            lBtn.onClick.AddListener(() => { if (!PressTimer.EatClick(leaderPress)) OnLeaderButton(); });
+            leaderBg.gameObject.AddComponent<HoverRelay>().OnHover = on => { if (!touch) leaderTip.gameObject.SetActive(on); leaderHovered = on; };
+
+            leaderTip = UIKit.Img("LeaderTip", uiLayer, UIKit.RoundRectSmall, new Color(0.075f, 0.062f, 0.05f, 0.95f), true).rectTransform;
+            UIKit.Hairline(leaderTip.GetComponent<Image>());
+            UIKit.Place(leaderTip, LeaderPos + new Vector2(60, 100), new Vector2(460, 150), new Vector2(1, 0));
+            var lt = UIKit.Label("Text", leaderTip, $"<b>{Battle.Leader.LeaderCard.Name}</b> (리더 스킬, 코스트 없음)\n{Battle.Leader.LeaderCard.Desc}\n<color=#FFD36B>{Battle.Leader.LeaderConditionDesc}</color>" + (Battle.Leader.Id == CardLibrary.Nayu ? "\n<size=13>손패 왼쪽 카드가 덱 맨 위로 가서 먼저 다시 뽑힘</size>" : $"\n<size=13>리더: {Battle.Leader.Name}</size>"), 16, Color.white, TextAnchor.UpperLeft);
+            UIKit.Stretch(lt.rectTransform, 12);
+            leaderTip.gameObject.SetActive(false);
+
+            hintText = UIKit.Label("Hint", uiLayer, "", 20, UIKit.Hex(0xFF8A80), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(hintText.rectTransform, new Vector2(touch ? HandCenterX : 900, touch ? 470 : 345), new Vector2(1000, 28));
+            UIKit.AddOutline(hintText, Color.black, 1.5f);
+        }
+
+        void BuildOverlayUi()
+        {
+            tooltip = UIKit.Img("Tooltip", flyLayer, UIKit.RoundRectSmall, new Color(0.075f, 0.062f, 0.05f, 0.95f), true).rectTransform;
+            UIKit.Hairline(tooltip.GetComponent<Image>());
+            UIKit.Place(tooltip, new Vector2(900, 340), new Vector2(440, 200), new Vector2(0.5f, 0));
+            tooltipTitle = UIKit.Label("Title", tooltip, "", 22, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
+            UIKit.Place(tooltipTitle.rectTransform, new Vector2(14, 186), new Vector2(412, 30), new Vector2(0, 1));
+            tooltipBody = UIKit.Label("Body", tooltip, "", 16, new Color(0.88f, 0.9f, 0.95f), TextAnchor.UpperLeft);
+            UIKit.Place(tooltipBody.rectTransform, new Vector2(14, 150), new Vector2(412, 140), new Vector2(0, 1));
+            tooltip.gameObject.SetActive(false);
+        }
+
+        // ───────────────────────────── 매 프레임 ─────────────────────────────
+        void Update()
+        {
+            if (Battle == null) return;
+            HandleKeys();
+
+            float dt = Time.deltaTime;
+            bool running = !userPaused && autoEditor == null && Battle.Result == BattleResult.None && TutorialTimeRuns;
+            if (running)
+            {
+                // 초강화는 오토여도 멈추고 플레이어가 직접 고름 (오토가 대신 고르지 않게 Update를 건너뜀)
+                bool divineWait = Battle.CurrentChoice is DivineChoice;
+                if (autoOn && !divineWait && TutorialAllowsAuto) auto.Update(Battle, dt);
+                Battle.Tick(dt);
+            }
+
+            LayoutHand();
+            if (touch && leaderTip != null) leaderTip.gameObject.SetActive(leaderPress != null && leaderPress.Holding);
+            SyncHoverCutin();
+            RefreshHud();
+            UpdateWaveBanner();
+            UpdateRails(running && !Battle.IsWaitingChoice && !Battle.InWaveBreak ? dt : 0f);
+            UpdateModal();
+            if (tutorial != null) TutorialUpdate();
+        }
+
+        void HandleKeys()
+        {
+            var kb = Keyboard.current;
+            if (autoEditor != null)
+            {
+                // 슬롯 이름을 바꾸는 중이면 키 입력은 설정 화면이 씀 (휴대폰 화면 키보드는 키보드 장치가 없어도 돌아야 해서 kb 확인보다 먼저)
+                if (!autoEditor.HandleKeys(kb) && kb != null && kb.escapeKey.wasPressedThisFrame) autoEditor.Close();
+                return; // 설정 화면이 열려 있는 동안 다른 단축키는 막음
+            }
+            if (kb == null) return;
+            if (contribution != null)
+            {
+                if (kb.escapeKey.wasPressedThisFrame || kb.gKey.wasPressedThisFrame) contribution.Close();
+                else if (kb.spaceKey.wasPressedThisFrame && !ended) userPaused = false; // 계속하면 함께 닫힘
+                return;
+            }
+            if (settings != null) // 설정 화면 (2026-12-01): 닫으면 일시정지 화면으로, Space는 계속 (함께 닫힘)
+            {
+                if (kb.escapeKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame) settings.Close();
+                else if (kb.spaceKey.wasPressedThisFrame && !ended) userPaused = false;
+                return;
+            }
+            // 터치: 안드로이드 뒤로 가기(Esc로 들어옴)로 일시정지 (2026-12-07 모바일). 일시정지 중의 Esc는 아래에서 예전대로
+            if (touch && !userPaused && !ended && kb.escapeKey.wasPressedThisFrame) { userPaused = true; return; }
+            if (kb.oKey.wasPressedThisFrame) { OpenAutoEditor(); return; }
+            if (kb.spaceKey.wasPressedThisFrame && !ended) userPaused = !userPaused;
+            if (kb.aKey.wasPressedThisFrame && !TutorialBlocks("오토")) autoOn = !autoOn;
+            if (ended && kb.gKey.wasPressedThisFrame) { OpenContribution(); return; }
+            if (userPaused && !ended)
+            {
+                // 일시정지 중: 카드 사용·리더 스킬·버리기는 막고, 손패 정리와 정보 열람만
+                if (kb.cKey.wasPressedThisFrame) { if (codexOverlay != null) CloseCodex(); else OpenCodex(); }
+                if (kb.gKey.wasPressedThisFrame) OpenContribution();
+                if (kb.sKey.wasPressedThisFrame) OpenSettings();
+                if (kb.escapeKey.wasPressedThisFrame)
+                {
+                    if (codexOverlay != null) CloseCodex();
+                    else if (touch && pinned == null && abandonConfirm == null) userPaused = false; // 터치: 뒤로 가기를 한 번 더 누르면 계속
+                    else pinned = null;
+                }
+                if (pinned != null && codexOverlay == null)
+                {
+                    int idx = Battle.Hand.IndexOf(pinned.Card);
+                    if (kb.leftArrowKey.wasPressedThisFrame && idx > 0) Battle.MoveInHand(pinned.Card, idx - 1);
+                    if (kb.rightArrowKey.wasPressedThisFrame && idx >= 0 && idx < Battle.Hand.Count - 1) Battle.MoveInHand(pinned.Card, idx + 1);
+                }
+            }
+            else
+            {
+                if (kb.vKey.wasPressedThisFrame) OnLeaderButton();
+                if (kb.dKey.wasPressedThisFrame) OnDiscardButton();
+            }
+            if (kb.rKey.wasPressedThisFrame && hovered != null)
+            {
+                // 테스트용: 전투 시작 추첨에 당첨된 것처럼 반짝이게 만듦
+                var def = hovered.Card.Def;
+                if (!def.CanEpiphany) Toast("이 카드는 강화가 없어요 (파생 카드 / 필살기)", Color.white);
+                else if (!Battle.IsEpiphany(def)) Battle.PendingEpiphany.Add(def.Id);
+                else if (Battle.DivineOf(def) == DivineKind.None) Battle.PendingDivine.Add(def.Id);
+            }
+            if (kb.eKey.wasPressedThisFrame && hovered != null)
+            {
+                bool divine = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                if (!hovered.Card.Def.CanEpiphany) Toast("이 카드는 강화가 없어요 (파생 카드 / 필살기)", Color.white);
+                else Battle.ForceEpiphany(hovered.Card.Def, divine);
+            }
+        }
+
+        void LayoutHand()
+        {
+            var hand = Battle.Hand;
+            int n = hand.Count;
+            float spacing = HandSpacing(n, 0f);
+            for (int i = 0; i < n; i++)
+            {
+                if (!views.TryGetValue(hand[i].Uid, out var v)) continue;
+                float off = i - (n - 1) / 2f;
+                float x = HandCenterX + off * spacing;
+                float y = HandY - Mathf.Abs(off) * Mathf.Abs(off) * 0.9f;
+                float rot = -off * 1.3f;
+                float scale = HandScale;
+                if ((v == hovered || v == pinned) && dragging == null) { y += 50f * HandScale; scale = 1.14f * HandScale; rot = 0f; }
+                if (v.State != CardView.Mode.Dragging)
+                {
+                    v.TargetPos = new Vector2(x, y);
+                    v.TargetScale = scale;
+                    v.TargetRot = rot;
+                }
+                v.transform.SetSiblingIndex(i);
+                v.Refresh(Battle);
+            }
+            if (pinned != null && dragging == null) pinned.transform.SetAsLastSibling();
+            if (hovered != null && dragging == null) hovered.transform.SetAsLastSibling();
+            if (dragging != null) dragging.transform.SetAsLastSibling();
+
+            // 툴팁 (일시정지 중 클릭한 카드는 마우스를 떼도 계속 표시. 전체 카드 보기가 열려 있으면 숨김)
+            // 터치: 누르자마자 뜨면 톡 눌러 낼 때마다 깜빡여서, 길게 누르고 있을 때만 (2026-12-07 모바일)
+            var held = hovered != null && (!touch || hovered.LongHeld) ? hovered : null;
+            var tipCard = dragging == null && codexOverlay == null && contribution == null ? held ?? pinned : null;
+            tooltip.gameObject.SetActive(tipCard != null && tipCard.State == CardView.Mode.Hand);
+            if (tooltip.gameObject.activeSelf) FillTooltip(tipCard);
+
+            float targetZone = dragging != null && dragging.Rt.anchoredPosition.y > PlayLineY && !userPaused ? 0.08f : 0f;
+            var zc = playZone.color;
+            zc.a = Mathf.MoveTowards(zc.a, targetZone, Time.unscaledDeltaTime * 0.5f);
+            playZone.color = zc;
+        }
+
+        void FillTooltip(CardView v)
+        {
+            var c = v.Card;
+            var def = c.Def;
+            bool epi = Battle.IsEpiphany(def);
+            var divine = Battle.DivineOf(def);
+            int eff = Battle.EffectiveCost(c);
+            string colorHex = ColorUtility.ToHtmlStringRGB(UIKit.CardColorOf(def.Color));
+            tooltipTitle.text = $"<color=#{colorHex}>◆</color> {def.Name}   <size=16>코스트 {eff}{(eff != def.Cost ? $" (원래 {def.Cost})" : "")}</size>";
+
+            var sb = new System.Text.StringBuilder();
+            string who = def.OnDrawn != null ? "파생 카드 · 뽑히면 바로 발동하고 소멸" : def.IsDerivative ? "파생 카드 · 손에서 사용하면 소멸" : CardView.OwnerName(def.Owner) + (def.IsLeaderCard ? " · 필살기 (강화 없음)" : "");
+            sb.AppendLine($"<size=13><color=#A79988>{who}</color></size>");
+            sb.AppendLine(epi && def.DescEpiphany != null ? def.DescEpiphany : def.Desc);
+            if (def.CanEpiphany && !epi && def.DescEpiphany != null)
+                sb.AppendLine($"<size=14><color=#FFE08A>강화 후: {def.DescEpiphany}</color></size>");
+            if (divine != DivineKind.None)
+                sb.AppendLine($"<size=14><color=#FF8CF0>초강화: {DivineName(divine)} — {DivineDesc(divine)}</color></size>");
+            if (Battle.IsPendingEpiphany(def)) sb.AppendLine("<color=#FFE08A>★ 이번 전투: 사용하거나 능력으로 버리면 강화 (여정 동안 유지)</color>");
+            if (Battle.IsPendingDivine(def)) sb.AppendLine("<color=#FF8CF0>★ 이번 전투: 사용하거나 능력으로 버리면 초강화</color>");
+            var flashReward = Battle.FlashRewardOf(def);
+            if (flashReward != null)
+                sb.AppendLine($"<color=#7FE3F0>★ 발현: 이번 전투에 이 카드를 사용하면 [{flashReward.Name}] 1장을 얻음 " +
+                              $"(지금 {Battle.Run.OwnedCount(flashReward)}/{flashReward.Copies}장 · 바로 손으로 · 여정 덱에 남음)</color>");
+            if (!Battle.Run.IsPrototype && def.CanEpiphany && !Battle.Run.IsComplete(def))
+                sb.AppendLine($"<size=13><color=#A79988>여정 덱 {Battle.Run.OwnedCount(def)}/{def.Copies}장 · 다 모아야 강화를 받을 수 있어요</color></size>");
+            if (!Battle.OwnerAlive(c)) sb.AppendLine("<color=#FF6B6B>주인이 전투 불능이라 사용할 수 없음</color>");
+            if (userPaused)
+            {
+                int pos = Battle.Hand.IndexOf(c) + 1;
+                sb.AppendLine($"<size=13><color=#A79988>일시정지 중 · 손패 {pos}/{Battle.Hand.Count}번째 · {(touch ? "좌우로 끌어서 순서 변경" : "좌우로 끌거나 클릭 후 ←/→로 순서 변경")}</color></size>");
+            }
+            tooltipBody.text = sb.ToString();
+
+            // 글 길이에 맞춰 패널 높이 조절
+            float bodyH = tooltipBody.preferredHeight;
+            float h = 56f + bodyH + 12f;
+            tooltip.sizeDelta = new Vector2(440, h);
+            tooltipTitle.rectTransform.anchoredPosition = new Vector2(14, h - 14);
+            tooltipBody.rectTransform.sizeDelta = new Vector2(412, bodyH);
+            tooltipBody.rectTransform.anchoredPosition = new Vector2(14, h - 50);
+
+            // 터치: 글자를 1.3배로, 손가락에 들린 카드 위로
+            float ts = touch ? 1.3f : 1f;
+            tooltip.localScale = new Vector3(ts, ts, 1f);
+            float x = Mathf.Clamp(v.Rt.anchoredPosition.x, 220 * ts + 20, 1700 - 220 * ts);
+            tooltip.anchoredPosition = new Vector2(x, touch ? 540 : 350);
+        }
+
+        void RefreshHud()
+        {
+            var b = Battle;
+            int sec = (int)b.Time;
+            timerText.text = $"{sec / 60:00}:{sec % 60:00}";
+
+            var boss = b.Enemies.FirstOrDefault(e => e.IsBoss);
+            string wave = b.WaveCount > 1 ? $"웨이브 {b.Wave + 1}/{b.WaveCount} · " : "";
+            string stage = b.Run.IsPrototype ? "" : b.Run.IsTutorial ? "<size=14><color=#B8AA9B>튜토리얼 · </color></size>" : $"<size=14><color=#B8AA9B>{StageLabel(b.Run, b.Result != BattleResult.Victory)} · {wave}</color></size>";
+            if (boss != null)
+            {
+                int bossHp = impacts.ShownHp(boss); // 탄이 닿을 때 줄어듦 (ImpactGate)
+                bossHpFill.rectTransform.localScale = new Vector3(boss.MaxHp > 0 ? (float)bossHp / boss.MaxHp : 0f, 1, 1);
+                bossNameText.text = stage + boss.Name;
+                bossHpText.text = $"{bossHp} / {boss.MaxHp}";
+            }
+            else // 보스가 없는 전투: 적 전체 체력 합
+            {
+                int hp = b.Enemies.Sum(e => impacts.ShownHp(e)), max = b.Enemies.Sum(e => e.MaxHp);
+                bossHpFill.rectTransform.localScale = new Vector3(max > 0 ? (float)hp / max : 0f, 1, 1);
+                bossNameText.text = stage + (b.Encounter?.Name ?? "적");
+                bossHpText.text = $"적 전체 {hp} / {max}";
+            }
+
+            deckCountText.text = b.Deck.Count.ToString();
+            drawTimerText.text = b.NaturalDrawPaused
+                ? "<color=#FFA040>손패 한도 도달 · 자연 드로우 정지</color>"
+                : $"다음 드로우 {b.SecondsToNextDraw:0.0}s";
+            recycleText.text = b.HasCharacter(CardLibrary.Nayu)
+                ? $"리사이클 {b.RecycleProgress}/{b.RecycleNeed} · 보너스 +{b.RecycleBonus}"
+                : $"리사이클 {b.RecycleCount}회";
+            handInfoText.text = touch ? "" : $"손패 {b.Hand.Count}장 · 자연 드로우 한도 {b.HandLimit}장 (카드 효과 드로우는 초과 가능)"; // 터치: 화면을 비움 (조작법 · 튜토리얼에 있음)
+
+            discardCountText.text = b.Discard.Count.ToString();
+            discardCdFill.fillAmount = b.DiscardCooldown / Mathf.Max(0.01f, b.DiscardCooldownTotal); // 아멜칸토 전투는 쿨다운이 10초라 전체 길이를 전투에서 받음
+            UpdatePurgeWarn(b);
+            UpdateRuleIcons(b);
+            discardBg.color = UIKit.Neutral(0x22252E);
+            discardLabel.text = b.DiscardCooldown > 0 ? $"버리기 {b.DiscardCooldown:0}s" : touch ? "버리기" : "버리기 (D)";
+            exhaustText.text = $"소멸 {b.Exhausted.Count}";
+
+            // 대기시간이 없는 리더 스킬(비스티 난망질)은 사용 조건의 진행도를 대신 보여 줌
+            var leaderCard = b.Leader.LeaderCard;
+            float ratio = b.Leader.LeaderCooldown > 0 ? 1f - b.LeaderCooldown / b.Leader.LeaderCooldown
+                : b.Leader.Id == CardLibrary.Beast ? Mathf.Clamp01(b.Fuel / (float)BattleConfig.HammerFuelNeed) : 1f;
+            leaderFill.fillAmount = ratio;
+            if (leaderNeedle != null)
+            {
+                // 바늘: 0 = 맨 위, 시계 방향으로 한 바퀴. 다 차면 맨 위에서 가늘게 떪
+                float needleDeg = Mathf.Clamp01(ratio) * 360f + (b.LeaderReady ? Mathf.Sin(Time.unscaledTime * 11f) * 3f : 0f);
+                float nr = needleDeg * Mathf.Deg2Rad;
+                leaderNeedle.anchoredPosition = LeaderPos + new Vector2(Mathf.Sin(nr), Mathf.Cos(nr)) * LeaderNeedleRadius * leaderK;
+                leaderNeedle.localEulerAngles = new Vector3(0, 0, -needleDeg);
+            }
+            if (leaderHasFace) leaderFill.color = b.LeaderAlive ? Color.white : Color.clear; // 리더가 쓰러지면 어두운 머리만 남김
+            bool ready = b.LeaderReady;
+            leaderText.text = !b.LeaderAlive ? "불능" : ready ? "READY"
+                : b.LeaderCooldown > 0f ? $"{b.LeaderCooldown:0.0}"
+                : !b.UseConditionMet(leaderCard) && leaderCard.UseHint != null ? $"<size=18>{leaderCard.UseHint(b)}</size>" : "";
+            leaderGlow.color = new Color(1f, 0.8f, 0.3f, ready ? 0.35f + 0.25f * Mathf.Sin(Time.unscaledTime * 6f) : 0f);
+            // 필살기 강조 고리 (2026-11-30): 손패의 필살기 카드 테두리와 같은 색 (로제타 보라 ↔ 빨강 · 마리엔 민트). 카스틸 흰 고리는 CastilFx
+            if (leaderAccent != null)
+            {
+                var ac = CardView.LeaderAccentColor(b.Leader.Id);
+                leaderAccent.color = ac.HasValue && b.LeaderAlive ? ac.Value : Color.clear;
+            }
+
+            float cost = b.Cost;
+            for (int i = 0; i < costSegFill.Length; i++)
+            {
+                float f = Mathf.Clamp01(cost - i);
+                costSegFill[i].rectTransform.localScale = new Vector3(f, 1, 1);
+                costSegFill[i].color = cost >= BattleConfig.CostSoftCap ? UIKit.Hex(0xFF8A3A) : f >= 1f ? MenuKit.Accent : UIKit.Hex(0x9A7428); // 찬 칸은 황동 강조색, 차는 중인 칸은 어두운 황동
+            }
+            bool over = cost >= BattleConfig.CostSoftCap;
+            costBarGlow.color = new Color(1f, 0.5f, 0.1f, over ? 0.25f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f) : 0f);
+            costText.text = $"{Mathf.FloorToInt(cost)}<size=22>/{BattleConfig.CostSoftCap:0}</size>";
+            costText.color = over ? UIKit.Hex(0xFF9A50) : Color.white;
+            costRateText.text = cost >= b.CostLimit ? "<color=#FF9A50>코스트 한계 · 회복 멈춤</color>" // 나유시우스가 없으면 15에서 멈춤 (2026-11-26)
+                : over && b.CriticalTimer <= 0f ? $"<color=#FF9A50>과압 · 자연 회복 감속</color> +{b.CostRegenRate:0.00}/s"
+                : over ? $"<color=#8FB4FF>과압 · 임계 가압으로 감속 없음</color> +{b.CostRegenRate:0.00}/s" : $"+{b.CostRegenRate:0.00}/s";
+
+            // 효과 확장(스필디)으로 2배가 된 지속 효과는 ×2 표시
+            string X2(PartyBuff k) => b.IsAmplified(k) ? " <color=#FFE08A>×2</color>" : "";
+            var buffs = new List<string>();
+            if (b.OverclockTimer > 0) buffs.Add($"<color=#F2C230>오버클럭{X2(PartyBuff.Overclock)} {b.OverclockTimer:0.0}s (모든 카드 -{(b.IsAmplified(PartyBuff.Overclock) ? 2 : 1)})</color>");
+            if (b.InnerTimer > 0) buffs.Add($"<color=#8FB4FF>내실 강화{X2(PartyBuff.Inner)} {b.InnerTimer:0.0}s (드로우 대기 -{b.InnerDrawCut * 100f:0}% · 코스트 회복 ×{b.InnerRegenMul:0.##})</color>");
+            if (b.EchoTimer > 0) buffs.Add($"<color=#8FB4FF>잔향 산란{X2(PartyBuff.Echo)} {b.EchoTimer:0.0}s (카드 효과 {b.EchoPct * 100f:0}%로 {b.EchoTimes}번 더)</color>");
+            if (b.CriticalTimer > 0) buffs.Add($"<color=#8FB4FF>임계 가압{X2(PartyBuff.Critical)} {b.CriticalTimer:0.0}s (아군 피해 +{b.CriticalDamagePct * 100f:0}%)</color>");
+            if (b.IsAmplified(PartyBuff.FullRepair)) buffs.Add($"<color=#7FE3F0>완전 수복 ×2 {b.BuffRemaining(PartyBuff.FullRepair):0.0}s (지속 회복 2배)</color>");
+            if (b.Overcharge > 0) buffs.Add($"<color=#FF7A7A>탄약 응집 {b.Overcharge}{(b.Overcharge >= 5 ? " (포신 예열 +35%)" : "")}</color>");
+            if (b.RecycleBonus > 0) buffs.Add($"<color=#B9A8FF>리사이클 보너스 +{b.RecycleBonus}</color>");
+            if (b.Run.Party.Any(ch => ch.Id == CardLibrary.Beast))
+            {
+                bool full = b.Fuel >= BattleConfig.HammerFuelNeed;
+                buffs.Add($"<color=#{(full ? "FFB060" : "C9A27A")}>연료 {b.Fuel}/{BattleConfig.HammerFuelNeed}{(full ? " (난망질 가능)" : "")}</color>");
+                if (b.Graft > 0)
+                    buffs.Add($"<color=#E08A5A>접목 {b.Graft}{(b.GraftBonus > 0 ? $" (아군 피해 +{b.GraftBonus})" : "")} · 최고 {Mathf.Max(GraftRecord.Best, b.Graft)}</color>");
+            }
+            if (b.AmpDraw > 0) buffs.Add($"<color=#C6F26B>전파 증폭 +{b.AmpDraw} (다음 노랑 카드 드로우 +{b.AmpDraw})</color>");
+            if (b.GuardTimer > 0) buffs.Add($"<color=#8FE3B0>방호 강화{X2(PartyBuff.Guard)} {b.GuardTimer:0.0}s (파생 카드 소멸마다 보호막 {b.GuardShield})</color>");
+            if (b.UpdateTimer > 0) buffs.Add($"<color=#F2C230>기관 최신화{X2(PartyBuff.EngineUpdate)} {b.UpdateTimer:0.0}s (파생 카드 소멸마다 코스트 +{b.UpdateGain:0.##})</color>");
+            if (b.DerivativesExhausted > 0 && b.Run.Party.Any(ch => ch.Id == CardLibrary.Cast)) // 카스틸 약점 저격의 피해가 여기에 비례 (2026-12-05)
+                buffs.Add($"<color=#FF9A8A>소멸한 파생 카드 {b.DerivativesExhausted}</color>");
+            if (b.Inversion > 0) buffs.Add($"<color=#F09AD8>반전 ×{b.Inversion} (다음 적 공격 {b.Inversion}회: 피해 0 → 그만큼 회복)</color>");
+            if (b.LinkTimer > 0) buffs.Add($"<color=#7FE3F0>불사 연결{X2(PartyBuff.Link)} {b.LinkTimer:0.0}s (받는 회복 +{(b.IsAmplified(PartyBuff.Link) ? 100 : 50)}% · 전투 불능 방지)</color>");
+            if (!touch) buffText.text = string.Join("    ", buffs);
+            var allyStatus = touch ? new Dictionary<Unit, string>() : null;
+
+            foreach (var kv in unitViews)
+            {
+                var u = kv.Key;
+                if (u.Char == null) continue;
+                var extra = new List<string>();
+                if (u.Char.Id == b.Leader.Id) extra.Add("★ 리더");
+                if (u.Char.Id == CardLibrary.Cast && b.Overcharge > 0) extra.Add($"탄약 응집 {b.Overcharge}");
+                if (u.Char.Id == CardLibrary.Beast) extra.Add($"연료 {b.Fuel} · 접목 {b.Graft}");
+                if (u.Char.Id == CardLibrary.Luci && b.Inversion > 0) extra.Add($"<color=#F09AD8>반전 ×{b.Inversion}</color>");
+                if (u.Alive && u.Barrier > 0) extra.Add($"<color=#9FD0FF>차폐 ×{u.Barrier} (다음 피해 1)</color>");
+                if (u.Alive && u.Hots.Count > 0)
+                    extra.Add($"<color=#7FE3F0>수복 ×{u.Hots.Count}{(u.Hots.Any(h => h.ReduceDamage && h.PartyWide) && b.IsAmplified(PartyBuff.FullRepair) ? " 피해 없음" : u.Hots.Any(h => h.ReduceDamage) ? " 피해-50%" : "")}{(u.Hots.Any(h => h.StatusImmune) ? " 상태이상 면역" : "")}</color>");
+                kv.Value.SetExtra(touch ? "" : string.Join(" ", extra)); // 터치: 머리 위는 비우고 왼쪽 전투원 목록에 (리더 표시도 목록의 ★)
+                if (allyStatus != null)
+                {
+                    var parts = new List<string>();
+                    string st = kv.Value.StatusLabel;
+                    if (!string.IsNullOrEmpty(st)) parts.Add(st);
+                    parts.AddRange(extra.Where(x => x != "★ 리더"));
+                    allyStatus[u] = string.Join(" · ", parts);
+                }
+            }
+            if (touch)
+            {
+                RefreshRoster(allyStatus);
+                var lines = new List<string> { $"<size=15><color=#B8AA9B>손패 {b.Hand.Count}/{b.HandLimit}장 (자연 드로우 한도)</color></size>" };
+                if (buffs.Count > 0) { lines.Add("<size=14><color=#8C7A5A>파티 상태</color></size>"); lines.AddRange(buffs); }
+                buffText.text = string.Join("\n", lines);
+            }
+
+            if (touch) autoText.text = autoOn ? "<color=#7CFF9B>AUTO</color>\n<size=19><color=#7CFF9B>켜짐</color></size>" : "AUTO\n<size=19>꺼짐</size>"; // 터치: 동그란 아이콘 (오토 이름은 일시정지 화면에서)
+            else autoText.text = (autoOn ? "<color=#7CFF9B>AUTO 켜짐</color>" : "AUTO 꺼짐") + $"\n<size=14>{auto.Name}</size>";
+            hintText.text = "";
+
+            // 콤보
+            var rows = combos.Where(kv => Time.unscaledTime - kv.Value.time < 8f)
+                .OrderByDescending(kv => kv.Value.time).Take(comboRows.Length).ToList();
+            for (int i = 0; i < comboRows.Length; i++)
+            {
+                if (i < rows.Count)
+                {
+                    var r = rows[i];
+                    float age = Time.unscaledTime - r.Value.time;
+                    string hex = ColorUtility.ToHtmlStringRGB(r.Value.color);
+                    comboRows[i].text = $"<size=13><color=#{hex}>COMBO</color></size> {r.Key} <size=30>x{r.Value.count}</size>";
+                    comboRows[i].color = new Color(1, 1, 1, Mathf.Clamp01((8f - age) / 2f));
+                }
+                else comboRows[i].text = "";
+            }
+
+            // 즉시 피해
+            float since = Time.unscaledTime - lastBurstTime;
+            float ba = since < 1.6f ? 1f : Mathf.Clamp01(1f - (since - 1.6f) / 0.6f);
+            if (since > 2.2f) burstAmount = 0;
+            burstText.text = burstAmount > 0 ? Mathf.RoundToInt(burstAmount).ToString() : "";
+            burstText.color = new Color(1, 1, 1, ba);
+            burstLabel.color = new Color(1, 1, 1, burstAmount > 0 ? ba * 0.8f : 0f);
+
+            if (pauseOverlay == null && userPaused && !ended)
+            {
+                pauseOverlay = BuildPauseOverlay();
+            }
+            else if (pauseOverlay != null && (!userPaused || ended)) ClosePauseUi();
+        }
+
+        void UpdateRails(float dt)
+        {
+            float speed = 520f;
+            foreach (var tie in railTies)
+            {
+                var p = tie.anchoredPosition;
+                p.x -= speed * dt;
+                if (p.x < fieldLeft - 40f) p.x += railTies.Length * 80f;
+                tie.anchoredPosition = p;
+            }
+        }
+
+        // ───────────────────────────── 카드 입력 ─────────────────────────────
+        public void SetHovered(CardView v)
+        {
+            if (dragging == null) hovered = v;
+        }
+
+        public void ClearHovered(CardView v)
+        {
+            if (hovered == v) hovered = null;
+        }
+
+        /// <summary>
+        /// 손패 카드에 마우스만 올려도 그 캐릭터의 컷인 대기 그림이 들어옴 (2026-11-23). 끌어서 집는 동안은 OnCardDragBegin/End가 맡음.
+        /// 매 프레임 확인해서, 카드가 오토로 나가거나 버려져 마우스 밑에서 사라진 경우에도 컷인이 남지 않게 함
+        /// </summary>
+        void SyncHoverCutin()
+        {
+            if (dragging != null) return;
+            bool free = !userPaused && !ended && modal == null && autoEditor == null && contribution == null;
+            free &= GameSettings.Current.cutinHover; // 설정 [대기 컷인 미리 보기]를 끄면 마우스를 올려도 안 뜸 (집거나 낼 때만, 2026-12-01)
+            bool card = free && hovered != null && hovered.State == CardView.Mode.Hand && hovered.Card.Zone == Zone.Hand && ShowsCutin(hovered.Card.Def);
+            // 리더 스킬 버튼에 마우스를 올려도 리더의 대기 그림 (리더 컷인 설정이 [끔]이 아니면)
+            bool leader = free && !card && hovered == null && leaderHovered && Battle.LeaderAlive && ShowsCutin(Battle.Leader.LeaderCard);
+            if (card) cutin.Hover(hovered.Card.Def.Owner);
+            else if (leader) cutin.Hover(Battle.Leader.Id);
+            else cutin.Unhover();
+        }
+
+        bool leaderHovered;
+        PressTimer leaderPress; // 리더 스킬 버튼을 누르고 있는 시간 (터치: 길게 누르면 설명)
+
+        /// <summary>
+        /// 왼쪽 화면을 가리는 컷인(손을 올리는 대기 그림 → 시전 포즈)이 나오는 카드. 기본값: 필살기 카드, 그리고 리더 전투원의 카드 전부.
+        /// 2026-12-01: 설정에서 리더 / 일반 전투원별로 [모든 카드 · 필살기만 · 끔]을 고름 (GameSettings.CutinFor, 기본값은 예전 동작과 같음).
+        /// 리더 스킬도 필살기 카드를 쓰는 것이라 리더 설정을 따름 (OnLeaderButton). SD 시전 동작은 리더가 아니어도 모든 카드에서 나옴 (OnCardPlayed, 2026-11-28)
+        /// </summary>
+        bool ShowsCutin(CardDef d)
+        {
+            if (d == null) return false;
+            bool leader = Battle.Leader != null && d.Owner == Battle.Leader.Id;
+            return GameSettings.CutinFor(leader, d.IsLeaderCard);
+        }
+
+        /// <param name="longPress">길게 눌렀다 뗌 (터치에서는 정보만 본 것이라 내지 않음)</param>
+        public void OnCardClicked(CardView v, bool longPress = false)
+        {
+            if (userPaused)
+            {
+                // 일시정지 중 클릭 = 카드 정보 고정 / 해제 (사용하지 않음)
+                pinned = pinned == v ? null : v;
+                return;
+            }
+            if (longPress && touch) { cutin.Unhover(); return; }
+            string owner = v.Card.Def.Owner;
+            bool fx = ShowsCutin(v.Card.Def);
+            bool hoverCutin = cutin.IsHolding(owner); // 마우스를 올려 둬서 이미 대기 컷인이 떠 있음
+            if (TryPlay(v) && fx)
+            {
+                if (hoverCutin) cutin.Release(true);
+                else cutin.Flash(owner);
+            }
+        }
+
+        public void OnCardDragBegin(CardView v)
+        {
+            dragging = v;
+            hovered = null;
+            if (!userPaused && ShowsCutin(v.Card.Def)) cutin.Show(v.Card.Def.Owner);
+            else cutin.Unhover(); // 필살기 · 리더의 카드가 아니면 컷인 없음
+        }
+
+        public void OnCardDrag(CardView v, Vector2 screenPos)
+        {
+            var p = ScreenToStage(screenPos);
+            v.TargetPos = p;
+            v.TargetScale = 1.08f * HandScale;
+            v.TargetRot = 0f;
+
+            if (p.y < PlayLineY || userPaused) // 일시정지 중에는 높이와 상관없이 좌우 위치로만 순서 변경
+            {
+                int n = Battle.Hand.Count;
+                float spacing = HandSpacing(n, 1f);
+                float firstX = HandCenterX - (n - 1) / 2f * spacing;
+                int idx = Mathf.Clamp(Mathf.RoundToInt((p.x - firstX) / spacing), 0, n - 1);
+                if (Battle.Hand.IndexOf(v.Card) != idx) Battle.MoveInHand(v.Card, idx);
+            }
+        }
+
+        public void OnCardDragEnd(CardView v, Vector2 screenPos)
+        {
+            dragging = null;
+            var p = ScreenToStage(screenPos);
+            bool played = p.y > PlayLineY && !userPaused && TryPlay(v);
+            cutin.Release(played);
+        }
+
+        Vector2 ScreenToStage(Vector2 screen)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(stage, screen, null, out var local);
+            return local;
+        }
+
+        /// <summary>카드를 냄. 냈으면 true (못 내면 이유를 알림)</summary>
+        bool TryPlay(CardView v)
+        {
+            if (userPaused) { if (Battle.Result == BattleResult.None) Toast("일시정지 중에는 카드를 낼 수 없어요", Color.white); return false; }
+            if (Battle.Result == BattleResult.None && !TutorialAllowsCard(v.Card)) return false; // 튜토리얼: 지금 단계에서 쓰라고 한 카드만
+            if (Battle.CanPlay(v.Card))
+            {
+                Battle.Play(v.Card);
+                return true;
+            }
+            // 못 내는 이유를 그대로 알림 (2026-11-30: 전투 종료 · 웨이브 전환 · 동결 · 색 봉인도 구분)
+            string why = Battle.PlayBlockReason(v.Card) ?? "지금은 낼 수 없어요";
+            bool soft = Battle.ActionBlockReason() != null; // 전투 상태 때문이면 흰색, 카드 자체 문제면 빨강
+            Toast(why, soft ? Color.white : UIKit.Hex(0xFF8A80));
+            return false;
+        }
+
+        /// <summary>버리기 명령 (2026-11-27): 고르는 단계 없이 손패를 전부 버리고 버린 장수의 절반(올림)만큼 드로우</summary>
+        void OnDiscardButton()
+        {
+            if (Battle.Result != BattleResult.None || userPaused) return;
+            if (TutorialBlocks("버리기")) return;
+            string blocked = Battle.ActionBlockReason(); // 웨이브 전환 · 선택 대기 중이면 대기시간 대신 그 이유를 알림
+            if (blocked != null) { Toast(blocked, Color.white); return; }
+            if (!Battle.DiscardReady) { Toast($"버리기 재사용 대기 {Battle.DiscardCooldown:0}초", Color.white); return; }
+            if (Battle.Hand.Count == 0) { Toast("버릴 손패가 없어요", Color.white); return; }
+            Battle.DiscardCommand();
+        }
+
+        void OpenAutoEditor()
+        {
+            if (autoEditor != null || ended) return;
+            if (Battle.Run.IsTutorial) { if (!TutorialBlocks("오토 설정")) TutorialOpenAutoEditor(); return; } // 튜토리얼: 저장하지 않는 오토로
+            var known = Battle.Run.Party.SelectMany(ch => ch.Cards)
+                .Where(d => !(d.IsLeaderCard && d.Owner == Battle.Leader.Id)) // 리더 카드는 리더 스킬이라 손에 들어오지 않음
+                .Concat(CardLibrary.DerivativesOf(Battle.Run.Party)).ToList();
+            int slot = Battle.Run.PartySlot;
+            if (slot < 0) { Toast("저장 파티로 시작한 여정이 아니라 오토 설정을 저장할 수 없어요", Color.white); return; }
+            var book = PartyStore.Load();
+            var party = book.parties[slot];
+            autoEditor = new AutoEditor(modalLayer, known, party.auto, party.name, () => PartyStore.Save(book), () =>
+            {
+                autoEditor = null;
+                auto = PartyStore.BrainFor(slot);
+                Toast($"오토: {auto.Name}", UIKit.Hex(0x7CFF9B));
+            });
+        }
+
+        void OnLeaderButton()
+        {
+            if (Battle.Result != BattleResult.None || userPaused) return;
+            if (TutorialBlocks("리더 스킬")) return;
+            if (Battle.LeaderReady)
+            {
+                // 리더 스킬도 손을 올리는 대기 그림 → 시전 포즈 (버튼에 마우스를 올려 둔 채 눌렀으면 바로 시전 포즈로)
+                string id = Battle.Leader.Id;
+                bool fx = ShowsCutin(Battle.Leader.LeaderCard); // 설정: 리더 컷인이 [끔]이면 리더 스킬도 컷인 없음 (2026-12-01)
+                bool held = cutin.IsHolding(id);
+                if (Battle.UseLeader())
+                {
+                    if (held) cutin.Release(true);
+                    else if (fx) cutin.Flash(id);
+                }
+            }
+            else if (Battle.ActionBlockReason() != null) Toast(Battle.ActionBlockReason(), Color.white);
+            else if (!Battle.LeaderAlive) Toast("리더가 전투 불능이에요", UIKit.Hex(0xFF8A80));
+            else if (Battle.LeaderCooldown <= 0f && !Battle.UseConditionMet(Battle.Leader.LeaderCard))
+                Toast($"리더 스킬 조건 부족{(Battle.Leader.LeaderCard.UseHint != null ? $" ({Battle.Leader.LeaderCard.UseHint(Battle)})" : "")} · {Battle.Leader.LeaderConditionDesc}", Color.white);
+            else Toast($"리더 스킬 대기 중 ({Battle.LeaderCooldown:0.0}초) · {Battle.Leader.LeaderConditionDesc}", Color.white);
+        }
+
+        // ───────────────────────────── 카드 연출 ─────────────────────────────
+        CardView CreateView(CardInstance c)
+        {
+            var v = CardView.Create(this, handLayer, c);
+            views[c.Uid] = v;
+            return v;
+        }
+
+        float NextSpawnDelay()
+        {
+            float now = Time.unscaledTime;
+            float delay = Mathf.Max(0f, nextSpawnTime - now);
+            nextSpawnTime = now + delay + 0.07f;
+            return delay;
+        }
+
+        void OnCardEnteredHand(CardInstance c, DrawSource src)
+        {
+            var v = CreateView(c);
+            Vector2 start = src == DrawSource.DiscardPick ? DiscardPos : src == DrawSource.Generated ? PlayCenter + new Vector2(0, 60) : DeckPos;
+            v.Rt.anchoredPosition = start;
+            bool generated = src == DrawSource.Generated;
+            v.Rt.localScale = Vector3.one * (generated ? 0.3f : 0.6f);
+            v.ShowFace(generated, false);
+            v.State = CardView.Mode.Hidden;
+            v.Delay = NextSpawnDelay();
+            if (generated) StartCoroutine(GeneratedGlow(v));
+            rosettaFx.OnCardEnteredHand(c, src, v);
+        }
+
+        IEnumerator GeneratedGlow(CardView v)
+        {
+            for (float t = 0; t < 0.6f && v != null; t += Time.unscaledDeltaTime)
+            {
+                v.SetGlow(0.9f * (1f - t / 0.6f));
+                yield return null;
+            }
+            if (v != null) v.SetGlow(0f);
+        }
+
+        void OnCardOverflowed(CardInstance c, DrawSource src)
+        {
+            var v = CardView.Create(this, flyLayer, c);
+            v.Rt.anchoredPosition = DeckPos;
+            v.ShowFace(false, false);
+            StartCoroutine(FlyRoutine(v, DiscardPos, false, NextSpawnDelay()));
+            Toast("손패가 가득 차서 버린 패로", UIKit.Hex(0xFFA040));
+        }
+
+        CardView Detach(CardInstance c)
+        {
+            if (!views.TryGetValue(c.Uid, out var v)) return null;
+            views.Remove(c.Uid);
+            if (hovered == v) hovered = null;
+            if (dragging == v) dragging = null;
+            if (pinned == v) pinned = null;
+            v.transform.SetParent(flyLayer, true);
+            v.SetRaycast(false);
+            return v;
+        }
+
+        void FlyAway(CardInstance c, Vector2 dest, bool flipBack)
+        {
+            var v = Detach(c);
+            if (v == null) return;
+            StartCoroutine(FlyRoutine(v, dest, flipBack, 0f));
+        }
+
+        IEnumerator FlyRoutine(CardView v, Vector2 dest, bool flipBack, float delay)
+        {
+            v.State = CardView.Mode.Flying;
+            float s0 = v.Rt.localScale.y;
+            v.FlyScale = s0;
+            if (delay > 0) { v.SetAlpha(0f); yield return new WaitForSecondsRealtime(delay); }
+            v.SetAlpha(1f);
+            if (flipBack) v.ShowFace(false, true);
+            Vector2 from = v.Rt.anchoredPosition;
+            float r0 = v.Rt.localEulerAngles.z;
+            const float dur = 0.38f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = UIKit.EaseInCubic(t / dur);
+                v.Rt.anchoredPosition = Vector2.Lerp(from, dest, UIKit.EaseOutCubic(t / dur));
+                v.FlyScale = Mathf.Lerp(s0, 0.45f, k);
+                v.Rt.localEulerAngles = new Vector3(0, 0, r0 + 300f * k);
+                v.SetAlpha(1f - Mathf.Clamp01((t / dur - 0.75f) * 4f));
+                yield return null;
+            }
+            Destroy(v.gameObject);
+        }
+
+        void OnCardPlayed(CardInstance c, bool exhaust)
+        {
+            var v = Detach(c);
+            if (v == null)
+            {
+                v = CardView.Create(this, flyLayer, c);
+                v.Rt.anchoredPosition = new Vector2(HandCenterX, HandY);
+            }
+            AddCombo(c.Def.Name, UIKit.CardColorOf(c.Def.Color));
+            StartCoroutine(PlayRoutine(v, exhaust));
+            // 카드 주인의 SD가 시전 동작 (그림이 있는 캐릭터만): 필살기 = 스킬 시전 동작 1초, 보통 카드 = 피해를 주면 공격 · 나머지는 스킬 0.6초.
+            // 2026-11-28: 모든 전투원의 모든 카드에서 나옴 (그 전에는 필살기와 리더의 카드만). 컷인은 필살기 · 리더의 카드만 (ShowsCutin)
+            // 2026-11-29: 카스틸은 CastilFx가 이펙트 박자(조준 · 연사가 끝나는 때)에 맞춰 동작을 정함
+            if (c.Def.Owner == CardLibrary.Cast) { }
+            else if (c.Def.IsLeaderCard) AllyView(c.Def.Owner)?.Pose("cast_skill", 1.0f, hold: true);
+            else AllyView(c.Def.Owner)?.Pose(c.Def.DamageType != DamageType.None ? "cast_attack" : "cast_skill", 0.6f);
+            rosettaFx.OnInstancePlayed(c); // 압력 조절로 0이 된 카드면 밸브가 "푸슉" 열리고 톱니가 로제타에게 (2026-11-28)
+            rosettaFx.OnCardPlayed(c.Def); // 카드별 이펙트 (로제타 카드만, 다른 카드는 압력 조절 드로우 표시만 풀림)
+            marienFx.OnCardPlayed(c.Def);
+            colstinFx.OnInstancePlayed(c); // 대량 발주: 낼 때 할인된 만큼 단계 효과 (2026-11-30)
+            colstinFx.OnCardPlayed(c.Def);
+            castilFx.OnCardPlayed(c.Def);
+        }
+
+        UnitView AllyView(string charId)
+        {
+            foreach (var kv in unitViews)
+                if (!kv.Key.IsEnemy && kv.Key.Id == charId) return kv.Value;
+            return null;
+        }
+
+        IEnumerator PlayRoutine(CardView v, bool exhaust)
+        {
+            v.State = CardView.Mode.Flying;
+            v.SetAlpha(1f);
+            v.ShowFace(true, false);
+            int slot = playSlot++ % PlaySlotOffsets.Length;
+            activePlays++;
+            Vector2 dest = PlayCenter + new Vector2(PlaySlotOffsets[slot], 0);
+            Vector2 from = v.Rt.anchoredPosition;
+            float s0 = Mathf.Max(0.3f, v.Rt.localScale.y);
+            float r0 = v.Rt.localEulerAngles.z;
+            var col = UIKit.CardColorOf(v.Card.Def.Color);
+
+            for (float t = 0; t < 0.16f; t += Time.unscaledDeltaTime)
+            {
+                float k = UIKit.EaseOutCubic(t / 0.16f);
+                v.Rt.anchoredPosition = Vector2.Lerp(from, dest, k);
+                v.FlyScale = Mathf.Lerp(s0, 1.3f, k);
+                v.Rt.localEulerAngles = new Vector3(0, 0, Mathf.LerpAngle(r0, 0f, k));
+                v.SetGlow(k);
+                yield return null;
+            }
+            Burst(dest, col, 10, 180f);
+            for (float t = 0; t < 0.32f; t += Time.unscaledDeltaTime)
+            {
+                v.SetGlow(0.6f + 0.4f * Mathf.Sin(t * 20f));
+                yield return null;
+            }
+
+            if (exhaust)
+            {
+                // 소멸: 입자로 흩어짐
+                Burst(dest, col, 22, 260f);
+                Burst(dest, Color.white, 10, 140f);
+                for (float t = 0; t < 0.35f; t += Time.unscaledDeltaTime)
+                {
+                    float k = t / 0.35f;
+                    v.FlyScale = Mathf.Lerp(1.3f, 1.5f, k);
+                    v.SetAlpha(1f - k);
+                    v.SetGlow(1f - k);
+                    yield return null;
+                }
+                activePlays--;
+                Destroy(v.gameObject);
+            }
+            else
+            {
+                // 버린 패로: 뒤집혀서 회전하며 날아감
+                v.SetGlow(0f);
+                activePlays--;
+                yield return FlyRoutine(v, DiscardPos, true, 0f);
+            }
+        }
+
+        void OnRecycled(int count)
+        {
+            Toast($"리사이클: 버린 패 {count}장을 섞어 덱으로", UIKit.Hex(0xB9A8FF));
+            int n = Mathf.Min(count, 8);
+            for (int i = 0; i < n; i++) StartCoroutine(RecycleCard(i * 0.05f));
+        }
+
+        IEnumerator RecycleCard(float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var img = UIKit.Img("RecycleCard", flyLayer, UIKit.CardBack, Color.white);
+            UIKit.Place(img.rectTransform, DiscardPos, new Vector2(70, 100));
+            Vector2 mid = (DiscardPos + DeckPos) / 2f + new Vector2(0, 260);
+            for (float t = 0; t < 0.5f; t += Time.unscaledDeltaTime)
+            {
+                float k = UIKit.EaseOutCubic(t / 0.5f);
+                var a = Vector2.Lerp(DiscardPos, mid, k);
+                var b = Vector2.Lerp(mid, DeckPos, k);
+                img.rectTransform.anchoredPosition = Vector2.Lerp(a, b, k);
+                img.rectTransform.localEulerAngles = new Vector3(0, 0, -360f * k);
+                yield return null;
+            }
+            Destroy(img.gameObject);
+        }
+
+        // ───────────────────────────── 전투 연출 ─────────────────────────────
+        void OnDamaged(Unit u, int dmg, bool weak)
+        {
+            if (unitViews.TryGetValue(u, out var uv)) uv.Hit(u.IsEnemy ? 8f : 12f);
+            bool numbers = GameSettings.Current.damageNumbers; // 설정: 피해 · 회복 숫자 (2026-12-01). 꺼도 오른쪽의 즉시 피해 합계는 그대로
+            if (u.IsEnemy)
+            {
+                burstAmount += dmg;
+                lastBurstTime = Time.unscaledTime;
+                if (numbers) Popup(u, weak ? $"{dmg} 약점!" : dmg.ToString(), weak ? UIKit.Hex(0xFFB347) : Color.white, weak ? 36 : 30);
+            }
+            else if (numbers) Popup(u, $"-{dmg}", UIKit.Hex(0xFF6B6B), 28);
+        }
+
+        Text purgeWarnText;
+
+        // ───────── 보스 규칙 아이콘 (2026-11-28) ─────────
+        // 보스 체력바 아래: 왼쪽 = 보스가 가진 버프, 오른쪽 = 아군이 받는 디버프. 아이콘을 누르면 아래에 설명이 열림 (한 번 더 누르면 닫힘)
+        RectTransform ruleIconRoot, ruleDetail;
+        Text ruleDetailTitle, ruleDetailBody;
+        string ruleDetailOpen;
+
+        struct RuleIcon
+        {
+            public string Key, Glyph, Value, Name, Desc;
+            public bool BossSide;
+        }
+
+        /// <summary>규칙 하나하나를 아이콘으로. 수치는 BossRules에서 그대로 읽어서 설명과 실제 값이 어긋나지 않게 함</summary>
+        static List<RuleIcon> RuleIcons(BossRules r, Unit boss)
+        {
+            var list = new List<RuleIcon>();
+            string name = boss != null ? boss.Name : "보스";
+            int Pct(float v) => Mathf.RoundToInt(v * 100f);
+            if (r.DamageTakenCut > 0f)
+                list.Add(new RuleIcon { Key = "cut", BossSide = true, Glyph = "방어", Value = $"-{Pct(r.DamageTakenCut)}%", Name = $"받는 피해 {Pct(r.DamageTakenCut)}% 감소",
+                    Desc = $"{name}에게 들어가는 모든 피해가 {Pct(r.DamageTakenCut)}% 줄어요 (깎는 양은 올림). 피해 10에 {Pct(r.DamageTakenCut)}%면 {10 - BossRules.Cut(10, r.DamageTakenCut)}을 깎아 {BossRules.Cut(10, r.DamageTakenCut)}만 들어가요. [고정 피해](루시프 등가 역전)는 줄지 않아요" });
+            if (r.StatusImmune)
+                list.Add(new RuleIcon { Key = "immune", BossSide = true, Glyph = "면역", Value = "상태", Name = "모든 상태이상 면역",
+                    Desc = "감전 · 동결 · 부식 · 균열이 걸리지 않아요. 상태이상에 따른 약점 배율(×1.5)도 받지 않아요" });
+            var heal = r.Pattern.FirstOrDefault(m => m.Kind == BossMoveKind.Aoe && m.HealPct > 0f);
+            if (heal != null || r.PurgeHealPct > 0f)
+            {
+                var parts = new List<string>();
+                if (heal != null) parts.Add($"[{heal.Name}]으로 광역 {heal.Damage}을 준 뒤 최대 체력의 {Pct(heal.HealPct)}% 회복");
+                if (r.PurgeHealPct > 0f) parts.Add($"손패 흡수로 빨아들인 카드 1장당 최대 체력의 {Pct(r.PurgeHealPct)}% 회복");
+                list.Add(new RuleIcon { Key = "regen", BossSide = true, Glyph = "재생", Value = heal != null ? $"{Pct(heal.HealPct)}%" : "", Name = "자힐",
+                    Desc = string.Join(" · ", parts) });
+            }
+            if (r.Pattern.Count > 0)
+            {
+                var names = r.Pattern.Select(m => m.Kind == BossMoveKind.PurgeHand ? $"{m.Name}(손패 흡수)" : $"{m.Name}(광역 {m.Damage})");
+                list.Add(new RuleIcon { Key = "pattern", BossSide = true, Glyph = "순서", Value = $"{r.Pattern.Count}개", Name = "행동 순서",
+                    Desc = $"행동 게이지가 찰 때마다 차례대로 반복해요 (공격은 전부 광역): {string.Join(" → ", names)}" });
+            }
+
+            if (r.HandCostUp != 0)
+                list.Add(new RuleIcon { Key = "cost", Glyph = "코스트", Value = $"+{r.HandCostUp}", Name = $"손패 코스트 +{r.HandCostUp}",
+                    Desc = $"{name}이 살아 있는 동안 손패의 모든 카드 코스트가 {r.HandCostUp} 올라요 (0코스트 카드도)" });
+            if (r.BlockBuffs)
+                list.Add(new RuleIcon { Key = "block", Glyph = "차단", Value = "버프", Name = "모든 버프 차단",
+                    Desc = "오버클럭 · 불사 연결 · 내실 강화 · 잔향 산란 · 임계 가압 · 지속 회복(연쇄 수복 · 완전 수복) · 방호 강화가 걸리지 않아요. 카드는 쓰이고 그 효과만 사라져요" });
+            if (r.RestoreCut > 0f)
+                list.Add(new RuleIcon { Key = "restore", Glyph = "회복", Value = $"-{Pct(r.RestoreCut)}%", Name = $"회복 · 보호막 {Pct(r.RestoreCut)}% 감소",
+                    Desc = $"아군이 받는 회복과 보호막이 {Pct(r.RestoreCut)}% 줄어요 (깎는 양은 올림)" });
+            if (r.NaturalSpeedMul < 1f)
+                list.Add(new RuleIcon { Key = "slow", Glyph = "속도", Value = $"-{Pct(1f - r.NaturalSpeedMul)}%", Name = $"자연 드로우 · 자연 코스트 회복 {Pct(1f - r.NaturalSpeedMul)}% 감소",
+                    Desc = $"시간이 지나 저절로 뽑히는 속도와 저절로 차는 코스트가 원래의 {Pct(r.NaturalSpeedMul)}%로 느려져요. 카드 효과로 뽑거나 얻는 코스트는 그대로예요" });
+            if (r.Pattern.Any(m => m.Kind == BossMoveKind.PurgeHand))
+                list.Add(new RuleIcon { Key = "purge", Glyph = "흡수", Value = "손패", Name = "손패 흡수",
+                    Desc = $"경고 글자가 {r.PurgeWarn:0.#}초 뜨고, 사라진 뒤 {r.PurgeDelay:0.#}초가 지나면 손패를 전부 흡수해요 (덱 · 버린 패로 돌아오지 않음). 그 전에 쓰거나 버리기(D)로 버리면 지킬 수 있어요" +
+                           (r.DiscardCooldown > 0f ? $". 이 전투의 버리기 쿨다운은 {r.DiscardCooldown:0}초예요" : "") });
+            return list;
+        }
+
+        void UpdateRuleIcons(Battle b)
+        {
+            var r = b.Rules;
+            if (r == null || ended)
+            {
+                if (ruleIconRoot != null) { Destroy(ruleIconRoot.gameObject); ruleIconRoot = null; ruleDetailOpen = null; }
+                return;
+            }
+            if (ruleIconRoot != null) return;
+
+            var boss = b.Enemies.FirstOrDefault(e => e.Rules == r);
+            var icons = RuleIcons(r, boss);
+            ruleIconRoot = UIKit.Rect("RuleIcons", uiLayer);
+            UIKit.Stretch(ruleIconRoot);
+            const float size = 58f, gap = 8f, y = 926f, left = 510f, right = 1410f; // 체력바(y 991~1009)와 겹치지 않게 그 아래로
+            var bossIcons = icons.Where(i => i.BossSide).ToList();
+            var debuffs = icons.Where(i => !i.BossSide).ToList();
+            var bossCol = UIKit.Hex(0x9A3A5C);
+            var debuffCol = UIKit.Hex(0x7A2630);
+            var lb = UIKit.Label("BossBuffLabel", ruleIconRoot, $"{boss?.Name ?? "보스"} 버프", 14, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(lb.rectTransform, new Vector2(left, y + size / 2 + 15), new Vector2(300, 18), new Vector2(0, 0.5f));
+            lb.raycastTarget = false;
+            var ld = UIKit.Label("DebuffLabel", ruleIconRoot, "받는 디버프", 14, new Color(1, 0.75f, 0.75f, 0.85f), TextAnchor.MiddleRight, FontStyle.Bold);
+            UIKit.Place(ld.rectTransform, new Vector2(right, y + size / 2 + 15), new Vector2(300, 18), new Vector2(1, 0.5f));
+            ld.raycastTarget = false;
+            for (int i = 0; i < bossIcons.Count; i++)
+                MakeRuleIcon(bossIcons[i], new Vector2(left + size / 2 + i * (size + gap), y), size, bossCol);
+            for (int i = 0; i < debuffs.Count; i++)
+                MakeRuleIcon(debuffs[i], new Vector2(right - size / 2 - (debuffs.Count - 1 - i) * (size + gap), y), size, debuffCol);
+
+            ruleDetail = UIKit.Img("RuleDetail", ruleIconRoot, UIKit.RoundRectSmall, new Color(0.075f, 0.062f, 0.05f, 0.95f), true).rectTransform;
+            UIKit.Hairline(ruleDetail.GetComponent<Image>());
+            UIKit.Place(ruleDetail, new Vector2(960, y - size / 2 - 10), new Vector2(900, 112), new Vector2(0.5f, 1f));
+            ruleDetailTitle = UIKit.Label("Title", ruleDetail, "", 19, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
+            UIKit.Place(ruleDetailTitle.rectTransform, new Vector2(16, 100), new Vector2(868, 26), new Vector2(0, 0.5f));
+            ruleDetailBody = UIKit.Label("Body", ruleDetail, "", 16, new Color(1, 1, 1, 0.85f), TextAnchor.UpperLeft);
+            UIKit.Place(ruleDetailBody.rectTransform, new Vector2(16, 84), new Vector2(868, 76), new Vector2(0, 1f));
+            ruleDetailBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+            ruleDetailTitle.raycastTarget = ruleDetailBody.raycastTarget = false;
+            // 설명 칸을 눌러도 닫힘
+            var closeBtn = ruleDetail.gameObject.AddComponent<Button>();
+            closeBtn.transition = Selectable.Transition.None;
+            closeBtn.onClick.AddListener(() => ShowRuleDetail(default));
+            ruleDetail.gameObject.SetActive(false);
+        }
+
+        void MakeRuleIcon(RuleIcon ic, Vector2 pos, float size, Color color)
+        {
+            var bg = UIKit.Img("Rule_" + ic.Key, ruleIconRoot, UIKit.RoundRectSmall, color, true);
+            UIKit.Place(bg.rectTransform, pos, new Vector2(size, size));
+            bg.raycastTarget = true; // 눌러서 설명 열기
+            UIKit.AddOutline(bg, ic.BossSide ? UIKit.Hex(0xE07AA0) : UIKit.Hex(0xFF6B6B), 1.5f);
+            var g = UIKit.Label("Glyph", bg.transform, ic.Glyph, ic.Glyph.Length > 2 ? 14 : 18, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(g.rectTransform, new Vector2(size / 2, size * 0.64f), new Vector2(size, 24));
+            var v = UIKit.Label("Value", bg.transform, ic.Value, 13, new Color(1, 0.9f, 0.6f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(v.rectTransform, new Vector2(size / 2, size * 0.26f), new Vector2(size, 18));
+            g.raycastTarget = v.raycastTarget = false;
+            var btn = bg.gameObject.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() => ShowRuleDetail(ic));
+        }
+
+        /// <summary>규칙 아이콘을 눌렀을 때: 그 규칙의 설명을 열고, 같은 아이콘을 다시 누르면 닫음 (Key가 없으면 닫기)</summary>
+        void ShowRuleDetail(RuleIcon ic)
+        {
+            if (ruleDetail == null) return;
+            if (ic.Key == null || ruleDetailOpen == ic.Key)
+            {
+                ruleDetailOpen = null;
+                ruleDetail.gameObject.SetActive(false);
+                return;
+            }
+            ruleDetailOpen = ic.Key;
+            ruleDetailTitle.text = $"<color=#{(ic.BossSide ? "E07AA0" : "FF8A80")}>{(ic.BossSide ? "보스 버프" : "디버프")}</color>  {ic.Name}";
+            ruleDetailBody.text = ic.Desc;
+            ruleDetail.gameObject.SetActive(true);
+            ruleDetail.SetAsLastSibling();
+            ruleIconRoot.SetAsLastSibling(); // 전투 시작 알림 같은 다른 글자가 설명 칸 위로 비치지 않게
+        }
+
+        /// <summary>
+        /// 최종 보스 (아멜칸토) 손패 소멸 경고. 전투 쪽 남은 경고 시간(Battle.PurgeWarnLeft) 동안만 화면 가운데에 깜빡이고,
+        /// 글자가 사라지고 1초 뒤에 손패가 흡수됨. 전투 시간 기준이라 일시정지하면 경고도 같이 멈춤
+        /// </summary>
+        void UpdatePurgeWarn(Battle b)
+        {
+            float left = b.PurgeWarnLeft;
+            if (left <= 0f || ended)
+            {
+                if (purgeWarnText != null) purgeWarnText.gameObject.SetActive(false);
+                return;
+            }
+            if (purgeWarnText == null)
+            {
+                purgeWarnText = UIKit.Label("PurgeWarn", uiLayer, "", 40, UIKit.Hex(0xFF5A6E), TextAnchor.MiddleCenter, FontStyle.Bold);
+                UIKit.Place(purgeWarnText.rectTransform, new Vector2(960, 700), new Vector2(1600, 110));
+                UIKit.AddOutline(purgeWarnText, new Color(0, 0, 0, 0.9f), 3f);
+                purgeWarnText.raycastTarget = false; // 뒤에 있는 적 · 카드를 누를 수 있게
+            }
+            purgeWarnText.gameObject.SetActive(true);
+            float grace = b.Rules != null ? b.Rules.PurgeDelay : 1f;
+            purgeWarnText.text = $"손패 흡수 경고!\n<size=24>이 글자가 사라지고 {grace:0.#}초 뒤 손패를 전부 흡수해요 · 지금 쓰거나 버리세요{(touch ? "" : " (D)")}</size>";
+            float blink = 0.65f + 0.35f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f));
+            var col = UIKit.Hex(0xFF5A6E);
+            purgeWarnText.color = new Color(col.r, col.g, col.b, blink);
+        }
+
+        void OnEnemyActed(Unit e, string skill)
+        {
+            if (!unitViews.TryGetValue(e, out var ev)) return;
+            ev.Lunge(Vector2.left);
+            Popup(e, skill, UIKit.Hex(0xFFA43A), 22, 60f);
+            if (e.AoeEvery > 0 && skill == e.AoeName || e.Rules != null && e.Rules.IsAoeName(skill)) Burst(ev.HomePos, UIKit.Hex(0xFF7A3A), 26, 420f); // 광역 공격
+        }
+
+        void OnEpiphany(CardDef def, bool divine)
+        {
+            var col = divine ? UIKit.Hex(0xFF8CF0) : UIKit.Hex(0xFFE08A);
+            CenterBanner(divine ? $"초강화!  {def.Name}" : $"강화!  {def.Name}", col);
+            Burst(new Vector2(960, 740), col, 30, 380f);
+        }
+
+        void OnEnded(BattleResult result)
+        {
+            ended = true;
+            if (tutorial != null) { StartCoroutine(TutorialEnd(result)); return; } // 튜토리얼: 결과 화면 대신 완료 화면
+            finalBattle = Battle.Encounter != null && Battle.Encounter.Enemies.Any(u => u.Rules != null);
+            if (finalBattle && result == BattleResult.Victory && !Battle.Run.IsPrototype) nayuJoinedNow = NayuUnlock.Grant();
+            GraftRecord.Report(Battle.Graft); // 비스티 [접목] 최고 기록은 여정이 끝나도 남음
+            // 도전 스테이지 클리어 보상은 없음 (2026-11-30: 영혼석은 여정 30층을 모두 돌파했을 때만 생기게 바꿈). 깬 기록만 남김 → 다음 스테이지가 열림 (2026-12-01)
+            var challengeRun = Battle.Run.Challenge;
+            if (challengeRun != null && result == BattleResult.Victory) challengeFirstClear = ChallengeStore.MarkCleared(challengeRun.Stage, Battle.Time);
+            // 스토리 (2026-12-02): 이기면 그 장을 깬 것으로 기록 → 다음 장이 열림 (전투 뒤 대화를 건너뛰어도 남음)
+            if (Battle.Run.Story != null && result == BattleResult.Victory) storyFirstClear = StoryStore.MarkCleared(Battle.Run.Story.Chapter);
+            StartCoroutine(ShowEndOverlay(result));
+        }
+
+        void AddCombo(string name, Color color)
+        {
+            Battle.ComboCounts.TryGetValue(name, out int n);
+            combos[name] = (n, Time.unscaledTime, color);
+        }
+
+        Vector2 UnitPos(Unit u) => unitViews.TryGetValue(u, out var v) ? v.HomePos : new Vector2(960, 600);
+
+        void Popup(Unit u, string text, Color color, int size, float yOffset = 0f)
+        {
+            float h = unitViews.TryGetValue(u, out var v) ? v.BodySize : 100f;
+            var pos = UnitPos(u) + new Vector2(Random.Range(-40f, 40f), h * 0.5f + 20f + yOffset + Random.Range(0f, 30f));
+            StartCoroutine(PopupRoutine(text, color, size, pos));
+        }
+
+        IEnumerator PopupRoutine(string text, Color color, int size, Vector2 pos)
+        {
+            var t = UIKit.Label("Popup", fxLayer, text, size, color, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(t.rectTransform, pos, new Vector2(420, 50));
+            UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);
+            for (float e = 0; e < 0.9f; e += Time.unscaledDeltaTime)
+            {
+                float k = e / 0.9f;
+                t.rectTransform.anchoredPosition = pos + new Vector2(0, 70f * UIKit.EaseOutCubic(k));
+                float pop = e < 0.1f ? Mathf.Lerp(1.5f, 1f, e / 0.1f) : 1f;
+                t.rectTransform.localScale = Vector3.one * pop;
+                t.color = new Color(color.r, color.g, color.b, 1f - Mathf.Clamp01((k - 0.6f) / 0.4f));
+                yield return null;
+            }
+            Destroy(t.gameObject);
+        }
+
+        void Burst(Vector2 center, Color color, int count, float speed)
+        {
+            count = Mathf.CeilToInt(count * GameSettings.ParticleScale); // 설정 [카드 이펙트]: 간단히 = 절반, 끔 = 없음 (2026-12-01)
+            for (int i = 0; i < count; i++) StartCoroutine(Particle(center, color, speed));
+        }
+
+        IEnumerator Particle(Vector2 center, Color color, float speed)
+        {
+            var img = UIKit.Img("Particle", fxLayer, UIKit.Glow, color);
+            float size = Random.Range(10f, 26f);
+            UIKit.Place(img.rectTransform, center, new Vector2(size, size));
+            Vector2 vel = Random.insideUnitCircle.normalized * speed * Random.Range(0.4f, 1.1f);
+            float life = Random.Range(0.35f, 0.7f);
+            Vector2 p = center;
+            for (float t = 0; t < life; t += Time.unscaledDeltaTime)
+            {
+                p += vel * Time.unscaledDeltaTime;
+                vel *= 0.94f;
+                img.rectTransform.anchoredPosition = p;
+                img.color = new Color(color.r, color.g, color.b, 1f - t / life);
+                yield return null;
+            }
+            Destroy(img.gameObject);
+        }
+
+        void Toast(string msg, Color color)
+        {
+            StartCoroutine(ToastRoutine(msg, color));
+        }
+
+        IEnumerator ToastRoutine(string msg, Color color)
+        {
+            int slot = activeToasts++;
+            var t = UIKit.Label("Toast", uiLayer, msg, 22, color, TextAnchor.MiddleCenter, FontStyle.Bold);
+            // 긴 알림이 두 줄로 넘쳐 아래 알림과 겹치던 것 (2026-12-07): 터치면 화면 폭을 넓게 쓰고, 그래도 길면 한 줄에 들어갈 때까지 글자를 줄임
+            float tw = touch ? 1920f + marginL + marginR - 160f : 1000f;
+            UIKit.Place(t.rectTransform, new Vector2(960 + (marginR - marginL) / 2f, 860 - (slot % 4) * 34), new Vector2(tw, 32));
+            t.resizeTextForBestFit = true; t.resizeTextMinSize = 14; t.resizeTextMaxSize = 22;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);
+            for (float e = 0; e < 2f; e += Time.unscaledDeltaTime)
+            {
+                t.color = new Color(color.r, color.g, color.b, 1f - Mathf.Clamp01((e - 1.4f) / 0.6f));
+                yield return null;
+            }
+            activeToasts--;
+            Destroy(t.gameObject);
+        }
+
+        /// <summary>왼쪽 띠 알림. charId에 얼굴 그림이 있으면 머리글자 대신 사각 얼굴</summary>
+        void Banner(string title, string sub, Color color, string charId = null)
+        {
+            StartCoroutine(BannerRoutine(title, sub, color, charId));
+        }
+
+        IEnumerator BannerRoutine(string title, string sub, Color color, string charId)
+        {
+            int slot = activeBanners++;
+            var panel = UIKit.Img("Banner", uiLayer, null, new Color(0.04f, 0.04f, 0.07f, 0.85f));
+            float y = 880 - (slot % 3) * 120;
+            float bx = -marginL; // 터치: 화면 왼쪽 끝에서 들어옴
+            UIKit.Place(panel.rectTransform, new Vector2(bx - 720, y), new Vector2(720, 104), new Vector2(0, 0.5f));
+            var stripe = UIKit.Img("Stripe", panel.transform, null, color);
+            UIKit.Place(stripe.rectTransform, new Vector2(0, 52), new Vector2(150, 104), new Vector2(0, 0.5f));
+            var face = CharacterArt.IconSquare(charId);
+            if (face != null)
+            {
+                var pic = UIKit.Img("Face", stripe.transform, face, Color.white);
+                UIKit.Place(pic.rectTransform, new Vector2(75, 52), new Vector2(98, 98));
+            }
+            else
+            {
+                var portrait = UIKit.Label("Portrait", stripe.transform, sub.Substring(0, 1), 64, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                UIKit.Stretch(portrait.rectTransform);
+            }
+            var tt = UIKit.Label("Title", panel.transform, title, 46, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            UIKit.Place(tt.rectTransform, new Vector2(176, 62), new Vector2(540, 56), new Vector2(0, 0.5f));
+            UIKit.AddOutline(tt, color, 2f);
+            var st = UIKit.Label("Sub", panel.transform, sub, 18, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleLeft);
+            UIKit.Place(st.rectTransform, new Vector2(178, 22), new Vector2(540, 24), new Vector2(0, 0.5f));
+
+            for (float t = 0; t < 0.22f; t += Time.unscaledDeltaTime)
+            {
+                panel.rectTransform.anchoredPosition = new Vector2(bx + Mathf.Lerp(-720, 0, UIKit.EaseOutCubic(t / 0.22f)), y);
+                yield return null;
+            }
+            panel.rectTransform.anchoredPosition = new Vector2(bx, y);
+            yield return new WaitForSecondsRealtime(1.1f);
+            for (float t = 0; t < 0.25f; t += Time.unscaledDeltaTime)
+            {
+                panel.rectTransform.anchoredPosition = new Vector2(bx + Mathf.Lerp(0, -760, UIKit.EaseInCubic(t / 0.25f)), y);
+                yield return null;
+            }
+            activeBanners--;
+            Destroy(panel.gameObject);
+        }
+
+        void CenterBanner(string text, Color color)
+        {
+            StartCoroutine(CenterBannerRoutine(text, color));
+        }
+
+        // ───────────────────────────── 웨이브 알림 (2026-11-22) ─────────────────────────────
+        // 화면이 어두워지고, 글자가 깨져 보이다가 자리를 잡음: FIRST / SECOND / FINAL WAVE + 전투 종류에 따른 한마디.
+        // 전투 쪽(Battle.WaveBreak)이 남은 시간을 쥐고 있어서, 일시정지하면 알림도 같이 멈춤
+        GameObject waveBanner;
+        CanvasGroup waveGroup;
+        Text waveMain, waveGhostA, waveGhostB;
+        RectTransform waveTitleBox;
+        string waveTitleText;
+        float waveScrambleAt;
+        const string WaveGlitchChars = "#%&$@?!/=+*0123456789";
+
+        static Color WaveColor(string kind) =>
+            kind == "보스" ? UIKit.Hex(0xFF5A6E) : kind == "정예" ? UIKit.Hex(0xFF9A3A) : UIKit.Hex(0xFFD36B);
+
+        void OnWaveIncoming(int wave, int total)
+        {
+            if (waveBanner != null) Destroy(waveBanner);
+            string kind = Battle.Encounter != null ? Battle.Encounter.Kind : "일반";
+            var col = WaveColor(kind);
+            if (!GameSettings.Current.waveBanner)
+            {
+                // 설정 [웨이브 알림: 한 줄] (2026-12-01): 화면을 가리지 않고 위쪽 한 줄 알림만. 기다리는 시간(Battle.WaveBreak)은 그대로
+                waveBanner = null;
+                Toast($"{Encounters.WaveTitle(wave, total)}  {wave + 1}/{total} · {Encounters.WaveCheer(kind, wave, total)}", col);
+                return;
+            }
+
+            var root = UIKit.Rect("WaveBanner", uiLayer);
+            UIKit.Stretch(root);
+            waveBanner = root.gameObject;
+            waveGroup = waveBanner.AddComponent<CanvasGroup>();
+            waveGroup.blocksRaycasts = false;
+            waveGroup.interactable = false;
+            waveGroup.alpha = 0f;
+
+            var dim = UIKit.Img("Dim", root, null, new Color(0.02f, 0.02f, 0.04f, 0.66f));
+            UIKit.Stretch(dim.rectTransform); MobileUI.Bleed(dim); // 넓은 화면: 무대 밖 좌우까지 덮음
+            dim.raycastTarget = false;
+            var band = UIKit.Img("Band", root, null, new Color(0f, 0f, 0f, 0.5f)); // 글자 뒤의 띠: 전투원 · 적과 겹쳐도 글자가 읽히게
+            float fw = FieldW, fl = 960f - fw / 2f; // 터치 · 넓은 화면이면 띠 · 눈금도 화면 양 끝까지
+            UIKit.Place(band.rectTransform, new Vector2(960f, 668f), new Vector2(fw, 400f));
+            band.raycastTarget = false;
+
+            // 압력계 눈금 선: 왼쪽부터 초록 → 노랑 → 빨강, 웨이브마다 마름모 하나
+            const float lineY = 652f;
+            var parts = new[] { UIKit.Hex(0x5BD98A, 0.85f), UIKit.Hex(0xFFD36B, 0.85f), UIKit.Hex(0xFF5A6E, 0.85f) };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var seg = UIKit.Img("Line", root, null, parts[i]);
+                UIKit.Place(seg.rectTransform, new Vector2(fl + fw / 6f + i * fw / 3f, lineY), new Vector2(fw / 3f, 3f));
+                seg.raycastTarget = false;
+            }
+            int tickN = Mathf.RoundToInt(fw / 40f);
+            for (int i = 0; i <= tickN; i++)
+            {
+                var tick = UIKit.Img("Tick", root, null, new Color(1, 1, 1, i % 4 == 0 ? 0.35f : 0.16f));
+                UIKit.Place(tick.rectTransform, new Vector2(fl + i * 40f, lineY - (i % 4 == 0 ? 9f : 6f)), new Vector2(2f, i % 4 == 0 ? 14f : 8f));
+                tick.raycastTarget = false;
+            }
+            for (int i = 0; i < total; i++)
+            {
+                float x = 960f + (i - (total - 1) / 2f) * 240f;
+                bool now = i == wave;
+                var pip = UIKit.Img("Pip", root, UIKit.Diamond, now ? col : i < wave ? UIKit.Hex(0x8C7A5A) : UIKit.Neutral(0x3B4152));
+                UIKit.Place(pip.rectTransform, new Vector2(x, lineY), now ? new Vector2(40f, 40f) : new Vector2(22f, 22f));
+                pip.raycastTarget = false;
+                var num = UIKit.Label("PipNum", root, (i + 1).ToString(), now ? 20 : 15, now ? Color.white : new Color(1, 1, 1, 0.5f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                UIKit.Place(num.rectTransform, new Vector2(x, lineY - 36f), new Vector2(60f, 24f));
+                num.raycastTarget = false;
+            }
+
+            // 큰 글자: 빨강 · 청록 잔상 2장 + 본 글자
+            waveTitleText = Encounters.WaveTitle(wave, total);
+            waveTitleBox = UIKit.Rect("Title", root);
+            UIKit.Place(waveTitleBox, new Vector2(960f, 762f), new Vector2(1700f, 140f));
+            Text Layer(string name, Color c)
+            {
+                var t = UIKit.Label(name, waveTitleBox, waveTitleText, 112, c, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+                UIKit.Stretch(t.rectTransform);
+                t.supportRichText = false;
+                t.horizontalOverflow = HorizontalWrapMode.Overflow;
+                t.verticalOverflow = VerticalWrapMode.Overflow;
+                t.raycastTarget = false;
+                return t;
+            }
+            waveGhostA = Layer("GhostA", new Color(1f, 0.25f, 0.3f, 0.85f));
+            waveGhostB = Layer("GhostB", new Color(0.3f, 0.95f, 1f, 0.85f));
+            waveMain = Layer("Main", Color.white);
+            UIKit.AddOutline(waveMain, new Color(col.r * 0.45f, col.g * 0.45f, col.b * 0.45f, 0.95f), 4f);
+            float half = Mathf.Min(760f, waveMain.preferredWidth * 0.5f + 70f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var mark = UIKit.Img("Mark", waveTitleBox, UIKit.Diamond, col);
+                UIKit.Place(mark.rectTransform, new Vector2(850f + side * half, 70f), new Vector2(44f, 44f));
+                mark.raycastTarget = false;
+            }
+
+            // 작은 글자: [2/3] + 한마디, 그 아래 무슨 전투인지
+            var cheer = UIKit.Label("Cheer", root, Encounters.WaveCheer(kind, wave, total), 40, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            cheer.horizontalOverflow = HorizontalWrapMode.Overflow;
+            cheer.raycastTarget = false;
+            float cw = cheer.preferredWidth;
+            const float tagW = 86f;
+            float left = 960f - (tagW + 18f + cw) / 2f;
+            var tag = UIKit.Img("Tag", root, UIKit.RoundRectSmall, col, true);
+            UIKit.Place(tag.rectTransform, new Vector2(left, 574f), new Vector2(tagW, 44f), new Vector2(0, 0.5f));
+            tag.raycastTarget = false;
+            var tagText = UIKit.Label("TagText", tag.transform, $"{wave + 1}/{total}", 26, UIKit.Neutral(0x151821), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Stretch(tagText.rectTransform);
+            UIKit.Place(cheer.rectTransform, new Vector2(left + tagW + 18f, 574f), new Vector2(cw + 20f, 50f), new Vector2(0, 0.5f));
+            UIKit.AddOutline(cheer, new Color(0, 0, 0, 0.9f), 2f);
+            var info = UIKit.Label("Info", root, $"{kind} 전투 · {(Battle.Encounter != null ? Battle.Encounter.Name : "")}", 20, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleCenter);
+            UIKit.Place(info.rectTransform, new Vector2(960f, 522f), new Vector2(1200f, 28f));
+            info.raycastTarget = false;
+
+            waveScrambleAt = 0f;
+            UpdateWaveBanner();
+        }
+
+        void UpdateWaveBanner()
+        {
+            if (waveBanner == null) return;
+            var b = Battle;
+            if (!b.InWaveBreak || b.Result != BattleResult.None)
+            {
+                Destroy(waveBanner);
+                waveBanner = null;
+                return;
+            }
+            float p = 1f - b.WaveBreak / BattleConfig.WaveIntroSeconds; // 0 → 1
+            waveGroup.alpha = Mathf.Clamp01(p / 0.1f) * (1f - Mathf.Clamp01((p - 0.86f) / 0.14f));
+
+            float glitch = 1f - Mathf.Clamp01(p / 0.3f); // 1 → 0: 처음 0.3 동안 깨져 보임
+            if (glitch > 0f)
+            {
+                if (Time.unscaledTime >= waveScrambleAt)
+                {
+                    waveScrambleAt = Time.unscaledTime + 0.045f;
+                    var chars = waveTitleText.ToCharArray();
+                    for (int i = 0; i < chars.Length; i++)
+                        if (chars[i] != ' ' && Random.value < glitch * 0.85f) chars[i] = WaveGlitchChars[Random.Range(0, WaveGlitchChars.Length)];
+                    string scrambled = new string(chars);
+                    waveMain.text = waveGhostA.text = waveGhostB.text = scrambled;
+                    waveGhostA.rectTransform.anchoredPosition = new Vector2(Random.Range(-34f, 34f), Random.Range(-8f, 8f)) * glitch;
+                    waveGhostB.rectTransform.anchoredPosition = new Vector2(Random.Range(-34f, 34f), Random.Range(-8f, 8f)) * glitch;
+                }
+                waveGhostA.color = new Color(1f, 0.25f, 0.3f, 0.85f * glitch);
+                waveGhostB.color = new Color(0.3f, 0.95f, 1f, 0.85f * glitch);
+                waveMain.color = new Color(1, 1, 1, 0.55f + 0.45f * (1f - glitch));
+            }
+            else if (waveMain.text != waveTitleText || waveGhostA.color.a > 0f)
+            {
+                waveMain.text = waveGhostA.text = waveGhostB.text = waveTitleText;
+                waveMain.color = Color.white;
+                waveGhostA.color = waveGhostB.color = new Color(1, 1, 1, 0f);
+                waveGhostA.rectTransform.anchoredPosition = waveGhostB.rectTransform.anchoredPosition = Vector2.zero;
+            }
+            waveTitleBox.localScale = Vector3.one * (1f + 0.14f * glitch);
+        }
+
+        IEnumerator CenterBannerRoutine(string text, Color color)
+        {
+            var t = UIKit.Label("Epiphany", uiLayer, text, 54, color, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+            UIKit.Place(t.rectTransform, new Vector2(960, 740), new Vector2(1200, 80));
+            UIKit.AddOutline(t, new Color(0.3f, 0.15f, 0f, 0.95f), 3f);
+            for (float e = 0; e < 1.6f; e += Time.unscaledDeltaTime)
+            {
+                float pop = e < 0.18f ? UIKit.EaseOutBack(e / 0.18f) : 1f;
+                t.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.4f, 1f, pop);
+                t.color = new Color(color.r, color.g, color.b, 1f - Mathf.Clamp01((e - 1.1f) / 0.5f));
+                yield return null;
+            }
+            Destroy(t.gameObject);
+        }
+
+        // ───────────────────────────── 모달 (조커 / 초강화 / 종료) ─────────────────────────────
+        void UpdateModal()
+        {
+            if (ended) return;
+            var choice = Battle.CurrentChoice;
+            if (ReferenceEquals(choice, modalFor)) return;
+            if (modal != null) Destroy(modal);
+            modal = null;
+            modalFor = choice;
+            // 오토가 대신 처리하는 건 조커뿐. 초강화는 오토여도 선택 화면을 띄움
+            bool autoHandles = autoOn && (choice is JokerChoice || choice is DiscardPickChoice);
+            if (choice == null || autoHandles) { modalFor = autoHandles ? null : choice; return; }
+
+            if (choice is JokerChoice jc) modal = BuildJokerModal(jc);
+            else if (choice is DivineChoice dc) modal = BuildDivineModal(dc);
+            else if (choice is DiscardPickChoice dp) modal = BuildDiscardPickModal(dp);
+        }
+
+        RectTransform ModalPanel(string title, Vector2 size, out GameObject root)
+        {
+            var dimImg = UIKit.Img("ModalDim", modalLayer, null, new Color(0, 0, 0, 0.72f));
+            UIKit.Stretch(dimImg.rectTransform); MobileUI.Bleed(dimImg); // 넓은 화면: 무대 밖 좌우까지 덮음
+            dimImg.raycastTarget = true;
+            root = dimImg.gameObject;
+            var panel = UIKit.Img("Panel", dimImg.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true);
+            UIKit.Hairline(panel);
+            UIKit.Place(panel.rectTransform, new Vector2(960, 560), size);
+            var tt = UIKit.Label("Title", panel.transform, title, 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(tt.rectTransform, new Vector2(size.x / 2, size.y - 40), new Vector2(size.x - 40, 44));
+            return panel.rectTransform;
+        }
+
+        GameObject BuildJokerModal(JokerChoice jc)
+        {
+            var panel = ModalPanel(jc.Epiphany ? "조커 (강화, 2장): 가져올 카드를 고르세요" : "조커: 가져올 카드를 고르세요",
+                new Vector2(1320, 760), out var root);
+            var sub = UIKit.Label("Sub", panel, "게임이 잠깐 멈춰 있어요. 가져온 카드는 0코스트가 되고 원래 코스트만큼 코스트를 돌려받아요 (원래 0이면 1). 같은 색 파생 카드도 생겨요.", 16, new Color(1, 1, 1, 0.7f));
+            UIKit.Place(sub.rectTransform, new Vector2(660, 680), new Vector2(1200, 24));
+
+            BuildPickSection(panel, $"뽑을 패 ({Battle.Deck.Count}) · 왼쪽이 맨 위", Battle.Deck, new Vector2(660, 640));
+            BuildPickSection(panel, $"버린 패 ({Battle.Discard.Count})", Battle.Discard, new Vector2(660, 340));
+
+            var skip = UIKit.Btn("Skip", panel, "가져오지 않기", UIKit.Neutral(0x30343F), Color.white, 18);
+            UIKit.Place((RectTransform)skip.transform, new Vector2(660, 34), new Vector2(200, 44));
+            skip.onClick.AddListener(() => Battle.ResolveJoker(null));
+            return root;
+        }
+
+        /// <summary>과적 압쇄: 손패에서 버릴 카드를 고름 (2026-11-29). 하나 고를 때마다 창을 다시 그림</summary>
+        GameObject BuildDiscardPickModal(DiscardPickChoice dp)
+        {
+            var panel = ModalPanel($"버릴 카드를 고르세요 (남은 {dp.Left}장)", new Vector2(1320, 480), out var root);
+            var sub = UIKit.Label("Sub", panel, "게임이 잠깐 멈춰 있어요. 카드 효과로 버리는 것이라 [버려질 때] 효과와 강화 발동이 일어나요.", 16, new Color(1, 1, 1, 0.7f));
+            UIKit.Place(sub.rectTransform, new Vector2(660, 400), new Vector2(1200, 24));
+            BuildPickSection(panel, $"손패 ({Battle.Hand.Count})", Battle.Hand, new Vector2(660, 360), c => { Battle.ResolveDiscardPick(c); modalFor = null; });
+            return root;
+        }
+
+        void BuildPickSection(RectTransform panel, string label, List<CardInstance> cards, Vector2 topCenter, System.Action<CardInstance> onPick = null)
+        {
+            var l = UIKit.Label("Label", panel, label, 20, UIKit.Hex(0xFFD36B), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(l.rectTransform, topCenter + new Vector2(-600, -28), new Vector2(1200, 28), new Vector2(0, 0.5f));
+            var area = UIKit.Rect("Grid", panel);
+            UIKit.Place(area, topCenter + new Vector2(0, -50), new Vector2(1240, 250), new Vector2(0.5f, 1f));
+            var grid = area.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(196, 52);
+            grid.spacing = new Vector2(8, 8);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 6;
+            grid.childAlignment = TextAnchor.UpperLeft;
+            if (cards.Count == 0)
+            {
+                var empty = UIKit.Label("Empty", area, "(비어 있음)", 18, new Color(1, 1, 1, 0.4f));
+                empty.rectTransform.sizeDelta = new Vector2(196, 52);
+            }
+            foreach (var c in cards.ToList())
+            {
+                var col = UIKit.CardColorOf(c.Def.Color);
+                var btn = UIKit.Btn("Pick", area, "", UIKit.Neutral(0x2A2E3A), Color.white, 17);
+                var txt = btn.GetComponentInChildren<Text>();
+                txt.alignment = TextAnchor.MiddleLeft;
+                txt.rectTransform.offsetMin = new Vector2(22, 2);
+                string epi = Battle.DivineOf(c.Def) != DivineKind.None ? " <color=#FF8CF0>초</color>" : Battle.IsEpiphany(c.Def) ? " <color=#FFE08A>강</color>" : "";
+                txt.text = $"<b>{c.Def.Name}</b>{epi}  <color=#B8AA9B>{Battle.EffectiveCost(c)}코</color>";
+                var stripe = UIKit.Img("Stripe", btn.transform, null, col);
+                stripe.rectTransform.anchorMin = new Vector2(0, 0);
+                stripe.rectTransform.anchorMax = new Vector2(0, 1);
+                stripe.rectTransform.pivot = new Vector2(0, 0.5f);
+                stripe.rectTransform.sizeDelta = new Vector2(10, -8);
+                stripe.rectTransform.anchoredPosition = new Vector2(4, 0);
+                var pick = c;
+                btn.onClick.AddListener(() => { if (onPick != null) onPick(pick); else Battle.ResolveJoker(pick); });
+            }
+        }
+
+        GameObject BuildDivineModal(DivineChoice dc)
+        {
+            var def = dc.Card;
+            var panel = ModalPanel($"초강화 — {def.Name}", new Vector2(1180, 520), out var root);
+            string subText = def.ForcedDivine != DivineKind.None
+                ? "이 카드는 초강화 선택지가 하나뿐이에요. 같은 카드는 전부 같은 효과를 공유해요."
+                : "하나를 고르세요. 같은 카드는 전부 같은 효과를 공유해요.";
+            if (autoOn) subText += "\n<color=#7CFF9B>오토 진행 중이지만 초강화는 직접 골라요. 고르면 오토가 이어서 진행돼요.</color>";
+            var sub = UIKit.Label("Sub", panel, subText, 18, new Color(1, 1, 1, 0.7f));
+            UIKit.Place(sub.rectTransform, new Vector2(590, 424), new Vector2(1100, 52));
+
+            var suggested = auto.PickDivine(def);
+            // 선택지가 하나뿐인 카드 (밸브 개방 = 코스트 절감만)는 그 하나만 가운데에 보여 줌
+            var kinds = def.ForcedDivine != DivineKind.None ? new[] { def.ForcedDivine }
+                : new[] { DivineKind.DiscardCost, DivineKind.CostCut, DivineKind.Power };
+            float firstX = 590f - (kinds.Length - 1) * 145f;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var k = kinds[i];
+                var btn = UIKit.Btn("Divine" + i, panel, "", UIKit.Hex(0x2B2236), Color.white, 18);
+                UIKit.Place((RectTransform)btn.transform, new Vector2(firstX + i * 290, 220), new Vector2(270, 300));
+                var txt = btn.GetComponentInChildren<Text>();
+                txt.alignment = TextAnchor.UpperCenter;
+                txt.rectTransform.offsetMin = new Vector2(14, 14);
+                txt.rectTransform.offsetMax = new Vector2(-14, -24);
+                string note = "";
+                if (k == DivineKind.Power && def.DamageType == DamageType.None && !DealsDamage(def)) note = "\n\n<color=#FF8A80>이 카드는 피해를 주지 않아 효과 없음</color>";
+                if (k == DivineKind.CostCut && Battle.BaseCost(def) == 0) note = "\n\n<color=#7CFF9B>코스트 0 카드라 사용 시 코스트 1 회복</color>";
+                if (k == suggested) note += $"\n\n<color=#7CFF9B>오토 추천 ({auto.Name})</color>";
+                txt.text = $"<size=26><b>{DivineName(k)}</b></size>\n\n{DivineDesc(k)}{note}";
+                var kk = k;
+                btn.onClick.AddListener(() => { Deselect(); Battle.ResolveDivine(kk); });
+            }
+            return root;
+        }
+
+        static bool DealsDamage(CardDef def) => def.Id == "c_load" || def.Id == "c_cannon";
+
+        public static string DivineName(DivineKind k)
+        {
+            switch (k)
+            {
+                case DivineKind.DiscardCost: return "버려짐 / 돌아감 회수";
+                case DivineKind.CostCut: return "코스트 절감";
+                case DivineKind.Power: return "계수 강화";
+                default: return "";
+            }
+        }
+
+        public static string DivineDesc(DivineKind k)
+        {
+            switch (k)
+            {
+                case DivineKind.DiscardCost: return "버려지거나 손패에서 덱으로 돌아갈 때\n코스트 1 회복";
+                case DivineKind.CostCut: return "코스트 -1\n다른 효과로 이미 0이면 대신 사용 시 코스트 1 회복";
+                case DivineKind.Power: return "피해 계수 +40%\n(소수점 올림)";
+                default: return "";
+            }
+        }
+
+        /// <summary>버튼을 누른 뒤 선택 상태가 남아 있으면 Space가 그 버튼을 다시 눌러 버리므로 선택을 해제</summary>
+        static void Deselect()
+        {
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        }
+
+        /// <summary>
+        /// 일시정지 화면. 손패 레이어 아래에 깔려서 필드와 버튼은 막고 손패만 만질 수 있음.
+        /// 손패: 좌우로 끌어서 순서 변경, 마우스를 올리거나 클릭해서 정보 보기 (사용은 불가).
+        /// 전투원 패시브와 전체 카드 도감은 [전체 카드 보기]에서 열람.
+        /// </summary>
+        GameObject BuildPauseOverlay()
+        {
+            var dim = UIKit.Img("PauseDim", pauseLayer, null, new Color(0, 0, 0, 0.55f));
+            UIKit.Stretch(dim.rectTransform); MobileUI.Bleed(dim); // 넓은 화면: 무대 밖 좌우까지 덮음
+            dim.raycastTarget = true; // 필드 클릭(적 대상 지정, 리더 스킬, 버리기 등)을 막음
+
+            const float pw = 1560f; // 2026-12-01: [설정] 버튼이 들어가서 1360 → 1560
+            float ph = pauseHelp ? 376f : 204f;
+            var panel = UIKit.Img("PausePanel", dim.transform, UIKit.RoundRect, new Color(0.125f, 0.105f, 0.082f, 0.96f), true).rectTransform;
+            UIKit.Hairline(panel.GetComponent<Image>());
+            UIKit.Place(panel, new Vector2(960, 920), new Vector2(pw, ph), new Vector2(0.5f, 1f));
+
+            MenuKit.Label(panel, "일시정지", MenuKit.Title, MenuKit.Text, new Vector2(40, ph - 50), new Vector2(300, 46), TextAnchor.MiddleLeft, FontStyle.Bold);
+            MenuKit.Label(panel, "손패 카드는 끌어서 순서를 바꾸거나 눌러서 정보를 볼 수 있어요", MenuKit.Caption, MenuKit.Text2,
+                new Vector2(pw - 40, ph - 48), new Vector2(700, 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+
+            // 대표 동작 하나(강조색) + 다른 화면으로 가는 버튼들(회색)
+            const float by = 56f, bh = 64f, gap = 12f, sw = 190f;
+            MenuKit.Button(panel, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(40, by), new Vector2(252, bh), () => userPaused = false, null, 22);
+            float bx = 40 + 252 + gap;
+            MenuKit.Button(panel, "전체 카드 (C)", MenuKit.Kind.Secondary, new Vector2(bx, by), new Vector2(sw, bh), OpenCodex);
+            MenuKit.Button(panel, "기여도 (G)", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap), by), new Vector2(sw, bh), OpenContribution);
+            MenuKit.Button(panel, "오토 설정 (O)", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap) * 2, by), new Vector2(sw, bh), OpenAutoEditor);
+            MenuKit.Button(panel, "설정 (S)", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap) * 3, by), new Vector2(sw, bh), OpenSettings); // 컷인 · 연출 설정 (2026-12-01)
+            MenuKit.Button(panel, pauseHelp ? "조작법 접기" : "조작법", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap) * 4, by), new Vector2(sw, bh), () =>
+            {
+                pauseHelp = !pauseHelp;
+                if (pauseOverlay != null) Destroy(pauseOverlay);
+                pauseOverlay = BuildPauseOverlay();
+            });
+            // 여정 포기 (2026-11-27): 전투 중에도 여정을 끝내고 메인 화면으로. 한 번 더 묻고 나감
+            MenuKit.Button(panel, Battle.Run.IsTutorial ? "튜토리얼 나가기" : Battle.Run.Story != null ? "스토리 나가기" : Battle.Run.IsPrototype ? "전투 그만두기" : "여정 포기", MenuKit.Kind.Destructive,
+                new Vector2(bx + (sw + gap) * 5, by), new Vector2(pw - 40 - (bx + (sw + gap) * 5), bh), BuildAbandonConfirm);
+
+            if (pauseHelp)
+            {
+                string k(string key) => $"<color={MenuKit.AccentHex}><b>{key}</b></color>";
+                if (touch) // 터치 조작 (2026-12-07 모바일)
+                    MenuKit.Label(panel,
+                        $"{k("카드")} 톡 눌러서 · 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · {k("길게 누르면")} 카드 정보만 보고 쓰지 않아요\n" +
+                        $"{k("리더 스킬")} 오른쪽 아래 원을 눌러 사용 · 길게 누르면 설명   {k("버리기")} 그 왼쪽 원   {k("적")} 누르면 공격 대상 지정\n" +
+                        $"{k("일시정지")} 왼쪽 위 || (안드로이드 뒤로 가기도 같음). 멈춘 동안 누른 손패 카드는 정보가 고정돼요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요",
+                        18, MenuKit.Text, new Vector2(40, ph - 96), new Vector2(pw - 80, 190), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)).lineSpacing = 1.35f;
+                else
+                MenuKit.Label(panel,
+                    $"{k("Space")} 일시정지   {k("A")} 오토 켜기 · 끄기   {k("V")} 리더 스킬   {k("D")} 버리기   {k("O")} 오토 설정   {k("S")} 설정 (일시정지 중)\n" +
+                    $"{k("카드")} 누르거나 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · 적을 누르면 공격 대상 지정\n" +
+                    $"{k("일시정지 중")} 누른 손패 카드는 정보가 고정되고 ← / → 로 옮길 수 있어요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요\n" +
+                    $"<color={MenuKit.Text3Hex}>테스트용 (마우스를 올린 카드)  R 반짝임 · E 강화 바로 부여 · Shift+E 초강화</color>",
+                    18, MenuKit.Text, new Vector2(40, ph - 96), new Vector2(pw - 80, 190), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)).lineSpacing = 1.35f;
+            }
+            return dim.gameObject;
+        }
+
+        bool pauseHelp;   // 일시정지 화면에서 조작법을 펼쳐 둠
+        GameObject abandonConfirm;
+
+        /// <summary>일시정지 화면의 [여정 포기]: 정말 포기할지 묻고, 포기하면 이번 여정을 끝내고 메인 화면으로 (전투 결과 · 보상 없음)</summary>
+        void BuildAbandonConfirm()
+        {
+            if (abandonConfirm != null || ended) return;
+            if (Battle.Run.IsTutorial) { TutorialQuit(); return; } // 튜토리얼은 잃을 것이 없어서 묻지 않고 나감
+            bool proto = Battle.Run.IsPrototype;
+            bool storyRun = Battle.Run.Story != null; // 스토리 (2026-12-02): 잃는 것은 이 전투뿐. 스토리 화면으로 돌아감
+            var panel = ModalPanel(storyRun ? "이 장을 그만둘까요?" : proto ? "전투를 그만둘까요?" : "여정을 포기할까요?", new Vector2(760, 300), out var root);
+            abandonConfirm = root;
+            MenuKit.Label(panel, storyRun ? "지금 전투를 끝내고 스토리 화면으로 돌아가요 · 이 장은 처음부터 다시 할 수 있어요"
+                    : proto ? "지금 전투를 끝내고 메인 화면으로 돌아가요" : "지금까지의 여정(체력 · 카드 · 강화 · 장비 · 톱니)이 사라지고 메인 화면으로 돌아가요",
+                MenuKit.Body, MenuKit.Text2, new Vector2(380, 170), new Vector2(700, 60), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+            MenuKit.Button(panel, "취소", MenuKit.Kind.Secondary, new Vector2(40, 56), new Vector2(200, 64), () => { Destroy(root); abandonConfirm = null; });
+            MenuKit.Button(panel, storyRun ? "스토리 나가기" : proto ? "그만두기" : "여정 포기", MenuKit.Kind.Destructive, new Vector2(720, 56), new Vector2(240, 64), () =>
+            {
+                GraftRecord.Report(Battle.Graft); // 비스티 [접목] 최고 기록은 여정을 포기해도 남김 (전투가 끝날 때와 같게)
+                Restart(null);
+            }, new Vector2(1, 0.5f), 22);
+        }
+
+        /// <summary>전체 카드 보기: 전투원 패시브, 전체 카드, 파생 카드, 강화 상태</summary>
+        void OpenCodex()
+        {
+            if (codexOverlay != null || !userPaused || ended) return;
+            hovered = null;
+            codexOverlay = PauseCodex.Build(modalLayer, Battle, onClose: CloseCodex, onResume: () => userPaused = false);
+        }
+
+        void CloseCodex()
+        {
+            Deselect();
+            if (codexOverlay != null) Destroy(codexOverlay);
+            codexOverlay = null;
+        }
+
+        /// <summary>기여도 화면. 일시정지 중이거나 전투가 끝난 뒤에 열 수 있음</summary>
+        void OpenContribution()
+        {
+            if (contribution != null || (!userPaused && !ended)) return;
+            CloseCodex();
+            hovered = null;
+            contribution = new ContributionView(modalLayer, Battle, () => { contribution = null; Deselect(); });
+        }
+
+        void CloseContribution()
+        {
+            if (contribution != null) contribution.Close();
+        }
+
+        /// <summary>
+        /// 설정 화면 (2026-12-01): 컷인을 리더 · 일반 전투원별로 고르고 그 밖의 연출을 조절. 일시정지 중에만 열리고, 닫으면 일시정지 화면으로 돌아옴.
+        /// 값은 GameSettings(PlayerPrefs)에 바로 저장되고, 연출 코드가 쓸 때마다 읽어서 바로 적용됨
+        /// </summary>
+        void OpenSettings()
+        {
+            if (settings != null || !userPaused || ended) return;
+            CloseCodex();
+            CloseContribution();
+            hovered = null;
+            settings = new SettingsView(modalLayer, Battle.Leader != null ? Battle.Leader.Name : null, () => { settings = null; Deselect(); });
+        }
+
+        void CloseSettings()
+        {
+            if (settings != null) settings.Close();
+        }
+
+        void ClosePauseUi()
+        {
+            CloseCodex();
+            CloseSettings();
+            if (!ended) CloseContribution();
+            if (pauseOverlay != null) Destroy(pauseOverlay);
+            pauseOverlay = null;
+            if (abandonConfirm != null) Destroy(abandonConfirm); // 묻는 창을 띄운 채 계속하면 창도 닫음
+            abandonConfirm = null;
+            pinned = null;
+        }
+
+        IEnumerator ShowEndOverlay(BattleResult result)
+        {
+            yield return new WaitForSecondsRealtime(1.2f);
+            if (modal != null) Destroy(modal);
+            modal = null;
+            userPaused = false;
+            ClosePauseUi();
+            CloseContribution();
+            BuildEndOverlay(result);
+        }
+
+        GameObject endOverlay;
+
+        int endTab;   // 전투 끝 화면: 0 = 요약, 1 = 전투 기록, 2 = 이벤트 보상 테스트 (지도가 없는 여정 · 프로토타입에서만)
+
+        /// <summary>
+        /// 전투 끝 화면 (2026-11-27 정리). 처음에는 요약만: MVP 한 명 · 전투 보상 · 다음에 할 일, 그리고 대표 버튼 하나(다음으로).
+        /// 자세한 숫자 · 다음 전투 시작 체력 · 여정 강화 목록은 [전투 기록]으로, 기여도는 [기여도]로 넘어가서 봄
+        /// </summary>
+        void BuildEndOverlay(BattleResult result)
+        {
+            if (endOverlay != null) Destroy(endOverlay);
+            bool win = result == BattleResult.Victory;
+            var b = Battle;
+            var run = b.Run;
+            bool journey = !run.IsPrototype;
+            var map = run.Map;         // 지도 여정 (없으면 고정 5전)
+            var challenge = run.Challenge; // 세이브 데이터 도전 스테이지 (2026-11-30)
+            var story = run.Story;         // 스토리 모드 (2026-12-02)
+            var chapter = story != null ? Story.Chapters[story.Chapter] : null;
+            bool cleared = journey && win && (challenge != null ? challenge.Cleared : map != null ? map.BossCleared : run.BattlesWon >= Encounters.JourneyLength);
+            int overtime = map != null ? map.Overtime : run.BattlesWon - Encounters.JourneyLength;
+            bool finalWin = journey && win && finalBattle;
+            bool canFinal = journey && win && map != null && map.CanChallengeFinal;
+            bool actDone = journey && win && map != null && map.ActCleared; // 1막 보스를 잡음 → 2막으로
+            string title = !journey ? (win ? "승리" : "패배")
+                : story != null ? (win ? $"{chapter.Label} · 전투 승리!" : $"패배 · {StageLabel(run, false)}")
+                : challenge != null ? (!win ? $"패배 · {StageLabel(run, false)}" : challenge.IsLastStage ? $"{StageLabel(run, false)} 클리어! · 모든 스테이지 돌파" : $"{StageLabel(run, false)} 클리어!")
+                : finalWin ? "아멜칸토 격파! · 여정 완주"
+                : actDone ? $"{map.Act}막 클리어!"
+                : cleared ? (overtime <= 0 ? "여정 클리어!" : $"연장전 {overtime} 승리")
+                : win ? $"승리 · {StageLabel(run, false)}"
+                : "패배 · 여정 종료";
+            const float W = 1200f, H = 640f;
+            var panel = ModalPanel(title, new Vector2(W, H), out var root);
+            endOverlay = root;
+            if (map != null && endTab == 2) endTab = 0;
+            if (endTab == 1) { BuildEndRecord(panel, W, H, result, cleared); return; }
+            if (endTab == 2) { BuildEndEvents(panel, W, H, result, win); return; }
+
+            int sec = (int)b.Time;
+            MenuKit.Label(panel, $"전투 시간 {sec / 60:00}:{sec % 60:00} · 총 피해 {b.TotalDamage}", MenuKit.Body, MenuKit.Text2,
+                new Vector2(W / 2, H - 92), new Vector2(W - 80, 30), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+
+            // 최고의 아군 한 명 (2026-11-22: 공격 · 수호 · 운영 · 버팀을 모두 셈, Mvp.Rank). 나머지 점수는 [전투 기록]에
+            var rank = Mvp.Rank(b.Stats, run.Party.Select(c => c.Id).ToList(), run.Party.Sum(c => run.MaxHpOf(c)));
+            if (rank.Count > 0)
+            {
+                var top = rank[0];
+                var mc = run.Party.Find(x => x.Id == top.Id);
+                var box = MenuKit.Panel(panel, new Vector2(40, H - 250), new Vector2(W - 80, 124), MenuKit.Surface2);
+                if (mc != null) UIKit.Place(CharacterArt.Portrait(box, mc, 84), new Vector2(74, 62), new Vector2(84, 84));
+                MenuKit.Label(box, "MVP · 최고의 아군", MenuKit.Caption, MenuKit.Accent, new Vector2(136, 96), new Vector2(500, 22), TextAnchor.MiddleLeft, FontStyle.Bold);
+                MenuKit.Label(box, mc == null ? top.Id : $"<color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(mc.Rgb))}>{mc.Name}</color>", 30, MenuKit.Text,
+                    new Vector2(136, 60), new Vector2(500, 40), TextAnchor.MiddleLeft, FontStyle.Bold);
+                MenuKit.Label(box, $"공격 {top.Attack * 100f:0}% · 수호 {top.Guard * 100f:0}% · 운영 {top.Engine * 100f:0}% · 버팀 {top.Front * 100f:0}%", MenuKit.Caption, MenuKit.Text2,
+                    new Vector2(136, 26), new Vector2(700, 22));
+                MenuKit.Label(box, $"<b>{top.Score:0}</b><size={MenuKit.Body}> 점</size>", 44, MenuKit.Text, new Vector2(W - 80 - 36, 62), new Vector2(260, 56),
+                    TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            }
+
+            // 전투 보상
+            var reward = MenuKit.Panel(panel, new Vector2(40, H - 416), new Vector2(W - 80, 150), MenuKit.Surface2);
+            MenuKit.Label(reward, win ? "전투 보상" : "결과", MenuKit.Caption, MenuKit.Text2, new Vector2(28, 122), new Vector2(400, 22));
+            string gain;
+            if (!win) gain = $"<color={MenuKit.Text2Hex}>보상 없음" + (challenge != null ? " · 스테이지는 몇 번이든 다시 도전할 수 있어요" : story != null ? " · 이 장은 몇 번이든 다시 도전할 수 있어요" : journey ? " · 여정이 여기서 끝났어요" : "") + "</color>";
+            else if (story != null) // 2026-12-02: 보상은 없고 다음 장이 열림. 종장(아멜칸토)을 이기면 여정과 똑같이 나유시우스 합류
+            {
+                var nextChapter = story.Chapter + 1 < Story.Chapters.Length ? Story.Chapters[story.Chapter + 1] : null;
+                gain = $"<size=28><b><color={MenuKit.AccentHex}>{chapter.Label} {chapter.Title}{(storyFirstClear ? " · 첫 클리어" : "")}</color></b></size>";
+                if (finalBattle && nayuJoinedNow) gain += $"     <size=28><b><color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(0x6C5BD9))}>나유시우스 합류!</color></b></size>";
+                gain += "\n" + (nextChapter != null ? $"다음 장 · <b>{nextChapter.Label} {nextChapter.Title}</b>{(storyFirstClear ? " 열림" : "")}" : "스토리의 모든 장을 마쳤어요") +
+                        $"\n<color={MenuKit.Text2Hex}>[이야기 이어 보기]로 전투 뒤의 대화를 봐요</color>";
+            }
+            else if (map != null)
+            {
+                gain = $"<size=28><b><color={MenuKit.AccentHex}>톱니 +{run.LastCogsGained}</color></b></size>";
+                if (finalWin) gain += nayuJoinedNow
+                    ? $"     <size=28><b><color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(0x6C5BD9))}>나유시우스 합류!</color></b></size>\n<color={MenuKit.Text2Hex}>이제 파티 화면에서 나유시우스를 넣을 수 있어요</color>"
+                    : $"\n<color={MenuKit.Text2Hex}>나유시우스는 이미 합류해 있어요</color>";
+                if (run.PendingLoot != null)
+                    gain += $"     <size=28><b>{run.PendingLoot.Name}</b></size>  <size={MenuKit.Caption}><color={MenuKit.Text2Hex}>장비</color></size>\n<color={MenuKit.Text2Hex}>{run.PendingLoot.Desc}</color>";
+            }
+            else if (!journey) gain = $"<color={MenuKit.Text2Hex}>체력과 강화는 다음 전투로 이어져요</color>";
+            else if (challenge != null) // 2026-12-01: 스테이지 13개. 보상은 없고 깬 기록만 남음
+            {
+                float best = ChallengeStore.BestSeconds(challenge.Stage);
+                string record = challengeFirstClear ? "첫 클리어" : best > 0f ? $"가장 빠른 기록 {(int)best / 60:00}:{(int)best % 60:00}" : "클리어";
+                gain = $"<size=28><b><color={MenuKit.AccentHex}>{Battle.Encounter.Name} · {record}</color></b></size>\n" +
+                       (challenge.IsLastStage ? $"스테이지 {ChallengeRun.StageCount}개를 모두 깼어요"
+                           : $"다음 스테이지 · <b>{challenge.Stage + 2}/{ChallengeRun.StageCount} {Encounters.Challenge(challenge.Stage + 1).Name}</b>{(challengeFirstClear ? " 열림" : "")}") +
+                       $"\n<color={MenuKit.Text2Hex}>세이브 데이터는 그대로예요 · 도전은 보상이 없어요 (영혼석은 여정 30층을 모두 돌파해야 생겨요)</color>";
+            }
+            else gain = cleared ? "여정을 끝까지 마쳤어요" : $"다음 상대 · <b>{Encounters.ForJourney(run.BattlesWon + 1).Name}</b>";
+            MenuKit.Label(reward, gain, MenuKit.Body, MenuKit.Text, new Vector2(28, 100), new Vector2(W - 80 - 56, 90), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)).lineSpacing = 1.2f;
+
+            // 다음에 할 일 한 줄
+            string hint = "";
+            if (challenge != null) hint = win ? "" : $"<color={MenuKit.Text2Hex}>다시 도전하면 같은 파티로 처음부터 싸워요 (체력은 이어지지 않아요)</color>"; // 도전은 스테이지마다 파티를 새로 만듦
+            else if (story != null) hint = win ? "" : $"<color={MenuKit.Text2Hex}>다시 도전하면 같은 덱으로 처음부터 싸워요 (전투 앞 대화는 다시 나오지 않아요)</color>";
+            else if (win && run.NeedsNewLeader) hint = $"<color={MenuKit.WarnHex}>리더 {run.Leader.Name}이(가) 쓰러졌어요 · 다음으로 가기 전에 새 리더를 골라요</color>";
+            else if (actDone) hint = $"<color={MenuKit.AccentHex}>{map.Act + 1}막으로 가면 참전 중인 전투원 체력 {RunState.ActHealPct * 100:0}% 회복 · 2막 보스는 {Encounters.CpuName}</color>";
+            else if (canFinal) hint = $"<color={MenuKit.AccentHex}>최종 보스 · {Encounters.FinalBossName}에게 도전할 수 있어요 · 이기면 나유시우스 합류</color>";
+            else if (cleared && challenge == null) hint = $"<color={MenuKit.AccentHex}>보스를 쓰러뜨렸어요 · 연장전은 보스가 15% 강해져요</color>";
+            else if (win && map != null) hint = run.PendingLoot != null ? "지도로 돌아가면 장비를 누구에게 줄지 골라요" : "지도에서 다음 칸을 골라요";
+            if (win && !run.NeedsNewLeader)
+            {
+                var fallen = run.ExcludedParty();
+                if (fallen.Count > 0) hint = $"<color={MenuKit.WarnHex}>전투 불능 · {string.Join(" · ", fallen.Select(c => c.Name))}</color>" + (hint.Length > 0 ? "     " + hint : "");
+            }
+            MenuKit.Label(panel, hint, MenuKit.Caption, MenuKit.Text2, new Vector2(W / 2, 168), new Vector2(W - 80, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+
+            // 버튼: 왼쪽은 다른 화면으로 가는 버튼(회색), 오른쪽 끝이 대표 동작(강조색) 하나
+            const float by = 72f, bh = 64f;
+            MenuKit.Button(panel, "기여도 (G)", MenuKit.Kind.Secondary, new Vector2(40, by), new Vector2(180, bh), OpenContribution);
+            MenuKit.Button(panel, "전투 기록", MenuKit.Kind.Secondary, new Vector2(232, by), new Vector2(170, bh), () => { endTab = 1; BuildEndOverlay(result); });
+            if (map == null && challenge == null && story == null) // 이벤트 보상 테스트 (지도 여정에서는 지도의 이벤트 칸과 정비소가 대신함)
+                MenuKit.Button(panel, "이벤트 보상", MenuKit.Kind.Secondary, new Vector2(414, by), new Vector2(180, bh), () => { endTab = 2; BuildEndOverlay(result); });
+
+            if (story != null) // 스토리 (2026-12-02): 이기면 전투 뒤 대화로, 지면 같은 덱으로 다시. 어느 쪽이든 장 고르기로 나갈 수 있음
+            {
+                MenuKit.Button(panel, win ? "이야기 이어 보기" : "다시 도전", MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh),
+                    () => StoryGo(win ? 1 : 0), new Vector2(1, 0.5f), 22);
+                MenuKit.Button(panel, "장 고르기", MenuKit.Kind.Secondary, new Vector2(W - 40 - 320 - 12, by), new Vector2(190, bh), () => StoryGo(-1), new Vector2(1, 0.5f));
+                return;
+            }
+
+            if (challenge != null) // 도전 (2026-12-01): 이기면 다음 스테이지, 지면 다시 도전. 어느 쪽이든 파티는 세이브에서 새로 만듦
+            {
+                if (win && challenge.IsLastStage)
+                    MenuKit.Button(panel, "스테이지 고르기", MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh), () => ChallengeGo(-1), new Vector2(1, 0.5f), 22);
+                else
+                {
+                    int to = win ? challenge.Stage + 1 : challenge.Stage;
+                    MenuKit.Button(panel, win ? $"다음 스테이지 ({to + 1}/{ChallengeRun.StageCount})" : "다시 도전", MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh),
+                        () => ChallengeGo(to), new Vector2(1, 0.5f), 22);
+                    MenuKit.Button(panel, "스테이지 고르기", MenuKit.Kind.Secondary, new Vector2(W - 40 - 320 - 12, by), new Vector2(190, bh), () => ChallengeGo(-1), new Vector2(1, 0.5f));
+                }
+                return;
+            }
+            if (!win) // 지면 여정 끝 (프로토타입도 체력이 이어지므로 다음 전투 없음): 갈 곳은 메인 화면뿐
+            {
+                MenuKit.Button(panel, "메인 화면으로", MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh), () => Restart(null), new Vector2(1, 0.5f), 22);
+                return;
+            }
+            // 정식 여정: 이기면 다음 적, 보스를 이기면 클리어 (원하면 보스가 강해지는 연장전)
+            if (actDone) // 2026-11-29: 막 사이 이동
+            {
+                MenuKit.Button(panel, $"{map.Act + 1}막으로", MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh),
+                    () => { if (run.NeedsNewLeader) BuildLeaderPicker(); else NextAct(run); }, new Vector2(1, 0.5f), 22);
+                MenuKit.Button(panel, "메인 화면으로", MenuKit.Kind.Secondary, new Vector2(W - 40 - 320 - 12, by), new Vector2(190, bh), () => Restart(null), new Vector2(1, 0.5f));
+                return;
+            }
+            if (canFinal) // 마지막 막 보스를 잡은 뒤: 대표 버튼은 최종 보스, 연장전은 왼쪽 회색 버튼으로
+            {
+                MenuKit.Button(panel, "연장전 (보스 +15%)", MenuKit.Kind.Secondary, new Vector2(414, by), new Vector2(240, bh),
+                    () => { if (run.NeedsNewLeader) BuildLeaderPicker(); else Restart(run); });
+                MenuKit.Button(panel, "최종 보스 도전", MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh),
+                    () => { if (run.NeedsNewLeader) BuildLeaderPicker(true); else Restart(run, true); }, new Vector2(1, 0.5f), 22);
+                MenuKit.Button(panel, "메인 화면으로", MenuKit.Kind.Secondary, new Vector2(W - 40 - 320 - 12, by), new Vector2(190, bh), () => Restart(null), new Vector2(1, 0.5f));
+                return;
+            }
+            string nextLabel = !journey ? "다음 전투"
+                : cleared ? "연장전 (보스 +15%)"
+                : map != null ? (run.PendingLoot != null ? "장비 확인 · 지도로" : "지도로 돌아가기")
+                : "다음 전투";
+            // 리더가 파티에서 제외됐으면 남은 전투원 중 새 리더를 고른 뒤 출발
+            MenuKit.Button(panel, nextLabel, MenuKit.Kind.Primary, new Vector2(W - 40, by), new Vector2(320, bh),
+                () => { if (run.NeedsNewLeader) BuildLeaderPicker(); else Restart(run); }, new Vector2(1, 0.5f), 22);
+            MenuKit.Button(panel, cleared || !journey ? "메인 화면으로" : "여정 그만두기", cleared || !journey ? MenuKit.Kind.Secondary : MenuKit.Kind.Destructive,
+                new Vector2(W - 40 - 320 - 12, by), new Vector2(190, bh), () => Restart(null), new Vector2(1, 0.5f));
+        }
+
+        /// <summary>전투 끝 화면 · 전투 기록: 자세한 숫자, 다음 전투 시작 체력, 전원의 MVP 점수, 여정 강화 목록</summary>
+        void BuildEndRecord(RectTransform panel, float W, float H, BattleResult result, bool cleared)
+        {
+            var b = Battle;
+            var run = b.Run;
+            var map = run.Map;
+            int sec = (int)b.Time;
+            float tw = W - 120;
+            var scroll = MenuKit.Scroll("Record", panel, new Vector2(40, 120), new Vector2(W - 80, H - 120 - 84), out var body);
+            float y = 4f;
+            void Section(string name) { y += MenuKit.Block(body, name, MenuKit.Caption, MenuKit.Accent, 8, y, tw, FontStyle.Bold) + 6; }
+            void Line(string text, float after = 6f) { y += MenuKit.Block(body, text, MenuKit.Body, MenuKit.Text, 8, y, tw) + after; }
+            string NameOf(string id)
+            {
+                var c = run.Party.Find(x => x.Id == id);
+                return c == null ? id : $"<color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(c.Rgb))}>{c.Name}</color>";
+            }
+
+            Section("이번 전투");
+            Line($"전투 시간 {sec / 60:00}:{sec % 60:00} · 총 피해 {b.TotalDamage} · 리더 스킬 {b.LeaderUses}회 · 리사이클 {b.RecycleCount}회 · 최대 손패 {b.MaxHandSeen}장", 26);
+
+            Section("여정");
+            Line($"{run.BattlesWon}승 · 리사이클 보너스 +{run.RecycleBonus} ({run.RecycleProgress}/{run.RecycleNeed})" + (map != null ? $" · 톱니 {run.Cogs}" : "") +
+                 (run.NeedsNewLeader ? $" · <color={MenuKit.WarnHex}>리더 {run.Leader.Name} 제외</color>" : $" · 리더 {run.Leader.Name}"), 26);
+
+            Section(run.Challenge != null ? "전투가 끝났을 때 체력 (도전은 다음 스테이지로 이어지지 않아요)"
+                : run.Story != null ? "전투가 끝났을 때 체력 (스토리는 다음 장으로 이어지지 않아요)" : "다음 전투 시작 체력");
+            Line(string.Join("     ", run.Party.Select(ch =>
+                run.IsExcluded(ch) ? $"<color=#FF7B72>{ch.Name} 전투 불능</color>" : $"{NameOf(ch.Id)} {run.StartHp(ch)}/{run.MaxHpOf(ch)}")), 26);
+
+            var partyIds = run.Party.Select(c => c.Id).ToList();
+            int partyHp = run.Party.Sum(c => run.MaxHpOf(c));
+            var rank = Mvp.Rank(b.Stats, partyIds, partyHp);
+            if (rank.Count > 0)
+            {
+                Section("MVP 점수 (모두 더하면 100)");
+                foreach (var r in rank)
+                    Line($"{NameOf(r.Id)}  <b>{r.Score:0}점</b>   <size={MenuKit.Caption}><color={MenuKit.Text2Hex}>공격 {r.Attack * 100f:0}% · 수호 {r.Guard * 100f:0}% · 운영 {r.Engine * 100f:0}% · 버팀 {r.Front * 100f:0}%</color></size>", 2);
+                string extra = $"비중: 공격 {Mvp.AttackWeight:0} · 수호 {Mvp.GuardWeight:0} · 운영 {Mvp.EngineWeight:0} · 버팀 {Mvp.FrontWeight:0}";
+                if (cleared && run.RunStats.Battles > 1)
+                {
+                    var jr = Mvp.Rank(run.RunStats, partyIds, partyHp);
+                    if (jr.Count > 0) extra += $"     <color={MenuKit.AccentHex}>여정 MVP</color> {NameOf(jr[0].Id)} {jr[0].Score:0}점";
+                }
+                y += MenuKit.Block(body, extra, MenuKit.Caption, MenuKit.Text3, 8, y + 4, tw) + 30;
+            }
+
+            // 여정 동안 유지되는 강화 목록
+            Section("여정 강화 (여정 동안 유지)");
+            int count = 0;
+            foreach (var ch in run.Party)
+                foreach (var def in ch.Cards)
+                {
+                    if (!def.CanEpiphany) continue;
+                    var st = run.EpiState(def);
+                    if (!st.Epiphany) continue;
+                    count++;
+                    Line($"{def.Name}  <size={MenuKit.Caption}><color={MenuKit.Text2Hex}>{ch.Name}</color></size>" +
+                         (st.Divine != DivineKind.None ? $"   <color=#FF8CF0>초강화 · {DivineName(st.Divine)}</color>" : ""), 2);
+                }
+            if (count == 0) Line($"<color={MenuKit.Text3Hex}>아직 없어요</color>");
+            MenuKit.FinishScroll(scroll, y + 12);
+
+            MenuKit.Button(panel, "‹  돌아가기", MenuKit.Kind.Secondary, new Vector2(40, 60), new Vector2(200, 60), () => { endTab = 0; BuildEndOverlay(result); });
+        }
+
+        /// <summary>전투 끝 화면 · 이벤트 보상 테스트 (지도가 없는 여정 · 전투 프로토타입에서 강화를 받아 보는 곳)</summary>
+        void BuildEndEvents(RectTransform panel, float W, float H, BattleResult result, bool win)
+        {
+            var run = Battle.Run;
+            var rng = new System.Random();
+            MenuKit.Label(panel, "정식 이벤트 칸 대신 여기서 강화를 받아 볼 수 있어요 (테스트용)", MenuKit.Caption, MenuKit.Text2,
+                new Vector2(W / 2, H - 92), new Vector2(W - 80, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+            float y = H - 160;
+            void EventBtn(string label, System.Action act)
+            {
+                MenuKit.Button(panel, label, MenuKit.Kind.Secondary, new Vector2(W / 2, y), new Vector2(640, 64), act, new Vector2(0.5f, 0.5f));
+                y -= 76;
+            }
+            EventBtn("무작위 카드 강화", () =>
+            {
+                var def = run.GrantRandomCardEpiphany(rng);
+                Toast(def != null ? $"이벤트 보상: {def.Name} 강화" : "강화될 카드가 남아 있지 않아요", UIKit.Hex(0xFFE08A));
+                BuildEndOverlay(result);
+            });
+            EventBtn("카드 골라 강화", () => BuildEventCardPicker(result));
+            EventBtn("무작위 전투원 강화", () =>
+            {
+                var def = run.GrantCombatantEpiphany(null, rng);
+                Toast(def != null ? $"이벤트 보상: {CardView.OwnerName(def.Owner)}의 {def.Name} 강화" : "강화될 카드가 남아 있지 않아요", UIKit.Hex(0xFFE08A));
+                BuildEndOverlay(result);
+            });
+            EventBtn("전투원 골라 강화", () => BuildEventCombatantPicker(result));
+            if (win)
+            {
+                int out_ = run.ExcludedParty().Count;
+                EventBtn(out_ > 0 ? "제외된 전투원 부활 (체력 10%)" : $"<color={MenuKit.Text3Hex}>부활 · 제외된 전투원 없음</color>",
+                    () => { if (out_ > 0) BuildEventRevivePicker(result); });
+            }
+            MenuKit.Button(panel, "‹  돌아가기", MenuKit.Kind.Secondary, new Vector2(40, 60), new Vector2(200, 60), () => { endTab = 0; BuildEndOverlay(result); });
+        }
+
+        void BuildEventCardPicker(BattleResult result)
+        {
+            var run = Battle.Run;
+            var panel = ModalPanel("이벤트: 강화될 카드를 고르세요", new Vector2(1240, 560), out var root);
+            var area = UIKit.Rect("Grid", panel);
+            UIKit.Place(area, new Vector2(620, 470), new Vector2(1160, 380), new Vector2(0.5f, 1f));
+            var grid = area.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(280, 60);
+            grid.spacing = new Vector2(8, 8);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 4;
+            var candidates = run.EpiphanyCandidates();
+            if (candidates.Count == 0) UIKit.Label("Empty", area, "(강화될 카드가 남아 있지 않음)", 18, new Color(1, 1, 1, 0.5f));
+            foreach (var def in candidates)
+            {
+                var btn = UIKit.Btn("Pick", area, $"<b>{def.Name}</b>  <size=14><color=#B8AA9B>{CardView.OwnerName(def.Owner)}</color></size>", UIKit.Neutral(0x2A2E3A), Color.white, 18);
+                var stripe = UIKit.Img("Stripe", btn.transform, null, UIKit.CardColorOf(def.Color));
+                stripe.rectTransform.anchorMin = new Vector2(0, 0);
+                stripe.rectTransform.anchorMax = new Vector2(0, 1);
+                stripe.rectTransform.pivot = new Vector2(0, 0.5f);
+                stripe.rectTransform.sizeDelta = new Vector2(10, -8);
+                stripe.rectTransform.anchoredPosition = new Vector2(4, 0);
+                var d = def;
+                btn.onClick.AddListener(() =>
+                {
+                    run.GrantCardEpiphany(d);
+                    Toast($"이벤트 보상: {d.Name} 강화", UIKit.Hex(0xFFE08A));
+                    Destroy(root);
+                    BuildEndOverlay(result);
+                });
+            }
+            var cancel = UIKit.Btn("Cancel", panel, "취소", UIKit.Neutral(0x30343F), Color.white, 18);
+            UIKit.Place((RectTransform)cancel.transform, new Vector2(620, 40), new Vector2(160, 44));
+            cancel.onClick.AddListener(() => Destroy(root));
+        }
+
+        void BuildEventCombatantPicker(BattleResult result)
+        {
+            var run = Battle.Run;
+            var panel = ModalPanel("이벤트: 강화될 전투원을 고르세요", new Vector2(1000, 360), out var root);
+            var sub = UIKit.Label("Sub", panel, "고른 전투원의 아직 강화되지 않은 카드 중 하나가 무작위로 강화돼요", 16, new Color(1, 1, 1, 0.7f));
+            UIKit.Place(sub.rectTransform, new Vector2(500, 270), new Vector2(940, 24));
+            var rng = new System.Random();
+            for (int i = 0; i < run.Party.Count; i++)
+            {
+                var ch = run.Party[i];
+                int left = run.EpiphanyCandidates(ch.Id).Count;
+                var btn = UIKit.Btn("Char", panel, $"<b>{ch.Name}</b>\n<size=14>남은 카드 {left}종</size>", UIKit.Hex(ch.Rgb, 0.85f), Color.white, 22);
+                UIKit.Place((RectTransform)btn.transform, new Vector2(140 + i * 240, 160), new Vector2(220, 120));
+                btn.interactable = left > 0;
+                var id = ch.Id;
+                btn.onClick.AddListener(() =>
+                {
+                    var def = run.GrantCombatantEpiphany(id, rng);
+                    if (def != null) Toast($"이벤트 보상: {CardView.OwnerName(def.Owner)}의 {def.Name} 강화", UIKit.Hex(0xFFE08A));
+                    Destroy(root);
+                    BuildEndOverlay(result);
+                });
+            }
+            var cancel = UIKit.Btn("Cancel", panel, "취소", UIKit.Neutral(0x30343F), Color.white, 18);
+            UIKit.Place((RectTransform)cancel.transform, new Vector2(500, 40), new Vector2(160, 44));
+            cancel.onClick.AddListener(() => Destroy(root));
+        }
+
+        void BuildEventRevivePicker(BattleResult result)
+        {
+            var run = Battle.Run;
+            var panel = ModalPanel("회복 이벤트: 부활시킬 전투원을 고르세요", new Vector2(1000, 360), out var root);
+            var sub = UIKit.Label("Sub", panel, "전투 불능으로 파티에서 제외된 전투원이 최대 체력의 10%로 다음 전투부터 복귀해요", 16, new Color(1, 1, 1, 0.7f));
+            UIKit.Place(sub.rectTransform, new Vector2(500, 270), new Vector2(940, 24));
+            for (int i = 0; i < run.Party.Count; i++)
+            {
+                var ch = run.Party[i];
+                bool excluded = run.IsExcluded(ch);
+                int reviveHp = Mathf.Max(1, Mathf.CeilToInt(run.MaxHpOf(ch) * RunState.ReviveHpRatio));
+                string state = excluded ? $"부활 시 {reviveHp}/{run.MaxHpOf(ch)}" : $"참전 중 {run.StartHp(ch)}/{run.MaxHpOf(ch)}";
+                var btn = UIKit.Btn("Char", panel, $"<b>{ch.Name}</b>\n<size=14>{state}</size>", UIKit.Hex(ch.Rgb, excluded ? 0.85f : 0.3f), Color.white, 22);
+                UIKit.Place((RectTransform)btn.transform, new Vector2(140 + i * 240, 160), new Vector2(220, 120));
+                btn.interactable = excluded;
+                var c = ch;
+                btn.onClick.AddListener(() =>
+                {
+                    if (run.Revive(c)) Toast($"회복 이벤트: {c.Name} 부활 (체력 {run.StartHp(c)})", UIKit.Hex(0x7CFF9B));
+                    Destroy(root);
+                    BuildEndOverlay(result);
+                });
+            }
+            var cancel = UIKit.Btn("Cancel", panel, "취소", UIKit.Neutral(0x30343F), Color.white, 18);
+            UIKit.Place((RectTransform)cancel.transform, new Vector2(500, 40), new Vector2(160, 44));
+            cancel.onClick.AddListener(() => Destroy(root));
+        }
+
+        /// <summary>리더가 파티에서 제외됐을 때: 남은 전투원 중 새 리더를 골라 다음 전투로 (final이면 최종 보스로)</summary>
+        void BuildLeaderPicker(bool final = false)
+        {
+            var run = Battle.Run;
+            var panel = ModalPanel($"리더 {run.Leader.Name}이(가) 파티에서 제외됐어요. 새 리더를 고르세요", new Vector2(1000, 400), out var root);
+            var sub = UIKit.Label("Sub", panel, "고른 전투원의 필살기가 덱에서 빠지고 코스트 없는 리더 스킬이 돼요 · 이후 여정 동안 리더 유지", 16, new Color(1, 1, 1, 0.7f));
+            UIKit.Place(sub.rectTransform, new Vector2(500, 310), new Vector2(940, 24));
+            for (int i = 0; i < run.Party.Count; i++)
+            {
+                var ch = run.Party[i];
+                bool can = !run.IsExcluded(ch);
+                string info = can && ch.LeaderCard != null
+                    ? $"<size=15><color=#FFD36B>{ch.LeaderCard.Name}</color></size>\n<size=13>{ch.LeaderConditionDesc}</size>"
+                    : "<size=14><color=#FF8A80>파티에서 제외</color></size>";
+                var btn = UIKit.Btn("Char", panel, $"<b>{ch.Name}</b>\n{info}", UIKit.Hex(ch.Rgb, can ? 0.85f : 0.3f), Color.white, 22);
+                UIKit.Place((RectTransform)btn.transform, new Vector2(140 + i * 240, 175), new Vector2(225, 170));
+                btn.interactable = can;
+                var c = ch;
+                btn.onClick.AddListener(() =>
+                {
+                    if (!run.SetLeader(c)) return;
+                    Destroy(root);
+                    Restart(run, final);
+                });
+            }
+            var cancel = UIKit.Btn("Cancel", panel, "취소", UIKit.Neutral(0x30343F), Color.white, 18);
+            UIKit.Place((RectTransform)cancel.transform, new Vector2(500, 40), new Vector2(160, 44));
+            cancel.onClick.AddListener(() => Destroy(root));
+        }
+
+        /// <summary>
+        /// run을 넘기면 같은 여정을 이어 감, null이면 파티 선택 화면으로 (새 여정).
+        /// 지도 여정은 지도 화면으로 돌아가서 다음 칸을 고르고, 보스를 잡은 뒤면 연장전 (보스가 강해져서 바로 다시 전투).
+        /// 지도가 없는 여정 · 프로토타입은 바로 다음 전투
+        /// </summary>
+        /// <param name="final">최종 보스(아멜칸토)에 도전 (강철 증기룡을 잡은 뒤에만)</param>
+        /// <summary>다음 막으로: 체력 15% 회복, 새 지도 (2026-11-29)</summary>
+        void NextAct(RunState run)
+        {
+            StopAllCoroutines();
+            run.AdvanceAct(UnityEngine.Random.Range(1, int.MaxValue));
+            JourneyMapView.Open(run);
+            Destroy(gameObject);
+        }
+
+        bool savePrompted; // 여정 끝 세이브 데이터 선택을 이미 띄움
+
+
+        bool challengeFirstClear; // 이번 승리로 이 도전 스테이지를 처음 깸
+
+        /// <summary>
+        /// 세이브 데이터 도전 (2026-12-01): 결과 화면에서 다음 스테이지 · 다시 도전 (stage, 0부터) 또는 스테이지 고르기 화면으로 (stage가 음수).
+        /// 전투는 같은 세이브로 파티를 새로 만들어서 시작 (체력 · 누적 수치가 이어지지 않음)
+        /// </summary>
+        void ChallengeGo(int stage)
+        {
+            var saves = Battle.Run.Challenge?.Saves;
+            StopAllCoroutines();
+            if (stage < 0 || saves == null || saves.Count == 0 || !ChallengeStore.IsUnlocked(stage))
+                MainMenuView.Open(BattleBootstrap.IsPrototypeScene, MainMenuView.Page.Challenge);
+            else StartRun(RunState.FromSaves(saves, stage));
+            Destroy(gameObject);
+        }
+
+        bool storyFirstClear; // 이번 승리로 이 스토리 장을 처음 깸
+
+        /// <summary>스토리 (2026-12-02) 결과 화면: 1 = 전투 뒤 대화로 (끝나면 스토리 화면), 0 = 같은 덱으로 다시 도전, 음수 = 스토리 화면으로</summary>
+        void StoryGo(int mode)
+        {
+            var story = Battle.Run.Story;
+            StopAllCoroutines();
+            if (story != null && mode > 0) StoryFlow.Finish(story);
+            else if (story != null && mode == 0) StoryFlow.Retry(story);
+            else StoryFlow.ToMenu();
+            Destroy(gameObject);
+        }
+
+        void Restart(RunState run, bool final = false)
+        {
+            if (run == null && !Battle.Run.IsPrototype && !savePrompted) // 여정이 끝남: 세이브 데이터로 남길 전투원부터 고름 (2026-11-29)
+            {
+                savePrompted = true;
+                SaveSelect.Open(modalLayer, Battle.Run, () => Restart(null));
+                return;
+            }
+            StopAllCoroutines();
+            if (run == null && Battle.Run.Story != null) StoryFlow.ToMenu(); // 스토리를 그만두면 스토리 화면으로 (2026-12-02)
+            else if (run == null && Battle.Run.Challenge != null) MainMenuView.Open(BattleBootstrap.IsPrototypeScene, MainMenuView.Page.Challenge); // 도전을 그만두면 스테이지 고르기로 (2026-12-01)
+            else if (run == null) MainMenuView.Open(Battle.Run.IsPrototype);
+            else if (run.Map != null && run.Map.ActCleared) { run.AdvanceAct(UnityEngine.Random.Range(1, int.MaxValue)); JourneyMapView.Open(run); } // 리더를 고른 뒤 다음 막
+            else if (final && run.Map != null && run.Map.StartFinalBoss()) StartRun(run);
+            else if (run.Map != null && !run.Map.BossCleared) JourneyMapView.Open(run);
+            else
+            {
+                if (run.Map != null) { run.Map.Overtime++; run.Map.CurrentCleared = false; }
+                StartRun(run);
+            }
+            Destroy(gameObject);
+        }
+    }
+}
