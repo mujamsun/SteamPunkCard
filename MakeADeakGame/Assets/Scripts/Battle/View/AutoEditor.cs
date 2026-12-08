@@ -156,8 +156,7 @@ namespace SteamPunkCard.Battle.View
                 "7. 화약 증량(탄약 응집 9 미만) → 방열 커튼(보스 광역기 직전) → 장전 사격\n" +
                 "8. 셔플: 나유시우스가 리더면 리셔플용으로 들고 있다가 손패 2장 이하 · 리더 스킬 대기 20초 초과일 때만, 아니면 손패 3장 이상일 때 사용\n" +
                 "9. 나유시우스가 리더가 아니면 리셔플은 코스트 8 이상일 때 일반 카드로 사용\n" +
-                "10. 손패가 자연 드로우 한도에 닿으면 남는 카드 중 가장 싼 것부터 사용\n\n" +
-                "<color=#FFD36B>직접 짜려면 위의 슬롯 탭을 고르세요. 슬롯에서 [기본 오토 템플릿 불러오기]로 비슷한 규칙부터 시작할 수 있어요.</color>",
+                "10. 손패가 자연 드로우 한도에 닿으면 남는 카드 중 가장 싼 것부터 사용",
                 20, new Vector2(80, 760), new Vector2(1420, 600), TextAnchor.UpperLeft, FontStyle.Normal, Color.white, new Vector2(0, 1));
         }
 
@@ -167,19 +166,19 @@ namespace SteamPunkCard.Battle.View
             var head = UIKit.Hex(0xFFD36B);
 
             // 머리글 (목록은 패널 x 30에서 시작)
-            Label(panel, "≡ 끌기", 15, new Vector2(34, 770), new Vector2(56, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
+            Label(panel, "≡", 15, new Vector2(34, 770), new Vector2(56, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
             Label(panel, "사용", 16, new Vector2(90, 770), new Vector2(70, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
-            Label(panel, "카드 (누르면 고르기)", 16, new Vector2(170, 770), new Vector2(250, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
-            Label(panel, MobileUI.Pick("조건 (좌클릭 다음 · 우클릭 이전)", "조건 (누르면 다음 · 길게 누르면 이전)"), 16, new Vector2(430, 770), new Vector2(340, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
+            Label(panel, "카드", 16, new Vector2(170, 770), new Vector2(250, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
+            Label(panel, "조건", 16, new Vector2(430, 770), new Vector2(340, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
             Label(panel, "값", 16, new Vector2(770, 770), new Vector2(150, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
             Label(panel, "위 · 아래 · 삭제", 16, new Vector2(930, 770), new Vector2(150, 24), TextAnchor.MiddleLeft, FontStyle.Bold, head, new Vector2(0, 0.5f));
 
             if (rules.Count == 0)
-                Label(panel, "규칙이 없어요. 오른쪽에서 [규칙 추가] 또는 [기본 오토 템플릿 불러오기]를 눌러 보세요.\n규칙이 없으면 오토는 카드를 내지 않고 리더 스킬과 선택 창만 처리해요.",
+                Label(panel, "규칙이 없어요.",
                     18, new Vector2(40, 700), new Vector2(1020, 60), TextAnchor.UpperLeft, FontStyle.Normal, new Color(1, 1, 1, 0.6f), new Vector2(0, 1));
 
             BuildRuleList(panel, rules);
-            Label(panel, $"규칙 {rules.Count}/{AutoPreset.MaxRules}개 · {MobileUI.Pick("마우스 휠", "위아래로 밀어서")}로 스크롤 · ≡ 칸을 잡고 끌면 순서가 바뀌어요 · 조건 옆 [+]로 두 번째 조건 (그리고 / 또는)",
+            Label(panel, $"규칙 {rules.Count}/{AutoPreset.MaxRules}개",
                 14, new Vector2(34, 60), new Vector2(1040, 20), TextAnchor.MiddleLeft, FontStyle.Normal, new Color(1, 1, 1, 0.55f), new Vector2(0, 0.5f));
 
             // 오른쪽: 공통 설정
@@ -537,7 +536,7 @@ namespace SteamPunkCard.Battle.View
         {
             if (titleText == null || !renaming) return;
             bool caret = Mathf.Repeat(Time.unscaledTime, 1f) < 0.55f;
-            titleText.text = $"<size=20><color=#B8AA9B>슬롯 이름{(touchEntry != null ? "" : " (Enter 저장 · Esc 취소)")}</color></size>  {renameBuffer}{composition}{(caret ? "|" : " ")}";
+            titleText.text = $"<size=20><color=#B8AA9B>슬롯 이름</color></size>  {renameBuffer}{composition}{(caret ? "|" : " ")}";
         }
 
         // ───────────────────────────── 카드 고르기 ─────────────────────────────

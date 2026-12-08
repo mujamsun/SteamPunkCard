@@ -43,7 +43,7 @@ namespace SteamPunkCard.Battle.View
                 int stones = picked.Count(p => !p);
                 string stoneLine = stonesAllowed
                     ? $"30층을 모두 돌파했어요! 고르지 않은 전투원은 1명당 <color={MenuKit.AccentHex}>영혼석 1개</color>가 돼요 (지금 {stones}개)."
-                    : $"고르지 않은 전투원은 기록 없이 사라져요. <color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요.</color>";
+                    : $"고르지 않은 전투원은 기록 없이 사라져요.";
                 MenuKit.Label(panel, $"남길 전투원을 고르세요. 전투원의 카드 · 장비 · 강화 · 공용 카드가 기록돼요.\n{stoneLine}",
                     MenuKit.Body, MenuKit.Text2, new Vector2(W / 2, H - 112), new Vector2(W - 80, 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
 

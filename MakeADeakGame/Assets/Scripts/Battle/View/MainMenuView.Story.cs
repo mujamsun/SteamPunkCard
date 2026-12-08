@@ -113,8 +113,7 @@ namespace SteamPunkCard.Battle.View
             string deckText;
             if (!own) deckText = RentalDeckText();
             else if (team.Count == 0)
-                deckText = $"<color={MenuKit.WarnHex}>도전 파티가 비어 있어요.</color> [파티 고르기] → 전투원마다 [세이브 데이터] 탭에서 세이브를 [도전 파티에 넣기] (최대 4개 · 첫 번째가 리더)\n" +
-                           $"<color={MenuKit.Text3Hex}>세이브 데이터 도전과 같은 파티를 써요. 세이브의 카드 · 강화 · 초강화 · 장비를 그대로 들고 가요.</color>";
+                deckText = $"<color={MenuKit.WarnHex}>도전 파티가 비어 있어요.</color>";
             else
                 deckText = string.Join("\n", team.Select((s, k) =>
                     $"<b>{(k == 0 ? $"<color={MenuKit.AccentHex}>★</color> " : "")}{CardLibrary.Character(s.charId)?.Name ?? s.charId}</b>  " +

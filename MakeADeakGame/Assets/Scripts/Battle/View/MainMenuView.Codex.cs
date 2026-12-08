@@ -98,7 +98,7 @@ namespace SteamPunkCard.Battle.View
             y += MenuKit.Block(body, ch.PassiveName, MenuKit.Headline, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;
             y += MenuKit.Block(body, ch.PassiveDesc, MenuKit.Body, MenuKit.Text, 4, y, textW) + 8;
             if (ch.Id == CardLibrary.Beast)
-                y += MenuKit.Block(body, $"접목 최고 기록 {GraftRecord.Best} · 새 여정은 접목 0에서 시작", MenuKit.Caption, MenuKit.Text2, 4, y, textW) + 8;
+                y += MenuKit.Block(body, $"접목 최고 기록 {GraftRecord.Best}", MenuKit.Caption, MenuKit.Text2, 4, y, textW) + 8;
 
             if (ch.LeaderCard != null)
             {
@@ -152,7 +152,7 @@ namespace SteamPunkCard.Battle.View
             if (sel.IsDerivative) tag = $"<color={MenuKit.Text2Hex}>카드 효과로 만들어지는 카드 · 전투가 끝나면 사라져요</color>";
             else if (sel.Id == ch.BasicCardId) tag = $"<color={MenuKit.AccentHex}>기본 카드 · 처음부터 {sel.Copies}장을 들고 시작</color>";
             else if (sel.IsLeaderCard) tag = $"<color={MenuKit.AccentHex}>리더가 되면 리더 스킬 (코스트 없음)</color>";
-            else tag = prototype ? null : $"<color={MenuKit.Text2Hex}>시작 카드 후보 · 나머지는 여정 중 발현으로 모아요</color>";
+            else tag = prototype ? null : $"<color={MenuKit.Text2Hex}>시작 카드 후보</color>";
             var text = MenuKit.Scroll("CardText", panel, new Vector2(36, 30), new Vector2(pw - 60, ph - 60), out var tbody);
             MenuKit.FinishScroll(text, MenuKit.Block(tbody, MenuKit.CardText(sel, tag), MenuKit.Body, MenuKit.Text, 0, 0, pw - 84) + 10);
         }
@@ -203,8 +203,6 @@ namespace SteamPunkCard.Battle.View
             y += MenuKit.Block(info, sel.Desc, MenuKit.Headline, MenuKit.Text, 40, y, w) + 20;
             if (sel.Hp > 0)
                 y += MenuKit.Block(info, $"착용자 최대 체력 +{sel.Hp}", MenuKit.Body, UIKit.Hex(0x7CFF9B), 40, y, w) + 20;
-            MenuKit.Label(panel, $"여정 중 정예 전투 · 이벤트 · 정비소에서 얻어요.\n전투원 1명이 {Equipment.Slots}개까지 낄 수 있어요.",
-                MenuKit.Caption, MenuKit.Text3, new Vector2(40, 40), new Vector2(w, 56), TextAnchor.LowerLeft, FontStyle.Normal, new Vector2(0, 0));
         }
     }
 }

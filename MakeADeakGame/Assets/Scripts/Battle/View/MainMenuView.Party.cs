@@ -41,8 +41,6 @@ namespace SteamPunkCard.Battle.View
             RefreshNameText();
             MenuKit.Button(root, renaming ? "확정" : "이름 바꾸기", MenuKit.Kind.Secondary, new Vector2(592, 904), new Vector2(180, MenuKit.ButtonH),
                 () => { if (renaming) { StopRename(true); Rebuild(); } else StartRename(); });
-            if (renaming)
-                MenuKit.Label(root, touchEntry != null ? "화면 키보드로 입력하고 [완료] 또는 [확정]" : "글자를 입력하세요 · Enter 확정 · Esc 취소", MenuKit.Caption, MenuKit.Text2, new Vector2(792, 904), new Vector2(560, 24));
 
             // 파티원 4칸
             const float sy = 496f, sw = 304f, sh = 364f, sgap = 16f;
@@ -53,7 +51,6 @@ namespace SteamPunkCard.Battle.View
                 {
                     var empty = MenuKit.Panel(root, new Vector2(x, sy), new Vector2(sw, sh), new Color(1, 1, 1, 0.03f));
                     MenuKit.Label(empty, "빈 자리", MenuKit.Headline, MenuKit.Text3, new Vector2(sw / 2, sh / 2 + 18), new Vector2(sw - 20, 34), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
-                    MenuKit.Label(empty, "아래에서 전투원을 눌러 넣어요", MenuKit.Caption, MenuKit.Text3, new Vector2(sw / 2, sh / 2 - 18), new Vector2(sw - 20, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                     continue;
                 }
                 var ch = CardLibrary.Character(p.members[i]);
@@ -99,7 +96,7 @@ namespace SteamPunkCard.Battle.View
 
             // 전투원 목록
             MenuKit.Label(root, "전투원", MenuKit.Headline, MenuKit.Text, new Vector2(60, 448), new Vector2(120, 34), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(root, $"파티원 {p.members.Count}/{PartyBook.PartySize}명 · 눌러서 넣거나 빼요", MenuKit.Caption, MenuKit.Text2, new Vector2(160, 446), new Vector2(700, 24));
+            MenuKit.Label(root, $"파티원 {p.members.Count}/{PartyBook.PartySize}명", MenuKit.Caption, MenuKit.Text2, new Vector2(160, 446), new Vector2(700, 24));
             BuildRoster(root, p);
         }
 

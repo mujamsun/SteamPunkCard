@@ -25,7 +25,7 @@ namespace SteamPunkCard.Battle.View
             // 영혼석 표시는 전투원 보기의 세 탭 공통으로 옮김 (2026-12-01, BuildUnlockBar: 영혼석 · 다음 해금 비용 · 해금 버튼)
 
             // 위: 도전 스테이지 파티 (여러 전투원의 세이브를 섞어서 고름)
-            string team = challengePick.Count == 0 ? $"<color={MenuKit.Text3Hex}>세이브를 골라 [도전 파티에 넣기] (최대 4개 · 전투원마다 1개 · 첫 번째가 리더)</color>"
+            string team = challengePick.Count == 0 ? ""
                 : string.Join("  ", challengePick.Select((i, k) => (k == 0 ? $"<color={MenuKit.AccentHex}>★</color>" : "") + (CardLibrary.Character(saves[i].charId)?.Name ?? saves[i].charId)));
             MenuKit.Label(root, $"<b>도전 파티 {challengePick.Count}/{PartyBook.PartySize}</b>   {team}", MenuKit.Body, MenuKit.Text,
                 new Vector2(rx, 780), new Vector2(1120, 30));
@@ -40,7 +40,7 @@ namespace SteamPunkCard.Battle.View
             var mine = Enumerable.Range(0, saves.Count).Where(i => saves[i].charId == ch.Id).Reverse().ToList(); // 이 전투원의 세이브, 최근 것이 위
             if (mine.Count == 0)
             {
-                MenuKit.Label(root, $"{ch.Name}의 세이브 데이터가 아직 없어요.\n여정이 끝날 때 남길 전투원으로 고르면 여기에 기록돼요.\n<color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요 (남기지 않은 전투원 1명당 1개).</color>",
+                MenuKit.Label(root, $"{ch.Name}의 세이브 데이터가 아직 없어요.",
                     MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 700), new Vector2(1380, 100), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
                 return;
             }

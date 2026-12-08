@@ -61,8 +61,6 @@ namespace SteamPunkCard.Battle.View
                 GameSettings.ResetToDefaults();
                 Rebuild();
             }, new Vector2(1, 0.5f));
-            MenuKit.Label(panel, "연출만 바꿔요 (전투 규칙 · 수치는 그대로). 고르면 바로 저장되고 적용돼요", MenuKit.Caption, MenuKit.Text2,
-                new Vector2(150, PanelH - 58), new Vector2(760, 24));
 
             const float viewH = PanelH - 100f - 30f;
             scroll = MenuKit.Scroll("SettingsScroll", panel, new Vector2(40, 30), new Vector2(PanelW - 80, viewH), out body);

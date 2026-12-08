@@ -93,7 +93,7 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Caption, MenuKit.Text3, new Vector2(40, 132), new Vector2(pw - 80, 24));
             bool unlocked = ChallengeStore.IsUnlocked(challengeStage);
             string why = team.Count == 0 ? "도전 파티를 먼저 골라 주세요" : !unlocked ? $"스테이지 {challengeStage}을(를) 먼저 깨면 열려요"
-                : ChallengeStore.IsCleared(challengeStage) ? "이미 깬 스테이지예요 · 다시 도전할 수 있어요" : "";
+                : ChallengeStore.IsCleared(challengeStage) ? "이미 깬 스테이지예요" : "";
             MenuKit.Label(panel, why, MenuKit.Body, team.Count == 0 || !unlocked ? MenuKit.Warn : MenuKit.Text2, new Vector2(pw - 40 - 340, 68), new Vector2(620, 30), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
             var start = MenuKit.Button(panel, "도전 시작", MenuKit.Kind.Primary, new Vector2(pw - 40, 68), new Vector2(320, 72), () =>
             {

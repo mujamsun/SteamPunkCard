@@ -187,7 +187,7 @@ namespace SteamPunkCard.Battle.View
                     cards += n;
                     cost += n * d.Cost;
                 }
-            MenuKit.Label(panel, $"덱 {cards}장 · 평균 코스트 {(cards > 0 ? cost / cards : 0f):0.0} · 파티 효과 장비는 착용자가 전투에서 쓰러지면 끊겨요",
+            MenuKit.Label(panel, $"덱 {cards}장 · 평균 코스트 {(cards > 0 ? cost / cards : 0f):0.0}",
                 MenuKit.Caption, MenuKit.Text2, new Vector2(40, 40), new Vector2(W - 80, 24));
 
             for (int i = 0; i < run.Party.Count; i++)
@@ -816,7 +816,7 @@ namespace SteamPunkCard.Battle.View
                 22, Color.white, TextAnchor.UpperLeft);
             UIKit.Place(stat.rectTransform, new Vector2(24, 222), new Vector2(390, 190), new Vector2(0, 1));
             var hint = UIKit.Label("Hint", panel,
-                "빈 칸을 누르면 장착해요. 이미 낀 장비를 누르면 그 장비와 교체하고, 빼낸 장비는 추출돼요.\n파티 효과는 착용자가 전투에서 쓰러지면 끊겨요.",
+                "", // 안내 문구 제거 (2026-12-08) · 교체 미리보기만 이 자리에 뜸
                 15, UIKit.Neutral(0x9AA0AE), TextAnchor.UpperLeft);
             UIKit.Place(hint.rectTransform, new Vector2(40, H - 456), new Vector2(430, 136), new Vector2(0, 1));
             // 이미 낀 장비 칸에 마우스를 올리면 안내 문구 자리에 빠지게 될 장비의 전체 효과 (2026-11-30)
