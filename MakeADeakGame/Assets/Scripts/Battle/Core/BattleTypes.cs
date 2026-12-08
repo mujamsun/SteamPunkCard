@@ -220,6 +220,8 @@ namespace SteamPunkCard.Battle
         // ───────── 여정 지도 · 톱니 · 장비 (2026-11-21) ─────────
         /// <summary>갈림길 지도. null이면 지도 없는 여정 (전투 프로토타입, 시뮬레이션의 고정 5전)</summary>
         public JourneyMap Map;
+        /// <summary>이 여정의 난이도 1~20 (2026-12-08). 지도가 없는 여정(프로토타입 · 도전 · 스토리 · 튜토리얼 전투)은 1</summary>
+        public int Difficulty => Map != null ? Map.Difficulty : JourneyDifficulty.Min;
         /// <summary>여정 재화. 전투 승리 · 이벤트 · 장비 추출로 얻고 정비소와 이벤트에서 씀</summary>
         public int Cogs;
         /// <summary>바로 앞 전투에서 얻은 톱니 (결과 화면 표시용)</summary>
@@ -396,7 +398,7 @@ namespace SteamPunkCard.Battle
         {
             if (Map == null || !Map.ActCleared) return false;
             HealActive(ActHealPct);
-            Map = JourneyMap.Generate(seed, Map.Act + 1);
+            Map = JourneyMap.Generate(seed, Map.Act + 1, Map.Difficulty); // 난이도는 다음 막으로 이어짐
             return true;
         }
 

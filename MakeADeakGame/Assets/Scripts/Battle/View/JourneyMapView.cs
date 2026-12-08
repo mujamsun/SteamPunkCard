@@ -128,7 +128,9 @@ namespace SteamPunkCard.Battle.View
         {
             MenuKit.Label(root, "여정 지도", MenuKit.Title, MenuKit.Text, new Vector2(60, MenuKit.NavY), new Vector2(200, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
             string where = $"{map.Act}막 · " + (map.Current == null ? "출발 전" : $"{map.Floor}/{JourneyMap.Layers}층");
-            MenuKit.Label(root, $"{where} · {run.BattlesWon}승", MenuKit.Body, MenuKit.Text2, new Vector2(244, MenuKit.NavY - 3), new Vector2(240, 30));
+            if (map.Difficulty > JourneyDifficulty.Min) // 여정 난이도 (2026-12-08): 글자가 길어져서 한 단계 작게
+                MenuKit.Label(root, $"<color={MenuKit.AccentHex}>난이도 {map.Difficulty}</color> · {where} · {run.BattlesWon}승", MenuKit.Caption, MenuKit.Text2, new Vector2(244, MenuKit.NavY - 3), new Vector2(250, 30));
+            else MenuKit.Label(root, $"{where} · {run.BattlesWon}승", MenuKit.Body, MenuKit.Text2, new Vector2(244, MenuKit.NavY - 3), new Vector2(240, 30));
 
             // 파티 체력: 얼굴 + 막대 + 숫자 (다음 칸을 고를 때 필요한 것만)
             for (int i = 0; i < run.Party.Count; i++)
@@ -476,7 +478,7 @@ namespace SteamPunkCard.Battle.View
                 case NodeKind.Event: return "? 무슨 일이 일어날지 모르는 곳";
                 case NodeKind.Workshop: return n.WithShop ? "정비소 + 상점" : "정비소";
                 case NodeKind.Shop: return "상점";
-                default: return $"{Encounters.ForNode(n, map.Overtime).Name} · 웨이브 {n.Waves}개";
+                default: return $"{Encounters.ForNode(n, map.Overtime, map.Difficulty).Name} · 웨이브 {n.Waves}개";
             }
         }
 
@@ -490,7 +492,7 @@ namespace SteamPunkCard.Battle.View
                 return $"정비 작업 1개를 고른 뒤 상점을 써요\n· 수리 · 개조 · 부품 조립 · 지나가기 (톱니 +{JourneyEvents.PassCogs})\n" + shopInfo.Replace("\n", " ");
             if (n.Kind == NodeKind.Workshop)
                 return $"한 가지를 골라요\n· 수리: 체력 {JourneyEvents.WorkshopHeal * 100:0}% 회복, 제외된 전투원 복귀\n· 개조: 카드 1종 강화\n· 부품 조립: 톱니 60으로 장비 1개 · 지나가기: 톱니 +{JourneyEvents.PassCogs}";
-            var enc = Encounters.ForNode(n, map.Overtime);
+            var enc = Encounters.ForNode(n, map.Overtime, map.Difficulty);
             var sb = new System.Text.StringBuilder();
             for (int w = 0; w < enc.WaveCount; w++) // 웨이브마다 한 줄: 대표 적 · 체력 합 · 가장 센 공격
             {

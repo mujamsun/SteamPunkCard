@@ -249,7 +249,8 @@ namespace SteamPunkCard.Battle.View
             if (run.Challenge != null) // 세이브 데이터 도전 (2026-12-01: 스테이지 13개, 스테이지 하나가 전투 하나)
                 return $"도전 {run.Challenge.Stage + 1}/{ChallengeRun.StageCount}";
             if (run.Map != null)
-                return run.Map.FinalBossFight ? "최종 보스" : run.Map.Overtime > 0 ? $"연장전 {run.Map.Overtime}" : $"{run.Map.Act}막 · {run.Map.Floor}/{JourneyMap.Layers}층";
+                return (run.Map.Difficulty > JourneyDifficulty.Min ? $"난이도 {run.Map.Difficulty} · " : "") + // 여정 난이도 (2026-12-08)
+                       (run.Map.FinalBossFight ? "최종 보스" : run.Map.Overtime > 0 ? $"연장전 {run.Map.Overtime}" : $"{run.Map.Act}막 · {run.Map.Floor}/{JourneyMap.Layers}층");
             return $"{run.BattlesWon + (fighting ? 1 : 0)}/{Encounters.JourneyLength}전";
         }
 
@@ -1728,6 +1729,10 @@ namespace SteamPunkCard.Battle.View
             if (challengeRun != null && result == BattleResult.Victory) challengeFirstClear = ChallengeStore.MarkCleared(challengeRun.Stage, Battle.Time);
             // 스토리 (2026-12-02): 이기면 그 장을 깬 것으로 기록 → 다음 장이 열림 (전투 뒤 대화를 건너뛰어도 남음)
             if (Battle.Run.Story != null && result == BattleResult.Victory) storyFirstClear = StoryStore.MarkCleared(Battle.Run.Story.Chapter);
+            // 여정 난이도 (2026-12-08): 이 난이도로 30층을 처음 돌파하면 다음 난이도가 열림
+            var endRun = Battle.Run;
+            if (result == BattleResult.Victory && !endRun.IsPrototype && !endRun.IsTutorial && endRun.Map != null && endRun.Map.JourneyCleared)
+                difficultyUnlockedNow = DifficultyStore.MarkCleared(endRun.Difficulty);
             StartCoroutine(ShowEndOverlay(result));
         }
 
@@ -2432,6 +2437,8 @@ namespace SteamPunkCard.Battle.View
                 if (finalWin) gain += nayuJoinedNow
                     ? $"     <size=28><b><color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(0x6C5BD9))}>나유시우스 합류!</color></b></size>\n<color={MenuKit.Text2Hex}>이제 파티 화면에서 나유시우스를 넣을 수 있어요</color>"
                     : $"\n<color={MenuKit.Text2Hex}>나유시우스는 이미 합류해 있어요</color>";
+                if (difficultyUnlockedNow)
+                    gain += $"     <size=28><b><color={MenuKit.AccentHex}>난이도 {run.Difficulty + 1} 열림!</color></b></size>";
                 if (run.PendingLoot != null)
                     gain += $"     <size=28><b>{run.PendingLoot.Name}</b></size>  <size={MenuKit.Caption}><color={MenuKit.Text2Hex}>장비</color></size>\n<color={MenuKit.Text2Hex}>{run.PendingLoot.Desc}</color>";
             }
@@ -2768,6 +2775,7 @@ namespace SteamPunkCard.Battle.View
 
 
         bool challengeFirstClear; // 이번 승리로 이 도전 스테이지를 처음 깸
+        bool difficultyUnlockedNow; // 이번 승리로 다음 여정 난이도가 열림 (2026-12-08)
 
         /// <summary>
         /// 세이브 데이터 도전 (2026-12-01): 결과 화면에서 다음 스테이지 · 다시 도전 (stage, 0부터) 또는 스테이지 고르기 화면으로 (stage가 음수).

@@ -54,6 +54,8 @@ namespace SteamPunkCard.Battle
         /// <summary>여정의 막 수 (2026-11-29). 1막 보스 = 강철 증기룡, 2막 보스 = 커맨드 포지션 유닛 - CPU</summary>
         public const int ActCount = 2;
         public int Act = 1;
+        /// <summary>여정 난이도 1~20 (2026-12-08, JourneyDifficulty). 다음 막 지도로 그대로 이어짐</summary>
+        public int Difficulty = JourneyDifficulty.Min;
         public bool IsLastAct => Act >= ActCount;
         /// <summary>마지막 막이 아닌 막의 보스를 잡음 → 다음 막으로 갈 차례</summary>
         public bool ActCleared => BossCleared && !IsLastAct;
@@ -117,7 +119,7 @@ namespace SteamPunkCard.Battle
         public void Clear() => CurrentCleared = true;
 
         /// <summary>지금 칸의 적 구성 (부를 때마다 새로 만듦)</summary>
-        public Encounter CurrentEncounter() => FinalBossFight ? Encounters.FinalBoss() : Encounters.ForNode(Current, Overtime);
+        public Encounter CurrentEncounter() => FinalBossFight ? Encounters.FinalBoss(Difficulty) : Encounters.ForNode(Current, Overtime, Difficulty);
 
         /// <summary>전투 승리 보상: 톱니, 정예면 장비 1개. Battle.CheckEnd에서 부름</summary>
         public void OnBattleWon(RunState run, Random rng)
@@ -134,10 +136,12 @@ namespace SteamPunkCard.Battle
         }
 
         // ───────────────────────────── 생성 ─────────────────────────────
-        public static JourneyMap Generate(int seed, int act = 1)
+        public static JourneyMap Generate(int seed, int act = 1, int difficulty = JourneyDifficulty.Min)
         {
             var rng = new Random(seed);
-            var map = new JourneyMap { Act = Math.Max(1, act), NodeOffset = (Math.Max(1, act) - 1) * Layers };
+            difficulty = JourneyDifficulty.Clamp(difficulty);
+            var map = new JourneyMap { Act = Math.Max(1, act), NodeOffset = (Math.Max(1, act) - 1) * Layers, Difficulty = difficulty };
+            JourneyDifficulty.Current = difficulty;
             var eventBag = new List<string>();
 
             for (int layer = 0; layer < Layers; layer++)
@@ -179,7 +183,7 @@ namespace SteamPunkCard.Battle
             }
             if (kind == NodeKind.Workshop) n.EventId = JourneyEvents.WorkshopId;
             if (kind == NodeKind.Workshop && layer == Layers - 2) n.WithShop = true; // 보스 직전: 정비 + 상점
-            n.Waves = WavesOf(kind, layer, rng);
+            n.Waves = JourneyDifficulty.Waves(kind, WavesOf(kind, layer, rng), Difficulty); // 난이도 8부터 일반 · 정예 웨이브 +1
             Nodes.Add(n);
         }
 
