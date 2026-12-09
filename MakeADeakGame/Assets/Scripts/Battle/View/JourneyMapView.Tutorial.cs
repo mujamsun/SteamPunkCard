@@ -187,8 +187,9 @@ namespace SteamPunkCard.Battle.View
 
         void JourneyTutorialFinished()
         {
-            Tutorials.MarkDone(Tutorials.Journey);
+            var gains = Tutorials.MarkDone(Tutorials.Journey);
             CloseModal();
+            if (gains != null && gains.Count > 0) Toast("튜토리얼 첫 완료 · " + ProficiencyStore.GainLine(gains), UIKit.Hex(0xFFE08A)); // 숙련도 (2026-12-09)
             var panel = ModalPanel("튜토리얼 완료! · 여정", new Vector2(1100, 480), out modal);
             var text = UIKit.Label("Recap", panel,
                 "배운 것 정리\n" +

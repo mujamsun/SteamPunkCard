@@ -47,6 +47,7 @@ namespace SteamPunkCard.Battle.View
                 string role = c.Title.Split('·')[0].Trim();
                 if (rowLocked) role = LockTag(id);
                 else if (p.members.Contains(id)) role += id == p.leader ? " · ★ 리더" : " · 파티";
+                if (!rowLocked) role = $"{ProficiencyStore.LevelOf(id)}단계 · " + role; // 숙련도 (2026-12-09)
                 MenuKit.Label(row.transform, role, MenuKit.Caption, rowLocked ? MenuKit.Text3 : MenuKit.Text2, new Vector2(98, rowH / 2 - 15), new Vector2(lw - 140, 22));
             }
             MenuKit.FinishScroll(list, roster.Count * (rowH + rowGap), codexListScroll);
@@ -61,7 +62,9 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.LargeTitle, MenuKit.Text, new Vector2(rx, 900), new Vector2(700, 64), TextAnchor.MiddleLeft, FontStyle.Bold);
             string how = !locked ? "" : SoulLocked(ch.Id) ? $"   <color={MenuKit.WarnHex}>영혼석 {SoulUnlock.NextCost(soulBook)}개로 해금</color>"
                 : $"   <color={MenuKit.WarnHex}>최종 보스를 쓰러뜨리면 합류</color>";
-            MenuKit.Label(root, $"{ch.Title} · 체력 {ch.MaxHp}{how}", MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(860, 30));
+            int lv = ProficiencyStore.LevelOf(ch.Id);
+            MenuKit.Label(root, $"{ch.Title} · 체력 {(int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(lv))}{how}", MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(860, 30));
+            BuildProficiencyBar(root, ch.Id, new Vector2(rx + 4, 816));
             BuildUnlockBar(root, ch);
             // 2026-11-30: [세이브 데이터] 탭 추가 (따로 있던 세이브 화면을 여기로)
             MenuKit.Segmented(root, new Vector2(1324, 880), 176, new[] { "소개", "카드", "세이브 데이터" }, codexTab, i => { codexTab = i; Rebuild(); });
@@ -69,6 +72,28 @@ namespace SteamPunkCard.Battle.View
             if (codexTab == 0) BuildCharacterIntro(root, ch, rx);
             else if (codexTab == 1) BuildCharacterCards(root, ch, rx);
             else BuildCharacterSaves(root, ch, rx);
+        }
+
+        /// <summary>숙련도 단계 · 경험치 막대 (2026-12-09). 5단계 = 지금 게임 수치</summary>
+        void BuildProficiencyBar(RectTransform root, string charId, Vector2 left)
+        {
+            long exp = ProficiencyStore.ExpOf(charId);
+            int lv = Proficiency.LevelForExp(exp);
+            bool max = lv >= Proficiency.MaxLevel;
+            long from = Proficiency.LevelExp[lv], to = max ? from : Proficiency.LevelExp[lv + 1];
+            float ratio = max ? 1f : Mathf.Clamp01((float)(exp - from) / Mathf.Max(1f, to - from));
+            const float barW = 360f;
+            var bg = UIKit.Img("ProfBg", root, UIKit.RoundRectSmall, MenuKit.Surface3, true);
+            UIKit.Place(bg.rectTransform, left + new Vector2(150, 0), new Vector2(barW, 12), new Vector2(0, 0.5f));
+            if (ratio > 0f)
+            {
+                var fill = UIKit.Img("ProfFill", root, UIKit.RoundRectSmall, MenuKit.Accent, true);
+                UIKit.Place(fill.rectTransform, left + new Vector2(150, 0), new Vector2(Mathf.Max(12f, barW * ratio), 12), new Vector2(0, 0.5f));
+            }
+            MenuKit.Label(root, $"<b>숙련도 {lv}단계</b>", MenuKit.Body, MenuKit.Accent, left, new Vector2(150, 28), TextAnchor.MiddleLeft);
+            string next = max ? "최대 단계" : $"{Proficiency.Format(exp)} / {Proficiency.Format(to)}";
+            MenuKit.Label(root, next + (lv < Proficiency.BaseLevel ? $"   <color={MenuKit.Text3Hex}>(5단계 = 기본 수치)</color>" : ""),
+                MenuKit.Caption, MenuKit.Text2, left + new Vector2(150 + barW + 16, 0), new Vector2(520, 26), TextAnchor.MiddleLeft);
         }
 
         void BuildCharacterIntro(RectTransform root, CharacterDef ch, float rx)

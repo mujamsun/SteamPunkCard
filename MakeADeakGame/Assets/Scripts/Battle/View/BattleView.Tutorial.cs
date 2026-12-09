@@ -735,7 +735,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>실전 없이 끝나는 튜토리얼(발현 · 강화)의 마지막 [튜토리얼 끝내기]</summary>
         void TutorialFinished()
         {
-            Tutorials.MarkDone(tutorialId);
+            ToastProficiency(Tutorials.MarkDone(tutorialId));
             BuildTutorialEndPanel(true);
         }
 
@@ -749,8 +749,14 @@ namespace SteamPunkCard.Battle.View
             CloseContribution();
             if (autoEditor != null) autoEditor.Close();
             bool win = result == BattleResult.Victory;
-            if (win) Tutorials.MarkDone(tutorialId);
+            if (win) ToastProficiency(Tutorials.MarkDone(tutorialId));
             BuildTutorialEndPanel(win);
+        }
+
+        /// <summary>튜토리얼을 처음 끝내고 받은 숙련도를 알림 (2026-12-09)</summary>
+        void ToastProficiency(List<ProficiencyGain> gains)
+        {
+            if (gains != null && gains.Count > 0) Toast("튜토리얼 첫 완료 · " + ProficiencyStore.GainLine(gains), UIKit.Hex(0xFFE08A));
         }
 
         string TutorialRecap()

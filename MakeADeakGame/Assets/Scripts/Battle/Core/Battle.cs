@@ -78,7 +78,17 @@ namespace SteamPunkCard.Battle
         /// <summary>방호 강화: 파생 카드 1장이 소멸할 때 모든 아군이 얻는 보호막 (10, 강화 15. 효과 확장이면 2배)</summary>
         public int GuardShield => (GuardEpi ? CardLibrary.GuardShieldEpi : CardLibrary.GuardShieldBase) * (IsAmplified(PartyBuff.Guard) ? 2 : 1);
         /// <summary>기관 최신화: 파생 카드 1장이 소멸할 때 회복하는 코스트 (0.25, 강화 0.5. 효과 확장이면 2배)</summary>
-        public float UpdateGain => (UpdateEpi ? CardLibrary.UpdateGainEpi : CardLibrary.UpdateGain) * (IsAmplified(PartyBuff.EngineUpdate) ? 2f : 1f);
+        public float UpdateGain => RosettaProf.UpdateGain(RoseLevel, UpdateEpi) * (IsAmplified(PartyBuff.EngineUpdate) ? 2f : 1f);
+
+        // ───────── 숙련도 (2026-12-09) ─────────
+        /// <summary>로제타의 숙련도 단계 (RosettaProf 단계표). 여정에 숙련도가 없으면 5 (= 지금 수치)</summary>
+        public int RoseLevel => Run.LevelOf(CardLibrary.Rose);
+        /// <summary>로제타 패시브의 자연 드로우 · 자연 코스트 회복 보너스 (로제타가 없으면 0)</summary>
+        public float RosePassiveBonus => HasCharacter(CardLibrary.Rose) ? RosettaProf.PassiveSpeed(RoseLevel) : 0f;
+        /// <summary>로제타 밸브 개방 30단계: 남은 시간 동안 자연 코스트 회복 2배</summary>
+        public float ValveSurgeTimer;
+        /// <summary>기관 최신화 30단계 전면 최신화의 추가 발동을 처리하는 중 (추가 발동은 다시 추가 발동하지 않음)</summary>
+        bool replayingDerivative;
         /// <summary>이번 전투에서 소멸한 파생 카드 수 (손에서 사용 · 뽑혀서 발동). 카스틸 약점 저격의 피해에 씀</summary>
         public int DerivativesExhausted;
         public int AmpDraw;               // 콜스틴 전파 증폭: 다음에 쓰는 노랑 카드(노랑 리더 스킬)에 더해질 드로우 장수
@@ -472,7 +482,7 @@ namespace SteamPunkCard.Battle
         {
             get
             {
-                float bonus = HasCharacter(CardLibrary.Rose) ? BattleConfig.RosePassiveBonus : 0f;
+                float bonus = RosePassiveBonus; // 로제타 패시브 (숙련도 단계별, 5단계 +30%)
                 float cut = InnerDrawCut;
                 if (cut > 0f) bonus += cut >= 0.999f ? 100000f : cut / (1f - cut);
                 float slow = Rules?.NaturalSpeedMul ?? 1f; // 최종 보스 (아멜칸토): 자연 드로우 속도 25% 감소
@@ -494,7 +504,9 @@ namespace SteamPunkCard.Battle
         {
             get
             {
-                float rate = BattleConfig.CostRegen * (HasCharacter(CardLibrary.Rose) ? 1f + BattleConfig.RosePassiveBonus : 1f);
+                float rate = BattleConfig.CostRegen * (1f + RosePassiveBonus);
+                if (OverclockTimer > 0f) rate *= 1f + RosettaProf.OverclockRegen(RoseLevel); // 오버클럭 6단계~: 지속 중 자연 코스트 회복 +
+                if (ValveSurgeTimer > 0f) rate *= 2f; // 밸브 개방 30단계
                 rate *= 1f + EquipParty(e => e.CostRegenPct); // 장비 (보조 보일러)
                 rate *= InnerRegenMul; // 스필디 내실 강화 (곱연산)
                 if (Cost >= BattleConfig.CostSoftCap && CriticalTimer <= 0f) // 스필디 임계 가압 중에는 과압 감속 없음
@@ -713,9 +725,22 @@ namespace SteamPunkCard.Battle
         }
 
         /// <summary>초강화 "코스트 절감"을 빼고 계산한 코스트</summary>
-        public int RawCost(CardInstance c)
+        public int RawCost(CardInstance c) => Math.Max(0, UnclampedCost(c));
+
+        /// <summary>오버클럭이 깎는 코스트 (로제타 단계별: 1, 15단계~ 코스트 3 이상 2, 25단계~ 2 · 3. 효과 확장 +1)</summary>
+        public int OverclockCut(CardInstance c) =>
+            OverclockTimer > 0 ? RosettaProf.OverclockCut(RoseLevel, BaseCost(c.Def)) + (IsAmplified(PartyBuff.Overclock) ? 1 : 0) : 0;
+
+        /// <summary>오버클럭 30단계: 0 아래로 깎인 코스트 (오버클럭이 깎은 몫까지만). 이 카드를 쓰면 이만큼 회복</summary>
+        public int OverclockOvershoot(CardInstance c)
         {
-            int cut = OverclockTimer > 0 ? (IsAmplified(PartyBuff.Overclock) ? 2 : 1) : 0; // 효과 확장: 오버클럭 -2
+            if (OverclockTimer <= 0f || !RosettaProf.OverclockNegativeCost(RoseLevel)) return 0;
+            return Math.Min(OverclockCut(c), Math.Max(0, -UnclampedCost(c)));
+        }
+
+        int UnclampedCost(CardInstance c)
+        {
+            int cut = OverclockCut(c);
             if (Run.HasEquips && BaseCost(c.Def) >= Equipment.BigCostMin) cut += (int)EquipParty(e => e.BigCostCut); // 장비 (대형 감압기)
             int up = Rules?.HandCostUp ?? 0; // 최종 보스 (아멜칸토): 손패 코스트 +2
             if (!OwnerImmune(c)) // 이소카 면역이 걸린 전투원의 카드는 적 때문에 코스트가 오르지 않음 (2026-11-30)
@@ -723,7 +748,7 @@ namespace SteamPunkCard.Battle
                 if (OwnerHas(c, Status.Shock)) up += 1; // 감전 (적이 건 것): 그 전투원의 카드 코스트 +1
                 if (OwnerCpuMarked(c)) up += CpuMarkCostUp; // CPU 표적 (2026-11-30): 다음 공격을 받을 때까지 그 전투원의 카드 코스트 +2
             }
-            return Math.Max(0, BaseCost(c.Def) + c.HandCostMod + up - cut);
+            return BaseCost(c.Def) + c.HandCostMod + up - cut;
         }
 
         /// <summary>CPU가 표적으로 삼은 아군의 카드에 붙는 코스트</summary>
@@ -843,7 +868,8 @@ namespace SteamPunkCard.Battle
             }
             if (HasCharacter(CardLibrary.Rose)) // 로제타 패시브: 자연 회복 +30% 몫은 로제타 기여
             {
-                float roseShare = restRegen * (BattleConfig.RosePassiveBonus / (1f + BattleConfig.RosePassiveBonus));
+                float roseBonus = RosePassiveBonus;
+                float roseShare = restRegen * (roseBonus / (1f + roseBonus));
                 Stats.Of(CardLibrary.Rose).Cost += roseShare;
                 restRegen -= roseShare;
             }
@@ -860,6 +886,7 @@ namespace SteamPunkCard.Battle
             }
 
             if (LeaderCooldown > 0f) LeaderCooldown = Math.Max(0f, LeaderCooldown - dt);
+            if (ValveSurgeTimer > 0f) ValveSurgeTimer = Math.Max(0f, ValveSurgeTimer - dt);
             if (DiscardCooldown > 0f) DiscardCooldown = Math.Max(0f, DiscardCooldown - dt);
             if (OverclockTimer > 0f)
             {
@@ -1541,11 +1568,12 @@ namespace SteamPunkCard.Battle
                 try { for (int i = 0; i < times; i++) c.Def.OnDrawn(this, c); }
                 finally { cardFrameDepth = savedFrame; }
                 OnDerivativeExhausted();
+                ReplayDerivative(c, true); // 기관 최신화 30단계
                 if (Leader != null) ReduceLeaderCooldown(Leader.LeaderReducePerCardPlayed); // 로제타 리더: 사용한 카드 1장당
                 if (Run.HasEquips) EquipOnCapsuleBurst(owner); // 연동 급지기: 터진 것도 1장 쓴 것으로 셈 (2026-12-02 캡슐, 12-05 뽑히면 발동하는 카드 전부)
                 int draws = c.Def.DrawnDraws * times;
                 // 로제타 패시브 자동 급수: 최신 기관이 터진 것도 로제타 카드를 쓴 것 → 1장 드로우, 코스트 1 회복 (최신 기관이라 덱에 더 넣지는 않음)
-                if (owner == CardLibrary.Rose && HasCharacter(CardLibrary.Rose)) { draws++; GainCost(1f); }
+                if (owner == CardLibrary.Rose && HasCharacter(CardLibrary.Rose)) { draws++; GainCost(RosettaProf.PassiveCost(RoseLevel)); }
                 // 대신 뽑는 카드는 터진 카드가 차지했던 드로우를 채우는 것이라 리더 스킬의 "능력 드로우 1장마다" 단축(나유시우스 · 콜스틴)에 넣지 않음
                 // (넣으면 캡슐 1장이 드로우 2장으로 세져서 리셔플이 끝없이 돌아옴, 2026-11-20 시뮬레이션)
                 CardInstance first = null;
@@ -1596,13 +1624,17 @@ namespace SteamPunkCard.Battle
         {
             if (used == null || used.Owner != CardLibrary.Rose || !HasCharacter(CardLibrary.Rose)) return null;
             var drawn = Draw(1);
-            GainCost(1f);
-            if (used.Id != CardLibrary.EngineId) AddToDeck(CardLibrary.EngineCard, 1); // 최신 기관은 보통 뽑히면 발동하지만 (BurstOnDraw), 손에 생긴 최신 기관을 낸 경우에도 더 넣지 않음
+            int lv = RoseLevel;
+            GainCost(RosettaProf.PassiveCost(lv)); // 숙련도: 0단계 0.2 · 5단계 1 · 30단계 2.5
+            int engines = RosettaProf.PassiveEngines(lv); // 0~4단계 없음 · 5단계 1장 · 25단계 5장
+            if (used.Id != CardLibrary.EngineId && engines > 0) AddToDeck(CardLibrary.EngineCard, engines); // 최신 기관은 보통 뽑히면 발동하지만 (BurstOnDraw), 손에 생긴 최신 기관을 낸 경우에도 더 넣지 않음
             return drawn;
         }
 
         /// <summary>압력 조절: 이 카드로 발동한 자동 급수가 뽑는 카드를 0코스트로 (이미 0이면 코스트 1 회복). 카드 효과가 끝나면 꺼짐</summary>
         public bool FreeNextRosettaDraw;
+        /// <summary>FreeNextRosettaDraw를 건 압력 조절이 강화된 카드였음 (돌려받는 코스트가 다름)</summary>
+        public bool FreeNextRosettaDrawEpi;
 
         /// <summary>카드 · 리더 스킬 효과가 끝난 뒤: 로제타의 카드였으면 자동 급수, 압력 조절이면 그때 뽑은 카드를 0코스트로</summary>
         void RosettaAfterUse(CardDef used)
@@ -1610,7 +1642,7 @@ namespace SteamPunkCard.Battle
             var drawn = RosettaOnUse(used);
             if (!FreeNextRosettaDraw) return;
             FreeNextRosettaDraw = false;
-            if (drawn != null) foreach (var d in drawn) MakeFreeOrRefund(d);
+            if (drawn != null) foreach (var d in drawn) MakeFreeOrRefund(d, FreeNextRosettaDrawEpi);
         }
 
         /// <summary>파생 카드가 소멸할 때 (손에서 사용 · 뽑혀서 발동): 마리엔 리더 대기시간 단축, 기관 최신화 코스트 회복, 방호 강화 보호막</summary>
@@ -1623,6 +1655,7 @@ namespace SteamPunkCard.Battle
                 sources.Push(CardLibrary.Rose); // 기관 최신화의 코스트는 로제타 기여
                 GainCost(UpdateGain);
                 sources.Pop();
+                if (Leader != null) ReduceLeaderCooldown(RosettaProf.UpdateLeaderCut(RoseLevel, UpdateEpi)); // 기관 최신화 25단계
             }
             if (GuardTimer > 0f)
             {
@@ -1656,6 +1689,7 @@ namespace SteamPunkCard.Battle
         void PutIntoHand(CardInstance c, DrawSource src)
         {
             c.HandCostMod = 0;
+            c.TuneRefund = 0f;
             if (Hand.Count >= BattleConfig.AbsoluteHandCap)
             {
                 c.Zone = Zone.Discard;
@@ -1803,9 +1837,11 @@ namespace SteamPunkCard.Battle
 
             int cost = EffectiveCost(c);
             bool refund = RefundsOnPlay(c);
+            float tuneRefund = c.TuneRefund + OverclockOvershoot(c); // 로제타 30단계: 압력 조절로 0코스트가 된 카드 · 오버클럭으로 0 아래로 깎인 코스트
             Cost -= cost;
             Hand.Remove(c);
             c.HandCostMod = 0;
+            c.TuneRefund = 0f;
             c.Zone = Zone.Limbo;
             if (cost > 0) OnCostSpent();
 
@@ -1830,6 +1866,7 @@ namespace SteamPunkCard.Battle
                 RosettaAfterUse(c.Def); // 로제타 패시브 자동 급수 (전파 증폭이 걸려 있으면 이 드로우에 붙음)
                 FlushAmp();
                 if (refund) GainCost(1);
+                if (tuneRefund > 0f) { sources.Push(CardLibrary.Rose); GainCost(tuneRefund); sources.Pop(); }
                 if (c.Def.Owner == CardLibrary.Spil) RenewPartyBuffs(); // 스필디 패시브 기간 갱신: 카드 효과가 끝난 뒤
             }
             finally { cardFrameDepth = savedFrame; }
@@ -1840,7 +1877,7 @@ namespace SteamPunkCard.Battle
             {
                 c.Zone = Zone.Exhausted;
                 Exhausted.Add(c);
-                if (c.Def.IsDerivative) OnDerivativeExhausted();
+                if (c.Def.IsDerivative) { OnDerivativeExhausted(); ReplayDerivative(c, false); }
             }
             else { c.Zone = Zone.Discard; Discard.Add(c); }
 
@@ -2063,7 +2100,8 @@ namespace SteamPunkCard.Battle
         }
 
         /// <summary>코스트가 오를 수 있는 한계 (2026-11-26). 나유시우스 패시브 "한계 돌파"가 있으면 없음, 아니면 15 (과압 시작점)</summary>
-        public float CostLimit => HasCharacter(CardLibrary.Nayu) ? float.MaxValue : BattleConfig.CostSoftCap;
+        public float CostLimit => HasCharacter(CardLibrary.Nayu) || HasCharacter(CardLibrary.Rose) && RosettaProf.NoCostLimit(RoseLevel)
+            ? float.MaxValue : BattleConfig.CostSoftCap; // 로제타 30단계 한계 돌파도 한도 없음
         /// <summary>한계까지만 코스트를 더하고, 실제로 더한 양을 돌려줌. 이미 한계 위면(나유시우스가 쓰러지기 전에 모은 코스트) 그대로 둠</summary>
         float AddCostCapped(float amount)
         {
@@ -2077,11 +2115,62 @@ namespace SteamPunkCard.Battle
         public void DrawIfAny(int n) { if (n > 0) Draw(n); }
 
         /// <summary>로제타 압력 조절: 손에 있는 카드의 코스트를 0으로 (손에 있는 동안). 지금 내는 코스트가 이미 0이면 대신 코스트 1 회복</summary>
-        public void MakeFreeOrRefund(CardInstance c)
+        public void MakeFreeOrRefund(CardInstance c, bool epi = false)
         {
             if (c == null || c.Zone != Zone.Hand) return; // 손패 절대 상한을 넘어 버린 패로 간 카드는 제외
-            if (EffectiveCost(c) == 0) { GainCost(1); return; }
-            c.HandCostMod = -BaseCost(c.Def);
+            int lv = RoseLevel;
+            if (EffectiveCost(c) == 0) { GainCost(RosettaProf.TuneRefund(lv, epi)); return; } // 숙련도: 0단계 0.2 · 5단계 1 · 30단계 2.5 (강화 후 3.25)
+            if (RosettaProf.TuneMakesFree(lv)) c.HandCostMod = -BaseCost(c.Def);
+            else c.HandCostMod -= Math.Min(1, RawCost(c)); // 0~4단계: 코스트 -1
+            if (RawCost(c) == 0) c.TuneRefund = RosettaProf.TuneFreePlayRefund(lv, epi);
+        }
+
+        /// <summary>압력 조절 10단계~: 손패에서 코스트가 높은 카드부터 count장 코스트 -cut (0 아래로는 안 내려감, 손에 있는 동안)</summary>
+        public void TuneCutHand(int count, int cut, bool epi)
+        {
+            if (count <= 0 || cut <= 0) return;
+            float refund = RosettaProf.TuneFreePlayRefund(RoseLevel, epi);
+            foreach (var h in Hand.Where(h => RawCost(h) > 0).OrderByDescending(RawCost).Take(count).ToList())
+            {
+                h.HandCostMod -= Math.Min(cut, RawCost(h));
+                if (RawCost(h) == 0) h.TuneRefund = refund;
+            }
+        }
+
+        /// <summary>리더 스킬 대기시간 감소 (카드 효과에서 부름: 밸브 개방 과압 배출)</summary>
+        public void CutLeaderCooldown(float seconds) => ReduceLeaderCooldown(seconds);
+
+        /// <summary>[최신 기관]이 뽑혀서 발동할 때 회복하는 코스트: 단계별 값 × 기관 최신화 15단계 과급</summary>
+        public float EngineBurstCost()
+        {
+            int lv = RoseLevel;
+            float mul = UpdateTimer > 0f ? RosettaProf.UpdateEngineMul(lv, UpdateEpi) : 1f;
+            return RosettaProf.EngineCost(lv) * mul;
+        }
+
+        /// <summary>
+        /// 기관 최신화 30단계 전면 최신화: 지속 중 파생 카드가 소멸하면 그 카드 효과만 한 번 더 (2026-12-09 사용자: 특성은 안 터짐).
+        /// 로제타 패시브 · 리더 단축 · 소멸 판정 · 장비는 다시 일어나지 않음. 강화된 기관 최신화면 그 코스트 회복도 한 번 더
+        /// </summary>
+        void ReplayDerivative(CardInstance c, bool drawn)
+        {
+            if (replayingDerivative || c == null || !c.Def.IsDerivative || UpdateTimer <= 0f || !RosettaProf.FullUpdate(RoseLevel)) return;
+            var effect = drawn ? c.Def.OnDrawn : c.Def.OnPlay;
+            replayingDerivative = true;
+            sources.Push(c.Def.Owner);
+            int savedFrame = cardFrameDepth;
+            try
+            {
+                cardFrameDepth = sources.Count;
+                effect?.Invoke(this, c);
+            }
+            finally { cardFrameDepth = savedFrame; sources.Pop(); replayingDerivative = false; }
+            if (UpdateEpi)
+            {
+                sources.Push(CardLibrary.Rose);
+                GainCost(UpdateGain);
+                sources.Pop();
+            }
         }
 
         /// <summary>나유시우스 드로우 · 조커 (2026-11-21): 손에 들어온 카드의 코스트를 0으로 (손에 있는 동안) 하고, 그 카드의 원래 코스트만큼 코스트 회복. 원래 코스트가 0이면 1</summary>
@@ -2161,11 +2250,15 @@ namespace SteamPunkCard.Battle
             }
         }
 
+        /// <summary>오버클럭 남은 시간 상한: 로제타 단계별 지속 시간 (5단계부터 15초). 스필디 기간 갱신 등으로도 넘지 않음</summary>
+        float OverclockCap => RosettaProf.OverclockSeconds(RoseLevel);
+
         public void StartOverclock(float seconds)
         {
             if (BlockBuff("오버클럭")) return;
-            OverclockTimer = Math.Max(OverclockTimer, seconds);
-            Toast?.Invoke($"오버클럭: {seconds:0}초 동안 모든 카드 코스트 -{(IsAmplified(PartyBuff.Overclock) ? 2 : 1)}");
+            OverclockTimer = Math.Min(Math.Max(OverclockTimer, seconds), OverclockCap); // 어떤 경우에도 15초를 넘지 않음
+            int cut = RosettaProf.OverclockCut(RoseLevel, 0) + (IsAmplified(PartyBuff.Overclock) ? 1 : 0);
+            Toast?.Invoke($"오버클럭: {OverclockTimer:0}초 동안 모든 카드 코스트 -{cut}");
             OnPartyBuffGained(1);
         }
 
@@ -2488,7 +2581,7 @@ namespace SteamPunkCard.Battle
         {
             switch (k)
             {
-                case PartyBuff.Overclock: OverclockTimer = Math.Max(OverclockTimer, seconds); break;
+                case PartyBuff.Overclock: OverclockTimer = Math.Min(Math.Max(OverclockTimer, seconds), OverclockCap); break;
                 case PartyBuff.Link: LinkTimer = Math.Max(LinkTimer, seconds); break;
                 case PartyBuff.Inner: InnerTimer = Math.Max(InnerTimer, seconds); break;
                 case PartyBuff.Echo: EchoTimer = Math.Max(EchoTimer, seconds); break;

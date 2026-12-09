@@ -270,6 +270,7 @@ namespace SteamPunkCard.Battle
             var saves = rental ? RentalSaves() : ownSaves.ToList();
             var run = RunState.FromSaveList(saves);
             run.Story = new StoryRun { Chapter = chapter, Rental = rental, Saves = saves };
+            if (rental) run.UseFixedLevels(); // 렌탈덱은 숙련도 기준 단계(지금 수치)로 싸움 (2026-12-09)
             run.FixedEncounter = Chapters[chapter].BuildEncounter();
             return run;
         }

@@ -56,12 +56,20 @@ namespace SteamPunkCard.Battle.View
         public static bool IsDone(string id) => PlayerPrefs.GetInt(DoneKey(id), 0) == 1;
         public static int DoneCount => All.Count(IsDone);
 
-        public static void MarkDone(string id)
+        /// <summary>튜토리얼 완료 기록. 처음 끝낸 튜토리얼이면 튜토리얼 파티(기본덱 4명)가 숙련도 100씩 받음 (2026-12-09). 받은 숙련도를 돌려줌 (없으면 null)</summary>
+        public static List<ProficiencyGain> MarkDone(string id)
         {
-            if (id == null) return;
+            if (id == null) return null;
+            bool first = !IsDone(id);
             PlayerPrefs.SetInt(DoneKey(id), 1);
             PlayerPrefs.Save();
+            if (!first) return null;
+            LastGains = ProficiencyStore.Grant(CardLibrary.DefaultPartyIds, Proficiency.TutorialFirstClear);
+            return LastGains;
         }
+
+        /// <summary>마지막으로 튜토리얼을 처음 끝내고 받은 숙련도 (완료 화면 표시용)</summary>
+        public static List<ProficiencyGain> LastGains;
 
         /// <summary>튜토리얼 시작: 전투 튜토리얼은 전투 화면, 여정 튜토리얼은 지도 화면으로</summary>
         public static void Start(string id)
@@ -81,6 +89,7 @@ namespace SteamPunkCard.Battle.View
             };
             var run = RunState.NewJourney(CardLibrary.DefaultPartyIds, CardLibrary.DefaultLeaderId, picks);
             run.TutorialId = id;
+            run.UseFixedLevels(); // 튜토리얼은 숙련도와 상관없이 기준 단계(지금 수치)로 (2026-12-09)
             if (id == Journey) { run.Map = JourneyTutorialMap(); run.Cogs = 150; }
             else run.FixedEncounter = Encounters.Tutorial(id == Auto ? 900 : 2400);
             return run;

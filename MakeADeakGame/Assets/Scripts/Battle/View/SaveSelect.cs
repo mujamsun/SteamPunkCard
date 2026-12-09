@@ -18,6 +18,7 @@ namespace SteamPunkCard.Battle.View
 
         public static void Open(RectTransform layer, RunState run, Action onDone)
         {
+            ProficiencyStore.SettleJourney(run); // 숙련도 (2026-12-09): 여정 포기도 여기서 받음 (이미 받았으면 그대로)
             if (run == null || run.IsPrototype || run.IsTutorial || run.SaveSettled) { onDone?.Invoke(); return; } // 튜토리얼 · 이미 정산한 여정은 묻지 않음
             if (openRoot != null) return; // 이미 떠 있음 (끝내기 버튼을 연달아 눌러도 창은 하나)
             var picked = run.Party.Select(_ => true).ToList();
@@ -44,8 +45,10 @@ namespace SteamPunkCard.Battle.View
                 string stoneLine = stonesAllowed
                     ? $"30층을 모두 돌파했어요! 고르지 않은 전투원은 1명당 <color={MenuKit.AccentHex}>영혼석 1개</color>가 돼요 (지금 {stones}개)."
                     : $"고르지 않은 전투원은 기록 없이 사라져요. <color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요.</color>";
+                string prof = ProficiencyStore.GainLine(run.ProficiencyGains); // 숙련도 (2026-12-09)
+                if (prof.Length > 0) stoneLine += $"\n<color={MenuKit.AccentHex}>{prof}</color>";
                 MenuKit.Label(panel, $"남길 전투원을 고르세요. 전투원의 카드 · 장비 · 강화 · 공용 카드가 기록돼요.\n{stoneLine}",
-                    MenuKit.Body, MenuKit.Text2, new Vector2(W / 2, H - 112), new Vector2(W - 80, 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+                    MenuKit.Body, MenuKit.Text2, new Vector2(W / 2, H - 112), new Vector2(W - 80, prof.Length > 0 ? 84 : 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
 
                 const float tileW = 270f, tileH = 300f, gap = 18f;
                 float x0 = (W - run.Party.Count * tileW - (run.Party.Count - 1) * gap) / 2f;

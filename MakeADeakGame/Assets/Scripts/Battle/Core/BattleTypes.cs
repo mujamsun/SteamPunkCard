@@ -119,6 +119,8 @@ namespace SteamPunkCard.Battle
         public CardDef Def;
         public Zone Zone;
         public int HandCostMod;         // 손에 있는 동안만 유지되는 코스트 증감
+        /// <summary>로제타 압력 조절로 0코스트가 됨 (30단계: 이 카드를 쓰면 코스트 회복). 손에 들어올 때 지움</summary>
+        public float TuneRefund;
         public float JunkLeft;          // 고철 더미: 손에서 사라질 때까지 남은 시간
         /// <summary>이 카드로 합쳐진 카드들 (이소카 완전 수복 = 연쇄 수복 5장). 합쳐진 동안 그 카드들은 어느 더미에도 없음</summary>
         public List<CardInstance> Fused;
@@ -259,7 +261,9 @@ namespace SteamPunkCard.Battle
         }
 
         /// <summary>장비 체력을 더한 최대 체력</summary>
-        public int MaxHpOf(CharacterDef ch) => ch.MaxHp + (int)EquipSum(ch.Id, e => e.Hp);
+        public int MaxHpOf(CharacterDef ch) => BaseMaxHpOf(ch) + (int)EquipSum(ch.Id, e => e.Hp);
+        /// <summary>숙련도 단계를 반영한 기본 최대 체력 (장비 제외). 5단계 = 카드에 적힌 체력</summary>
+        public int BaseMaxHpOf(CharacterDef ch) => (int)Math.Round(ch.MaxHp * Proficiency.HpMul(LevelOf(ch.Id)));
 
         /// <summary>
         /// 장비 장착. slot이 -1이면 빈 칸에, 0 이상이면 그 칸의 장비와 교체하고 빼낸 장비를 돌려줌 (없으면 null).
@@ -558,7 +562,26 @@ namespace SteamPunkCard.Battle
         {
             Party = party;
             LeaderId = leaderId ?? (party.Count > 0 ? party[0].Id : null);
+            if (LevelSource != null) // 숙련도 단계는 여정을 만들 때 한 번 읽어 둠 (여정 중에는 바뀌지 않음)
+                foreach (var ch in party) Levels[ch.Id] = Proficiency.Clamp(LevelSource(ch.Id));
         }
+
+        // ───────── 숙련도 단계 (2026-12-09) ─────────
+        /// <summary>전투원 id → 실효 숙련도 단계. 게임에서는 ProficiencyStore가 채움. null이면(시뮬레이션 · 에디터) 모두 Proficiency.BaseLevel</summary>
+        public static Func<string, int> LevelSource;
+        /// <summary>이 여정의 전투원 단계. 없는 전투원은 Proficiency.BaseLevel (= 지금 게임 수치)</summary>
+        public readonly Dictionary<string, int> Levels = new Dictionary<string, int>();
+        public int LevelOf(string charId) => charId != null && Levels.TryGetValue(charId, out var lv) ? lv : Proficiency.BaseLevel;
+        /// <summary>모두 같은 단계로 (렌탈덱 · 튜토리얼은 기준 단계로 싸움)</summary>
+        public void UseFixedLevels(int level = Proficiency.BaseLevel)
+        {
+            Levels.Clear();
+            foreach (var ch in Party) Levels[ch.Id] = Proficiency.Clamp(level);
+        }
+        /// <summary>이 여정의 숙련도를 이미 받음 (두 번 받지 않게)</summary>
+        public bool ProficiencySettled;
+        /// <summary>이 여정 · 스테이지에서 받은 숙련도 (결과 화면 표시용)</summary>
+        public List<ProficiencyGain> ProficiencyGains;
 
         public CharacterDef Leader => Party.Find(ch => ch.Id == LeaderId) ?? (Party.Count > 0 ? Party[0] : null);
 

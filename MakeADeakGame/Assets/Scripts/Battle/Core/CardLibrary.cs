@@ -354,8 +354,21 @@ namespace SteamPunkCard.Battle
         }
 
         // ───────────────────────────── 로제타: 코스트 서포터 ─────────────────────────────
-        static CharacterDef Rosetta()
+        /// <summary>카드 설명을 쓸 숙련도 단계: 게임에서는 내 숙련도 (ProficiencyStore), 시뮬레이션 · 에디터는 기준 단계</summary>
+        public static int DescLevel(string charId) => Proficiency.Clamp(RunState.LevelSource?.Invoke(charId) ?? Proficiency.BaseLevel);
+
+        static string Eng(int n) => n > 0 ? $" [최신 기관] {n}장을 덱에 넣음." : "";
+
+        /// <summary>
+        /// 로제타. 2026-12-09 숙련도: 수치는 RosettaProf (단계표 Docs/Characters/Rosetta_숙련도.md). 효과는 전투 중 Run의 로제타 단계로 계산하고,
+        /// 설명 문구는 만들 때의 단계(lv, 보통 내 숙련도)로 씀
+        /// </summary>
+        static CharacterDef Rosetta() => Rosetta(DescLevel(Rose));
+
+        static CharacterDef Rosetta(int lv)
         {
+            string N(float v) => RosettaProf.N(v);
+            int engines = RosettaProf.PassiveEngines(lv);
             var ch = new CharacterDef
             {
                 Id = Rose, Name = "로제타", Title = "증기압 조율사 · 코스트 서포터", BasicCardId = "r_valve",
@@ -363,63 +376,120 @@ namespace SteamPunkCard.Battle
                 Rgb = 0xE0A030, MaxHp = 190,
                 PassiveName = "증기 저장 탱크",
                 // 2026-12-05 기본덱 개편 (사용자 요청): 카드마다 있던 "1장 드로우 · 코스트 1 회복"을 전부 빼서 패시브로 옮김 (Battle.RosettaOnUse)
-                PassiveDesc = "자연 드로우 속도와 자연 코스트 회복 속도 +30%\n" +
-                              "로제타의 카드를 사용하면 (리더 스킬 · 뽑혀서 발동한 [최신 기관] 포함) 1장 드로우, 코스트 1 회복.\n" +
-                              "사용한 카드가 [최신 기관]이 아니면 [최신 기관] 1장을 덱에 넣음",
+                PassiveDesc = $"자연 드로우 속도와 자연 코스트 회복 속도 +{RosettaProf.PassiveSpeed(lv) * 100f:0.##}%\n" +
+                              $"로제타의 카드를 사용하면 (리더 스킬 · 뽑혀서 발동한 [최신 기관] 포함) 1장 드로우, 코스트 {N(RosettaProf.PassiveCost(lv))} 회복." +
+                              (engines > 0 ? $"\n사용한 카드가 [최신 기관]이 아니면 [최신 기관] {engines}장을 덱에 넣음" : "") +
+                              (RosettaProf.NoCostLimit(lv) ? "\n코스트가 한도를 넘어도 회복함" : ""),
                 LeaderCooldown = 30f, LeaderReducePerCardPlayed = 5f,
                 LeaderConditionDesc = "재사용 대기시간 30초, 카드를 1장 사용할 때마다 5초 감소 (뽑혀서 발동한 파생 카드 포함)",
             };
             ch.Derivatives.Add(EngineCard);
+            EngineCard.Desc = $"뽑히면 손에 들어오지 않고 바로 발동: 코스트 {N(RosettaProf.EngineCost(lv))} 회복. 소멸\n" +
+                              "로제타의 카드를 사용한 것으로 셈 → [증기 저장 탱크] 발동";
 
             // 압력 조절: 패시브로 뽑은 카드를 공짜로. 강화되면 이 카드 자신도 0코스트
             // 2026-11-23 너프: 2장 → 1장 드로우, 코스트 회복 2 → 1
             // 2026-12-05: 이 카드의 1장 드로우 · 코스트 1 회복은 패시브가 대신 함 → 그 패시브 드로우로 뽑은 카드를 0코스트로
+            // 2026-12-09 숙련도: 드로우 장수는 늘리지 않음 (사용자). 10단계부터 손패의 다른 카드 코스트 감소 (강화 후 같은 장수에서 -2)
+            string TuneText(bool epi)
+            {
+                string drawn = RosettaProf.TuneMakesFree(lv) ? "코스트가 0이 됨" : "코스트 -1";
+                int hand = RosettaProf.TuneHandCount(lv);
+                string handText = hand <= 0 ? "" : $" 손패의 {(hand == int.MaxValue ? "모든 카드" : $"다른 카드 {hand}장 (코스트가 높은 순)")} 코스트 -{RosettaProf.TuneHandCut(epi)} (손에 있는 동안).";
+                float free = RosettaProf.TuneFreePlayRefund(lv, epi);
+                return (epi ? "이 카드의 코스트가 0이 됨. " : "") + handText.TrimStart() + (handText.Length > 0 ? " " : "") +
+                       $"이 카드를 써서 [증기 저장 탱크]로 뽑은 카드의 {drawn} (손에 있는 동안). 이미 코스트가 0인 카드는 대신 코스트 {N(RosettaProf.TuneRefund(lv, epi))} 회복." +
+                       (free > 0f ? $" 이렇게 0코스트가 된 카드를 쓰면 코스트 {N(free)} 회복." : "") + Eng(RosettaProf.TuneEngines(lv, epi));
+            }
             ch.Cards.Add(new CardDef
             {
                 Id = "r_tune", Name = "압력 조절", Owner = Rose, Color = CardColor.Yellow, Cost = 1, CostEpiphany = 0, Copies = 2,
-                Desc = "이 카드를 써서 [증기 저장 탱크]로 뽑은 카드의 코스트가 0이 됨 (손에 있는 동안). 이미 코스트가 0인 카드는 대신 코스트 1 회복",
-                DescEpiphany = "이 카드의 코스트가 0이 됨. 이 카드를 써서 [증기 저장 탱크]로 뽑은 카드의 코스트가 0이 됨 (손에 있는 동안). 이미 코스트가 0인 카드는 대신 코스트 1 회복. [최신 기관] 1장을 덱에 넣음",
+                Desc = TuneText(false), DescEpiphany = TuneText(true),
                 OnPlay = (b, c) =>
                 {
+                    bool epi = b.IsEpiphany(c.Def);
+                    int rl = b.RoseLevel;
+                    b.TuneCutHand(RosettaProf.TuneHandCount(rl), RosettaProf.TuneHandCut(epi), epi); // 패시브 드로우 전에: 뽑을 카드는 대상이 아님
                     b.FreeNextRosettaDraw = true; // 카드 효과가 끝난 뒤의 패시브 드로우에 적용 (Battle.RosettaAfterUse)
-                    if (b.IsEpiphany(c.Def)) b.AddToDeck(EngineCard, 1);
+                    b.FreeNextRosettaDrawEpi = epi;
+                    int n = RosettaProf.TuneEngines(rl, epi);
+                    if (n > 0) b.AddToDeck(EngineCard, n);
                 },
             });
+
+            // 밸브 개방. 2026-12-05: 코스트 3 / 4 회복 + 1장 드로우 → 2 / 3 회복 (1장 드로우 · 코스트 1은 패시브로)
+            // 2026-12-09 숙련도: 15단계 과압 배출 (리더 대기시간 감소), 30단계 자연 코스트 회복 2배
+            string ValveText(bool epi)
+            {
+                float cut = RosettaProf.ValveLeaderCut(lv, epi), surge = RosettaProf.ValveSurgeSeconds(lv, epi);
+                return (epi ? "이 카드의 코스트가 0이 됨. " : "") + $"코스트 {N(RosettaProf.ValveCost(lv, epi))} 회복." + Eng(RosettaProf.ValveEngines(lv, epi)) +
+                       (cut > 0f ? $" 리더 스킬 대기시간 {N(cut)}초 감소." : "") +
+                       (surge > 0f ? $" {surge:0}초 동안 자연 코스트 회복 2배." : "");
+            }
             ch.Cards.Add(new CardDef
             {
                 Id = "r_valve", Name = "밸브 개방", Owner = Rose, Color = CardColor.Yellow, Cost = 1, CostEpiphany = 0, Copies = 2,
                 // 초강화는 코스트 절감만 고를 수 있음. 강화되면 이미 0코스트라, 코스트 절감은 "사용 시 코스트 1 회복"으로 바뀜
                 ForcedDivine = DivineKind.CostCut,
-                // 2026-12-05: 코스트 3 / 4 회복 + 1장 드로우 → 2 / 3 회복 (1장 드로우 · 코스트 1은 패시브로)
-                Desc = "코스트 2 회복", DescEpiphany = "이 카드의 코스트가 0이 됨. 코스트 3 회복. [최신 기관] 1장을 덱에 넣음",
+                Desc = ValveText(false), DescEpiphany = ValveText(true),
                 OnPlay = (b, c) =>
                 {
                     bool epi = b.IsEpiphany(c.Def);
-                    b.GainCost(epi ? 3 : 2);
-                    if (epi) b.AddToDeck(EngineCard, 1);
+                    int rl = b.RoseLevel;
+                    b.GainCost(RosettaProf.ValveCost(rl, epi));
+                    int n = RosettaProf.ValveEngines(rl, epi);
+                    if (n > 0) b.AddToDeck(EngineCard, n);
+                    b.CutLeaderCooldown(RosettaProf.ValveLeaderCut(rl, epi));
+                    float surge = RosettaProf.ValveSurgeSeconds(rl, epi);
+                    if (surge > 0f) b.ValveSurgeTimer = System.Math.Max(b.ValveSurgeTimer, surge);
                 },
             });
 
-            // 기관 최신화 (2026-12-05 개편): 최신 기관 3장 → 시간제 지속 효과. 파생 카드가 소멸할 때마다 코스트 회복 (스필디 기간 갱신 · 효과 확장 대상)
+            // 기관 최신화 (2026-12-05 개편): 시간제 지속 효과. 파생 카드가 소멸할 때마다 코스트 회복 (스필디 기간 갱신 · 효과 확장 대상)
+            // 2026-12-09 숙련도: 지속 시간은 5단계 값이 상한. 15단계 과급 · 25단계 리더 단축 · 30단계 전면 최신화 (Battle)
+            string UpdateText(bool epi)
+            {
+                float mul = RosettaProf.UpdateEngineMul(lv, epi), leader = RosettaProf.UpdateLeaderCut(lv, epi);
+                return (epi ? "이 카드의 코스트가 0이 됨. " : "") +
+                       $"{RosettaProf.UpdateSeconds(lv, epi):0}초 동안 파생 카드가 1장 소멸할 때마다 코스트 {N(RosettaProf.UpdateGain(lv, epi))} 회복" +
+                       (leader > 0f ? $" · 리더 스킬 대기시간 {N(leader)}초 감소" : "") + "." +
+                       (mul > 1f ? $" 지속 중 [최신 기관]의 코스트 회복 {N(mul)}배." : "") +
+                       (RosettaProf.FullUpdate(lv) ? " 지속 중 파생 카드가 소멸하면 그 카드 효과가 한 번 더 발동 (특성은 발동하지 않음" + (epi ? ", 이때 이 카드의 코스트 회복도 한 번 더)." : ").") : "") +
+                       Eng(RosettaProf.UpdateEngines(lv, epi));
+            }
             ch.Cards.Add(new CardDef
             {
                 Id = "r_update", Name = "기관 최신화", Owner = Rose, Color = CardColor.Yellow, Cost = 1, CostEpiphany = 0, Copies = 1, // 2026-11-21: 0 → 1코스트 (강화 0)
-                Desc = $"{UpdateSeconds:0}초 동안 파생 카드가 1장 소멸할 때마다 코스트 {UpdateGain:0.##} 회복",
-                DescEpiphany = $"이 카드의 코스트가 0이 됨. {UpdateSecondsEpi:0}초 동안 파생 카드가 1장 소멸할 때마다 코스트 {UpdateGainEpi:0.##} 회복. [최신 기관] 1장을 덱에 넣음",
+                Desc = UpdateText(false), DescEpiphany = UpdateText(true),
                 OnPlay = (b, c) =>
                 {
                     bool epi = b.IsEpiphany(c.Def);
-                    b.StartEngineUpdate(epi ? UpdateSecondsEpi : UpdateSeconds, epi);
-                    if (epi) b.AddToDeck(EngineCard, 1);
+                    int rl = b.RoseLevel;
+                    b.StartEngineUpdate(RosettaProf.UpdateSeconds(rl, epi), epi);
+                    int n = RosettaProf.UpdateEngines(rl, epi);
+                    if (n > 0) b.AddToDeck(EngineCard, n);
                 },
             });
 
+            // 필살기: 리더 스킬로 쓰든 덱의 카드로 쓰든 효과가 같음 (2026-12-09 사용자). 남은 시간은 어떤 경우에도 15초를 넘지 않음
+            int ocEngines = RosettaProf.OverclockEngines(lv);
+            float ocRegen = RosettaProf.OverclockRegen(lv);
+            string ocCut = lv >= 25 ? "-2 (코스트 3 이상은 -3)" : lv >= 15 ? "-1 (코스트 3 이상은 -2)" : "-1";
             ch.LeaderCard = new CardDef
             {
                 Id = "r_overclock", Name = "오버클럭 증기관", Owner = Rose, Color = CardColor.Purple, Cost = 0, Copies = 1,
                 IsLeaderCard = true,
-                Desc = "15초 동안 모든 카드 코스트 -1", // 2026-12-05: 1장 드로우 · 코스트 1 회복은 패시브로
-                OnPlay = (b, c) => b.StartOverclock(15f),
+                Desc = $"{RosettaProf.OverclockSeconds(lv):0}초 동안 모든 카드 코스트 {ocCut}" + // 2026-12-05: 1장 드로우 · 코스트 1 회복은 패시브로
+                       (ocRegen > 0f ? $", 자연 코스트 회복 +{ocRegen * 100f:0.#}%" : "") +
+                       (RosettaProf.OverclockNegativeCost(lv) ? ". 0 아래로 깎인 코스트는 그 카드를 쓸 때 회복" : "") +
+                       ". 남은 시간은 15초를 넘지 않음." + Eng(ocEngines),
+                OnPlay = (b, c) =>
+                {
+                    int rl = b.RoseLevel;
+                    b.StartOverclock(RosettaProf.OverclockSeconds(rl));
+                    int n = RosettaProf.OverclockEngines(rl);
+                    if (n > 0) b.AddToDeck(EngineCard, n);
+                },
             };
             ch.Cards.Add(ch.LeaderCard);
             return ch;
@@ -447,8 +517,8 @@ namespace SteamPunkCard.Battle
             Id = EngineId, Name = "최신 기관", Owner = Rose, Color = CardColor.Yellow, Cost = 0,
             IsDerivative = true, ExhaustOnPlay = true, DrawnDraws = 0,
             Desc = "뽑히면 손에 들어오지 않고 바로 발동: 코스트 0.1 회복. 소멸\n" +
-                   "로제타의 카드를 사용한 것으로 셈 → [증기 저장 탱크]로 1장 드로우, 코스트 1 회복",
-            OnDrawn = (b, c) => b.GainCost(0.1f),
+                   "로제타의 카드를 사용한 것으로 셈 → [증기 저장 탱크] 발동",
+            OnDrawn = (b, c) => b.GainCost(b.EngineBurstCost()), // 숙련도: 5단계 0.1 · 30단계 0.25, 기관 최신화 15단계 과급
         });
 
         /// <summary>파티가 만들 수 있는 파생 카드 전부: 나유시우스가 있으면 색별 파생 카드 5종 + 전투원마다 가진 파생 카드</summary>

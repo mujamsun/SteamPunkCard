@@ -1728,6 +1728,10 @@ namespace SteamPunkCard.Battle.View
             if (challengeRun != null && result == BattleResult.Victory) challengeFirstClear = ChallengeStore.MarkCleared(challengeRun.Stage, Battle.Time);
             // 스토리 (2026-12-02): 이기면 그 장을 깬 것으로 기록 → 다음 장이 열림 (전투 뒤 대화를 건너뛰어도 남음)
             if (Battle.Run.Story != null && result == BattleResult.Victory) storyFirstClear = StoryStore.MarkCleared(Battle.Run.Story.Chapter);
+            // 숙련도 (2026-12-09): 여정은 끝나거나(패배) 30층을 모두 돌파한 순간 한 번, 도전 스테이지는 깰 때마다
+            var endRun = Battle.Run;
+            if (challengeRun != null && result == BattleResult.Victory) ProficiencyStore.SettleChallenge(endRun);
+            else if (Proficiency.EarnsJourneyExp(endRun) && (result == BattleResult.Defeat || endRun.Map.JourneyCleared)) ProficiencyStore.SettleJourney(endRun);
             StartCoroutine(ShowEndOverlay(result));
         }
 
@@ -2463,6 +2467,10 @@ namespace SteamPunkCard.Battle.View
                 if (fallen.Count > 0) hint = $"<color={MenuKit.WarnHex}>전투 불능 · {string.Join(" · ", fallen.Select(c => c.Name))}</color>" + (hint.Length > 0 ? "     " + hint : "");
             }
             MenuKit.Label(panel, hint, MenuKit.Caption, MenuKit.Text2, new Vector2(W / 2, 168), new Vector2(W - 80, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+            // 숙련도 (2026-12-09): 이 전투로 받은 숙련도 (여정이 끝났거나 30층을 돌파함 · 도전 스테이지를 깸)
+            string prof = ProficiencyStore.GainLine(run.ProficiencyGains);
+            if (prof.Length > 0)
+                MenuKit.Label(panel, $"<color={MenuKit.AccentHex}>{prof}</color>", MenuKit.Caption, MenuKit.Text, new Vector2(W / 2, 140), new Vector2(W - 80, 24), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
 
             // 버튼: 왼쪽은 다른 화면으로 가는 버튼(회색), 오른쪽 끝이 대표 동작(강조색) 하나
             const float by = 72f, bh = 64f;
