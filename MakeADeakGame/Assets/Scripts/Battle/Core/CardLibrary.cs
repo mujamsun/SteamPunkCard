@@ -320,7 +320,7 @@ namespace SteamPunkCard.Battle
                     {
                         foreach (Status s in new[] { Status.Shock, Status.Freeze, Status.Corrode, Status.Crack })
                             b.ApplyStatus(e, s);
-                        e.Gauge = System.Math.Max(0f, e.Gauge - e.GaugeMax * 0.15f);
+                        b.PushGauge(e, 0.15f); // 게이지 보호(아멜칸토)면 막힘
                     }
                     b.Draw(1);
                     b.GainCost(1);
@@ -346,7 +346,7 @@ namespace SteamPunkCard.Battle
                     {
                         foreach (Status s in new[] { Status.Shock, Status.Freeze, Status.Corrode, Status.Crack })
                             b.ApplyStatus(e, s, 15f);
-                        e.Gauge = System.Math.Max(0f, e.Gauge - e.GaugeMax * 0.45f);
+                        b.PushGauge(e, 0.45f); // 게이지 보호(아멜칸토)면 막힘
                     }
                     b.GainCost(6);
                 },
@@ -499,7 +499,7 @@ namespace SteamPunkCard.Battle
         /// <summary>기관 최신화: 지속시간 · 파생 카드 1장이 소멸할 때 회복하는 코스트 (강화 전 / 후)</summary>
         // 같은 날 너프 (사용자 요청): 0.25 / 0.5 → 0.05 / 0.1 (밀도 증가가 한 번에 여러 장 터지면서 코스트가 너무 많이 돌아옴)
         public static float UpdateSeconds = 10f, UpdateSecondsEpi = 15f, UpdateGain = 0.05f, UpdateGainEpi = 0.1f;
-        /// <summary>방호 강화: 지속시간 · 파생 카드 1장이 소멸할 때 모든 아군이 얻는 보호막 (강화 전 / 후)</summary>
+        /// <summary>방호 강화: 지속시간 · 파생 카드 1장이 소멸할 때 모든 아군이 얻는 보호막 (강화 전 / 후). 2026-12-09부터 실제 수치는 MarienProf (이 값은 5단계와 같음, 점검용)</summary>
         public static float GuardSeconds = 10f, GuardSecondsEpi = 15f;
         public static int GuardShieldBase = 10, GuardShieldEpi = 15;
         /// <summary>약점 저격: 기본 피해 · 이번 전투에서 소멸한 파생 카드 1장당 피해 (강화 전 / 후)</summary>
@@ -533,86 +533,159 @@ namespace SteamPunkCard.Battle
 
         // ───────────────────────────── 마리엔: 구급 캡슐 · 치유 증폭 ─────────────────────────────
         // id는 개편 전 그대로 (m_aid = 응급 준비, m_kit = 긴급 의료보급): 저장된 오토 규칙 · 시작 카드 호환
-        static CharacterDef Marien()
+        /// <summary>
+        /// 마리엔. 2026-12-09 숙련도: 수치는 MarienProf (단계표 Docs/Characters/Marien_숙련도.md). 효과는 전투 중 Run의 마리엔 단계로 계산하고,
+        /// 설명 문구는 만들 때의 단계(lv, 보통 내 숙련도)로 씀
+        /// </summary>
+        static CharacterDef Marien() => Marien(DescLevel(Mari));
+
+        static CharacterDef Marien(int lv)
         {
+            string Pct(float v) => MarienProf.Pct(v);
+            int passiveCaps = MarienProf.PassiveCapsules(lv);
+            float below = MarienProf.CriticalBelow(lv);
             var ch = new CharacterDef
             {
                 Id = Mari, Name = "마리엔", Title = "야전 의무관 · 구급 캡슐", BasicCardId = "m_aid",
                 Quote = "준비는 해도 해도 모자란 법이에요.",
                 Rgb = 0x8EE8C4, MaxHp = 210, // 2026-11-30 사용자 요청: 테마색을 마리엔 그림의 민트(리본 · 완장)로 (예전 0x3FBF7F)
                 PassiveName = "증기식 치유증폭",
-                PassiveDesc = "모든 아군이 받는 모든 회복량과 보호막 25%(올림) 증가", // 2026-11-20 버프: 보호막 추가
+                // 2026-11-20 버프: 보호막 추가. 2026-12-09 숙련도: 보호막은 5단계(시그니처)부터
+                PassiveDesc = $"모든 아군이 받는 모든 회복량{(MarienProf.AmpShields(lv) ? "과 보호막" : "")} {Pct(MarienProf.Amp(lv))}(올림) 증가" +
+                              (below > 0f ? $"\n체력 {Pct(below)} 미만인 아군은 증폭률 2배" : "") +
+                              (passiveCaps > 0 ? $"\n마리엔의 카드를 사용하면 [구급 캡슐] {passiveCaps}장을 뽑을 패에 넣음" : "") +
+                              (MarienProf.LifeBoost(lv) > 0f ? $"\n회복이 최대 체력을 넘으면 넘친 양의 {Pct(MarienProf.LifeBoost(lv))}(올림)만큼 그 전투 동안 최대 체력 증가" : ""),
                 LeaderCooldown = 20f, LeaderReducePerDerivativeExhaust = 3f, // 2026-11-20 버프: 30 → 20초
                 LeaderConditionDesc = "재사용 대기시간 20초, 파생 카드가 소멸할 때마다 3초 감소 (뽑혀서 발동한 파생 카드 포함)",
             };
             ch.Derivatives.Add(CapsuleCard);
+            float smoke = MarienProf.Smoke(lv), second = MarienProf.SecondTarget(lv);
+            CapsuleCard.Desc = $"뽑히면 손에 들어오지 않고 바로 발동: 체력 비율이 가장 낮은 아군 {MarienProf.CapsuleHeal(lv)} 회복" +
+                               (second > 0f ? $" · 두 번째로 낮은 아군 {Pct(second)}" : "") +
+                               $" (모두 체력이 가득이면 대신 보호막이 가장 적은 아군 보호막 {MarienProf.CapsuleShield(lv)}" + (second > 0f ? $" · 두 번째로 적은 아군 {Pct(second)}" : "") + ")." +
+                               (smoke > 0f ? $" 다음에 행동할 적의 행동 게이지 -{Pct(smoke)}." : "") +
+                               " 소멸하고 1장 드로우" +
+                               (MarienProf.EmergencyOpen(lv) ? "\n승리로 끝난 전투에서 뽑을 패에 남은 캡슐은 모두 발동" : "");
 
+            // 응급 준비. 2026-12-05 사용자 요청: 1장 드로우 삭제, 캡슐 2 / 4장 → 4 / 6장
+            // 2026-12-09 숙련도: 캡슐 장수는 5단계까지만 자람. 6단계~ 응급 처치 (다음 회복 +, 쌓임), 10단계~ 처치 준비, 30단계 돌아가는 캡슐
+            string AidText(bool epi)
+            {
+                int bonus = MarienProf.AidBonus(lv, epi);
+                float prep = MarienProf.PrepAmp(lv, epi);
+                int ret = MarienProf.AidReturnShield(lv, epi);
+                return $"파생 카드 [구급 캡슐] {MarienProf.AidCapsules(lv, epi)}장을 뽑을 패에 넣음." +
+                       (bonus > 0 ? $" 아군이 받는 다음 회복 1번 +{bonus} (쌓임)." : "") +
+                       (prep > 0f ? $" {MarienProf.PrepSeconds:0}초 동안 치유증폭 +{Pct(prep)}p." : "") +
+                       (MarienProf.AidReturn(lv) ? " 이렇게 넣은 캡슐은 발동한 뒤 소멸하지 않고 뽑을 패 맨 아래로 1번 돌아감" + (ret > 0 ? $" (돌아갈 때 보호막이 가장 적은 아군 보호막 {ret})." : ".") : "");
+            }
             ch.Cards.Add(new CardDef
             {
                 Id = "m_aid", Name = "응급 준비", Owner = Mari, Color = CardColor.Green, Cost = 2, Copies = 2, // 2026-11-21: 1 → 2코스트
-                // 2026-12-05 사용자 요청: 1장 드로우 삭제, 캡슐 2 / 4장 → 4 / 6장
-                Desc = "파생 카드 [구급 캡슐] 4장을 뽑을 패에 넣음",
-                DescEpiphany = "파생 카드 [구급 캡슐] 6장을 뽑을 패에 넣음",
-                OnPlay = (b, c) => b.AddToDeck(CapsuleCard, b.IsEpiphany(c.Def) ? 6 : 4),
+                Desc = AidText(false), DescEpiphany = AidText(true),
+                OnPlay = (b, c) =>
+                {
+                    bool epi = b.IsEpiphany(c.Def);
+                    int ml = b.MariLevel;
+                    var added = b.AddToDeck(CapsuleCard, MarienProf.AidCapsules(ml, epi));
+                    if (MarienProf.AidReturn(ml))
+                        foreach (var cap in added) { cap.ReturnsLeft = 1; cap.ReturnShield = MarienProf.AidReturnShield(ml, epi); }
+                    b.AidPending += MarienProf.AidBonus(ml, epi);
+                    b.StartPrep(MarienProf.PrepSeconds, MarienProf.PrepAmp(ml, epi));
+                },
             });
+
+            // 방열 커튼. 2026-11-20 버프: 보호막 20 / 30 → 30 / 40. 2026-12-05 사용자 요청: 캡슐 1 / 2장 → 2 / 3장
+            // 2026-12-09 숙련도: 보호막 단계별 (올림), 커튼 보호막은 마지막에 깎임, 10단계~ 열 차단, 30단계 다음 전투로 이어짐
+            string CurtainText(bool epi)
+            {
+                float heat = MarienProf.HeatCut(lv, epi);
+                return $"모든 아군 보호막 {MarienProf.CurtainShield(lv, epi)} (다른 보호막이 다 깎인 뒤에 깎임). [구급 캡슐] {(epi ? 3 : 2)}장을 뽑을 패 맨 위에 넣음." +
+                       (heat > 0f ? $" {MarienProf.HeatSeconds:0}초 동안 모든 아군 받는 피해 -{Pct(heat)} (열 차단)." : "") +
+                       (MarienProf.CurtainCarry(lv) ? " 이 보호막은 전투가 끝나도 다음 전투로 이어짐" + (epi ? " (이어질 때 치유증폭을 한 번 더 받음)." : ".") : "");
+            }
             ch.Cards.Add(new CardDef
             {
                 Id = "m_curtain", Name = "방열 커튼", Owner = Mari, Color = CardColor.Blue, Cost = 3, Copies = 2, // 2026-11-21: 2 → 3코스트
-                // 2026-11-20 버프: 보호막 20 / 30 → 30 / 40
-                // 2026-12-05 사용자 요청: 캡슐 1 / 2장 → 2 / 3장
-                Desc = "모든 아군 보호막 30. [구급 캡슐] 2장을 뽑을 패 맨 위에 넣음",
-                DescEpiphany = "모든 아군 보호막 40. [구급 캡슐] 3장을 뽑을 패 맨 위에 넣음",
+                Desc = CurtainText(false), DescEpiphany = CurtainText(true),
                 OnPlay = (b, c) =>
                 {
                     bool epi = b.IsEpiphany(c.Def);
-                    foreach (var a in b.AliveAllies()) b.AddShield(a, epi ? 40 : 30);
+                    int ml = b.MariLevel;
+                    int shield = MarienProf.CurtainShield(ml, epi);
+                    foreach (var a in b.AliveAllies()) b.AddShield(a, shield, curtain: true);
                     b.AddToDeckTop(CapsuleCard, epi ? 3 : 2);
+                    b.StartHeat(MarienProf.HeatSeconds, MarienProf.HeatCut(ml, epi));
+                    if (epi) b.CurtainEpiUsed = true;
                 },
             });
+
+            // 방호 강화. 2026-12-05 기본덱 개편 (사용자 요청): 횟수제 → 시간제 지속 효과 + 구급 캡슐 1장. 스필디 기간 갱신 · 효과 확장 대상
+            // 2026-12-09 숙련도: 지속 시간은 5단계 값이 상한. 10단계~ 가장 다친 아군 회복, 15단계~ 그 아군 보호막 배율, 30단계 카드 사용도 소멸로 셈
+            string GuardText(bool epi)
+            {
+                int heal = MarienProf.GuardHeal(lv, epi);
+                float focus = MarienProf.GuardFocus(lv, epi);
+                return (epi ? "이 카드의 코스트가 0이 됨. " : "") +
+                       $"[구급 캡슐] 1장을 뽑을 패에 넣음. {MarienProf.GuardSeconds(lv, epi):0}초 동안 파생 카드가 1장 소멸할 때마다 모든 아군 보호막 {MarienProf.GuardShield(lv, epi)}" +
+                       (focus > 1f ? $" (체력 비율이 가장 낮은 아군은 {focus:0.##}배)" : "") +
+                       (heal > 0 ? $", 체력 비율이 가장 낮은 아군 {heal} 회복" : "") + "." +
+                       (MarienProf.GuardCountsCards(lv) ? " 지속 중 아군이 카드를 손에서 쓰는 것도 소멸 1번으로 셈" + (epi ? ", 파생 카드 소멸은 2번으로 셈." : ".") : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                // 2026-12-05 기본덱 개편 (사용자 요청): 횟수제(5 / 7장, 보호막 15 / 20, 0코스트) → 시간제 지속 효과 + 구급 캡슐 1장. 스필디 기간 갱신 · 효과 확장 대상
                 Id = "m_guard", Name = "방호 강화", Owner = Mari, Color = CardColor.Purple, Cost = 1, CostEpiphany = 0, Copies = 1, // 2026-11-21: 1 → 2 → 0코스트
-                Desc = $"[구급 캡슐] 1장을 뽑을 패에 넣음. {GuardSeconds:0}초 동안 파생 카드가 1장 소멸할 때마다 모든 아군 보호막 {GuardShieldBase}",
-                DescEpiphany = $"이 카드의 코스트가 0이 됨. [구급 캡슐] 1장을 뽑을 패에 넣음. {GuardSecondsEpi:0}초 동안 파생 카드가 1장 소멸할 때마다 모든 아군 보호막 {GuardShieldEpi}",
+                Desc = GuardText(false), DescEpiphany = GuardText(true),
                 OnPlay = (b, c) =>
                 {
                     bool epi = b.IsEpiphany(c.Def);
-                    b.StartGuard(epi ? GuardSecondsEpi : GuardSeconds, epi);
+                    b.StartGuard(MarienProf.GuardSeconds(b.MariLevel, epi), epi);
                     b.AddToDeck(CapsuleCard, 1);
                 },
             });
+
+            // 필살기: 리더 스킬로 쓰든 덱의 카드로 쓰든 효과가 같음 (리더 스킬일 때 c는 null)
+            // 2026-12-09 숙련도: 캡슐이 없을 때 회복 · 보호막 단계별, 10단계~ 가져온 캡슐마다 보호막, 15단계~ 가져온 캡슐 배율, 30단계 쓰러진 아군 모두 부활
+            int perCap = MarienProf.KitPerCapsuleShield(lv);
+            float kitMul = MarienProf.KitCapsuleMul(lv), revive = MarienProf.KitRevive(lv);
             ch.LeaderCard = new CardDef
             {
                 Id = "m_kit", Name = "긴급 의료보급", Owner = Mari, Color = CardColor.Green, Cost = 3, Copies = 1, // 2026-11-21: 2 → 3코스트
                 IsLeaderCard = true,
-                Desc = "뽑을 패의 [구급 캡슐]을 전부 손으로 가져옴 (드로우 취급이라 모두 바로 발동). 가져올 캡슐이 없으면 대신 모든 아군 30 회복 · 보호막 15",
+                Desc = (revive > 0f ? $"쓰러진 아군을 모두 최대 체력 {Pct(revive)}(올림)로 일으킴. " : "") +
+                       "뽑을 패의 [구급 캡슐]을 전부 손으로 가져옴 (드로우 취급이라 모두 바로 발동" + (kitMul > 1f ? $", 회복 · 보호막 {kitMul:0.##}배" : "") + ")." +
+                       (perCap > 0 ? $" 가져온 캡슐 1장마다 모든 아군 보호막 {perCap}." : "") +
+                       $" 가져올 캡슐이 없으면 대신 모든 아군 {MarienProf.KitHeal(lv)} 회복 · 보호막 {MarienProf.KitShield(lv)}",
                 OnPlay = (b, c) =>
                 {
-                    if (b.FetchAllFromDeck(d => d.Id == CapsuleId) > 0) return;
-                    foreach (var a in b.AliveAllies()) { b.Heal(a, 30); b.AddShield(a, 15); }
+                    int ml = b.MariLevel;
+                    b.ReviveAll(MarienProf.KitRevive(ml));
+                    int n = b.FetchCapsulesForKit();
+                    if (n > 0)
+                    {
+                        int shield = MarienProf.KitPerCapsuleShield(ml) * n;
+                        if (shield > 0) foreach (var a in b.AliveAllies()) b.AddShield(a, shield);
+                        return;
+                    }
+                    int heal = MarienProf.KitHeal(ml), sh = MarienProf.KitShield(ml);
+                    foreach (var a in b.AliveAllies()) { b.Heal(a, heal); b.AddShield(a, sh); }
                 },
             };
             ch.Cards.Add(ch.LeaderCard);
             return ch;
         }
 
-        const string CapsuleId = "d_capsule";
+        public const string CapsuleId = "d_capsule";
         static CardDef capsuleCard;
 
-        /// <summary>마리엔의 파생 카드 [구급 캡슐]: 손에 들어오지 않고 뽑히는 순간 발동 → 소멸 → 1장 드로우</summary>
+        /// <summary>마리엔의 파생 카드 [구급 캡슐]: 손에 들어오지 않고 뽑히는 순간 발동 → 소멸 → 1장 드로우. 효과는 Battle.CapsuleBurst (마리엔 단계별)</summary>
         public static CardDef CapsuleCard => capsuleCard ?? (capsuleCard = new CardDef
         {
             Id = CapsuleId, Name = "구급 캡슐", Owner = Mari, Color = CardColor.Green, Cost = 0,
             IsDerivative = true, ExhaustOnPlay = true,
-            // 2026-11-20 버프: 회복 25 → 35, 보호막 10 → 25
+            // 2026-11-20 버프: 회복 25 → 35, 보호막 10 → 25. 설명은 Marien(lv)이 단계에 맞춰 다시 씀
             Desc = "뽑히면 손에 들어오지 않고 바로 발동: 체력 비율이 가장 낮은 아군 35 회복 (모두 체력이 가득이면 대신 보호막이 가장 적은 아군 보호막 25). 소멸하고 1장 드로우",
-            OnDrawn = (b, c) =>
-            {
-                var hurt = b.AliveAllies().Where(a => a.Hp < a.MaxHp).OrderBy(a => a.HpRatio).FirstOrDefault();
-                if (hurt != null) b.Heal(hurt, 35);
-                else b.AddShield(b.AliveAllies().OrderBy(a => a.Shield).FirstOrDefault(), 25);
-            },
+            OnDrawn = (b, c) => b.CapsuleBurst(),
         });
 
         // ───────────────────────────── 카스틸: 강화 중첩 메인 딜러 ─────────────────────────────

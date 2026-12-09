@@ -35,6 +35,8 @@ namespace SteamPunkCard.Battle.EditorTools
             Tables();
             Rewards();
             Units();
+            MarienTables();
+            MarienUnits();
             if (journeys > 0) Journeys(journeys);
             log($"숙련도 점검 끝: 실패 {fails}건");
             return fails;
@@ -204,6 +206,178 @@ namespace SteamPunkCard.Battle.EditorTools
                 b5.Cost = 14.5f;
                 b5.GainCost(5f);
                 Check(Near(b5.Cost, 15f), $"5단계 코스트 한도 {b5.Cost}");
+            }
+        }
+
+        // ───────────────────────────── 마리엔 (2026-12-09, Docs/Characters/Marien_숙련도.md) ─────────────────────────────
+        static void MarienTables()
+        {
+            log("[마리엔 단계표]");
+            Check(Near(MarienProf.Amp(0), .15f) && Near(MarienProf.Amp(4), .25f) && Near(MarienProf.Amp(5), .25f) && Near(MarienProf.Amp(9), .30f) && Near(MarienProf.Amp(24), .425f) && Near(MarienProf.Amp(30), .4375f), "치유증폭 0 · 4 · 5 · 9 · 24 · 30단계");
+            Check(!MarienProf.AmpShields(4) && MarienProf.AmpShields(5), "시그니처: 보호막 증폭은 5단계부터");
+            Check(MarienProf.PassiveCapsules(9) == 0 && MarienProf.PassiveCapsules(10) == 1 && MarienProf.PassiveCapsules(20) == 2, "패시브 캡슐 생성 10 · 20단계");
+            Check(MarienProf.CriticalBelow(14) == 0f && Near(MarienProf.CriticalBelow(15), .3f) && Near(MarienProf.CriticalBelow(25), .5f), "위급 증폭 15 · 25단계");
+            int[] aid = { 2, 2, 3, 3, 4, 4 };
+            for (int lv = 0; lv <= 5; lv++) Check(MarienProf.AidCapsules(lv, false) == aid[lv] && MarienProf.AidCapsules(lv, true) == aid[lv] + 2, $"응급 준비 캡슐 {lv}단계");
+            Check(MarienProf.AidCapsules(30, false) == 4 && MarienProf.AidCapsules(30, true) == 6, "응급 준비 캡슐은 5단계에서 멈춤");
+            Check(MarienProf.AidBonus(5, false) == 0 && MarienProf.AidBonus(9, false) == 12 && MarienProf.AidBonus(19, false) == 36 && MarienProf.AidBonus(24, false) == 48 && MarienProf.AidBonus(30, false) == 60, "응급 처치 강화 전 (끝까지 +3)");
+            Check(MarienProf.AidBonus(9, true) == 20 && MarienProf.AidBonus(30, true) == 100, "응급 처치 강화 후 (끝까지 +5)");
+            Check(Near(MarienProf.PrepAmp(10, false), .1f) && Near(MarienProf.PrepAmp(25, false), .4f) && Near(MarienProf.PrepAmp(25, true), .6f), "처치 준비");
+            int[] curtain = { 20, 23, 25, 28, 30, 30, 32, 33, 34, 35 };
+            for (int lv = 0; lv <= 9; lv++) Check(MarienProf.CurtainShield(lv, false) == curtain[lv], $"방열 커튼 {lv}단계 {MarienProf.CurtainShield(lv, false)} ({curtain[lv]})");
+            Check(MarienProf.CurtainShield(24, false) == 48 && MarienProf.CurtainShield(30, false) == 49, "방열 커튼 24 · 30단계 (올림)");
+            Check(MarienProf.CurtainShield(0, true) == 30 && MarienProf.CurtainShield(5, true) == 40 && MarienProf.CurtainShield(19, true) == 63 && MarienProf.CurtainShield(30, true) == 69, "방열 커튼 강화 후");
+            Check(Near(MarienProf.HeatCut(10, false), .1f) && Near(MarienProf.HeatCut(25, false), .25f) && Near(MarienProf.HeatCut(25, true), .375f), "열 차단");
+            Check(Near(MarienProf.GuardSeconds(0, false), 6f) && Near(MarienProf.GuardSeconds(5, false), 10f) && Near(MarienProf.GuardSeconds(30, false), 10f) && Near(MarienProf.GuardSeconds(0, true), 11f) && Near(MarienProf.GuardSeconds(30, true), 15f), "방호 강화 지속 시간 (5단계 상한)");
+            Check(MarienProf.GuardShield(0, false) == 6 && MarienProf.GuardShield(5, false) == 10 && MarienProf.GuardShield(29, false) == 18 && MarienProf.GuardShield(30, true) == 27, "방호 강화 보호막");
+            Check(MarienProf.KitHeal(0) == 20 && MarienProf.KitHeal(5) == 30 && MarienProf.KitHeal(30) == 49 && MarienProf.KitShield(0) == 10 && MarienProf.KitShield(5) == 15 && MarienProf.KitShield(30) == 25, "긴급 의료보급 캡슐 없을 때");
+            Check(MarienProf.CapsuleHeal(0) == 25 && MarienProf.CapsuleHeal(5) == 35 && MarienProf.CapsuleHeal(19) == 50 && MarienProf.CapsuleHeal(30) == 54, "구급 캡슐 회복");
+            Check(MarienProf.CapsuleShield(0) == 15 && MarienProf.CapsuleShield(5) == 25 && MarienProf.CapsuleShield(30) == 44, "구급 캡슐 보호막");
+            Check(MarienProf.Smoke(9) == 0f && Near(MarienProf.Smoke(10), .01f, .0001f) && Near(MarienProf.Smoke(20), .02f, .0001f), "증기 연막 1% · 2%");
+            Check(MarienProf.SecondTarget(14) == 0f && Near(MarienProf.SecondTarget(15), .5f) && Near(MarienProf.SecondTarget(25), 1f), "2명 처치");
+        }
+
+        /// <summary>로제타 · 마리엔 · 카스틸 파티, 마리엔 단계 lv (로제타 · 카스틸은 5단계)</summary>
+        static Battle MakeM(int lv, int seed = 11)
+        {
+            var run = RunState.FromIds(new[] { CardLibrary.Rose, CardLibrary.Mari, CardLibrary.Cast }, CardLibrary.Mari);
+            run.Levels[CardLibrary.Mari] = lv;
+            var b = Battle.CreatePrototype(seed, run);
+            b.EnemiesHold = true;
+            foreach (var e in b.Enemies) { e.MaxHp = 100000; e.Hp = 100000; }
+            b.Cost = 9f;
+            b.DeckInsertOverride = d => int.MaxValue;
+            return b;
+        }
+
+        static Unit Ally(Battle b, string id) => b.Allies.First(a => a.Char.Id == id);
+
+        static void MarienUnits()
+        {
+            log("[마리엔 작동]");
+            foreach (int lv in new[] { 0, 4, 5, 10, 15, 20, 25, 30 })
+            {
+                // 구급 캡슐: 다친 아군 회복 (치유증폭 · 위급 증폭)
+                var b = MakeM(lv);
+                var rose = Ally(b, CardLibrary.Rose);
+                rose.Hp = 1;
+                b.AddToDeck(CardLibrary.CapsuleCard, 1);
+                Top(b, CardLibrary.CapsuleId);
+                b.DrawOne(DrawSource.Natural);
+                int h = MarienProf.CapsuleHeal(lv);
+                float rate = MarienProf.Amp(lv) * (MarienProf.CriticalBelow(lv) > 0f ? 2f : 1f);
+                int want = 1 + h + (int)Math.Ceiling(h * rate - 0.0001);
+                Check(rose.Hp == Math.Min(rose.MaxHp, want), $"{lv}단계 캡슐 회복 1 → {rose.Hp} ({want})");
+
+                // 방열 커튼: 보호막 (5단계부터 증폭), 커튼 몫 기록 · 열 차단 · 캡슐 생성
+                var c = MakeM(lv);
+                int capsBefore = InDeck(c, CardLibrary.CapsuleId);
+                c.Play(Take(c, "m_curtain"));
+                var cast = Ally(c, CardLibrary.Cast);
+                int cs = MarienProf.CurtainShield(lv, false);
+                int sw = cs + (lv >= 5 ? (int)Math.Ceiling(cs * MarienProf.Amp(lv) - 0.0001) : 0);
+                Check(cast.Shield == sw && cast.CurtainShield == sw, $"{lv}단계 방열 커튼 보호막 {cast.Shield} · 커튼 {cast.CurtainShield} ({sw})");
+                Check(Near(c.HeatCutNow, MarienProf.HeatCut(lv, false)), $"{lv}단계 열 차단 {c.HeatCutNow}");
+                Check(InDeck(c, CardLibrary.CapsuleId) == capsBefore + 2 + MarienProf.PassiveCapsules(lv), $"{lv}단계 커튼 뒤 캡슐 {InDeck(c, CardLibrary.CapsuleId)}");
+                // 커튼 몫은 마지막에 깎임: 다른 보호막 10을 더한 뒤 피해 20 → 커튼 몫 10만 깎임
+                cast.Shield += 10;
+                cast.Hp = cast.MaxHp;
+                c.DealDamage(cast, 20, DamageType.None, null);
+                Check(cast.CurtainShield == sw - 10, $"{lv}단계 커튼 보호막은 마지막에 깎임 ({cast.CurtainShield}, {sw - 10})");
+
+                // 응급 준비: 캡슐 장수 · 응급 처치 · 처치 준비 · 30단계 돌아가는 캡슐
+                var a = MakeM(lv);
+                int before = InDeck(a, CardLibrary.CapsuleId);
+                a.Play(Take(a, "m_aid"));
+                Check(InDeck(a, CardLibrary.CapsuleId) == before + MarienProf.AidCapsules(lv, false) + MarienProf.PassiveCapsules(lv), $"{lv}단계 응급 준비 캡슐 {InDeck(a, CardLibrary.CapsuleId) - before}");
+                Check(a.AidPending == MarienProf.AidBonus(lv, false), $"{lv}단계 응급 처치 {a.AidPending}");
+                Check(Near(a.PrepAmpNow, MarienProf.PrepAmp(lv, false)), $"{lv}단계 처치 준비 {a.PrepAmpNow}");
+                int returning = a.Deck.Count(x => x.ReturnsLeft > 0);
+                Check(returning == (lv >= 30 ? MarienProf.AidCapsules(lv, false) : 0), $"{lv}단계 돌아가는 캡슐 {returning}");
+                if (lv >= 30)
+                {
+                    var r = a.Deck.First(x => x.ReturnsLeft > 0);
+                    a.Deck.Remove(r); a.Deck.Insert(0, r);
+                    int ex = a.DerivativesExhausted;
+                    a.DrawOne(DrawSource.Natural);
+                    Check(a.Deck.Contains(r) && r.ReturnsLeft == 0 && a.DerivativesExhausted == ex, "30단계 캡슐이 맨 아래로 돌아감 (소멸로 세지 않음)");
+                }
+                // 응급 처치는 다음 회복 1번에 더해짐
+                if (a.AidPending > 0)
+                {
+                    var ar = Ally(a, CardLibrary.Rose);
+                    ar.Hp = 1;
+                    int pend = a.AidPending;
+                    a.Heal(ar, 10);
+                    Check(a.AidPending == 0 && ar.Hp > 1 + 10 + pend, $"{lv}단계 응급 처치가 다음 회복에 더해짐 ({ar.Hp - 1})");
+                }
+
+                // 방호 강화: 지속 시간 · 보호막, 30단계는 카드 사용도 소멸로 셈
+                var g = MakeM(lv);
+                g.Play(Take(g, "m_guard"));
+                Check(Near(g.GuardTimer, MarienProf.GuardSeconds(lv, false)), $"{lv}단계 방호 강화 {g.GuardTimer}초");
+                var gr = Ally(g, CardLibrary.Rose);
+                int s0 = gr.Shield;
+                g.Play(Take(g, "r_valve"));
+                Check((gr.Shield > s0) == (lv >= 30), $"{lv}단계 방호 강화: 카드 사용이 소멸로 셈 = {gr.Shield > s0}");
+
+                // 긴급 의료보급 (리더 스킬): 30단계 부활
+                var k = MakeM(lv);
+                var kr = Ally(k, CardLibrary.Rose);
+                kr.Hp = 0;
+                k.Leader.LeaderCard.OnPlay(k, null);
+                Check(kr.Alive == (lv >= 30), $"{lv}단계 긴급 의료보급 부활 = {kr.Alive}");
+            }
+
+            // 증기 연막 (10단계~) · 아멜칸토 게이지 보호
+            {
+                var b = MakeM(10);
+                var e = b.Enemies.First(x => x.Alive && x.GaugeMax > 0f);
+                foreach (var x in b.Enemies) x.Gauge = 0f;
+                e.Gauge = e.GaugeMax * 0.5f;
+                b.AddToDeck(CardLibrary.CapsuleCard, 1);
+                Top(b, CardLibrary.CapsuleId);
+                b.DrawOne(DrawSource.Natural);
+                Check(Near(e.Gauge / e.GaugeMax, 0.49f, 0.0005f), $"10단계 증기 연막: 게이지 50% → {e.Gauge / e.GaugeMax * 100f:0.##}%");
+
+                var run = RunState.FromIds(new[] { CardLibrary.Rose, CardLibrary.Mari, CardLibrary.Cast }, CardLibrary.Mari);
+                run.Levels[CardLibrary.Mari] = 20;
+                run.FixedEncounter = Encounters.FinalBoss();
+                var f = Battle.CreatePrototype(3, run);
+                f.EnemiesHold = true;
+                var boss = f.Enemies.First(x => x.Rules != null);
+                Check(boss.Rules.GaugeGuard, "아멜칸토 게이지 보호");
+                boss.Gauge = boss.GaugeMax * 0.8f;
+                f.PushGauge(boss, 0.5f);
+                f.FlipGauge(boss);
+                f.AddToDeck(CardLibrary.CapsuleCard, 1);
+                Top(f, CardLibrary.CapsuleId);
+                f.DrawOne(DrawSource.Natural);
+                Check(Near(boss.Gauge / boss.GaugeMax, 0.8f, 0.0005f), $"아멜칸토 게이지가 줄지 않음 ({boss.Gauge / boss.GaugeMax * 100f:0.##}%)");
+                boss.Gauge = boss.GaugeMax * 0.2f;
+                f.FlipGauge(boss);
+                Check(Near(boss.Gauge / boss.GaugeMax, 0.8f, 0.0005f), $"아멜칸토 게이지가 느는 반전은 그대로 ({boss.Gauge / boss.GaugeMax * 100f:0.##}%)");
+            }
+
+            // 30단계 비상 개봉 · 커튼 보호막 이월 (웨이브 1개 전투를 이김)
+            {
+                var run = RunState.FromIds(new[] { CardLibrary.Rose, CardLibrary.Mari, CardLibrary.Cast }, CardLibrary.Mari);
+                run.Levels[CardLibrary.Mari] = 30;
+                run.FixedEncounter = Encounters.Tutorial(50);
+                var b = Battle.CreatePrototype(5, run);
+                b.EnemiesHold = true;
+                b.Cost = 9f;
+                b.Play(Take(b, "m_curtain"));
+                var rose = Ally(b, CardLibrary.Rose);
+                rose.Hp = 1;
+                int caps = InDeck(b, CardLibrary.CapsuleId);
+                foreach (var e in b.Enemies.ToList()) b.DealDamage(e, 999999, DamageType.None, null, fixedDamage: true);
+                for (int i = 0; i < 20 && b.Result == BattleResult.None; i++) b.Tick(0.05f); // 승리 판정은 다음 진행에서
+                Check(b.Result == BattleResult.Victory, $"비상 개봉 시험 전투 승리 ({b.Result}, 웨이브 {b.WaveCount})");
+                Check(caps > 0 && InDeck(b, CardLibrary.CapsuleId) == 0 && rose.Hp > 1, $"30단계 비상 개봉: 남은 캡슐 {caps}장 → {InDeck(b, CardLibrary.CapsuleId)}, 로제타 체력 {rose.Hp}");
+                Check(run.CarriedShield.Count > 0 && run.CarriedShield.Values.All(v => v > 0), $"30단계 커튼 보호막 이월 {run.CarriedShield.Count}명");
+                var next = Battle.CreatePrototype(6, run);
+                Check(next.Allies.All(x => x.Shield > 0 && x.CurtainShield == x.Shield) && run.CarriedShield.Count == 0, "다음 전투 시작 때 커튼 보호막");
             }
         }
 

@@ -1060,6 +1060,9 @@ namespace SteamPunkCard.Battle.View
             }
             if (b.AmpDraw > 0) buffs.Add($"<color=#C6F26B>전파 증폭 +{b.AmpDraw} (다음 노랑 카드 드로우 +{b.AmpDraw})</color>");
             if (b.GuardTimer > 0) buffs.Add($"<color=#8FE3B0>방호 강화{X2(PartyBuff.Guard)} {b.GuardTimer:0.0}s (파생 카드 소멸마다 보호막 {b.GuardShield})</color>");
+            if (b.HeatTimer > 0) buffs.Add($"<color=#8FE3B0>열 차단{X2(PartyBuff.Heat)} {b.HeatTimer:0.0}s (받는 피해 -{b.HeatCutNow * 100f:0.#}%)</color>");
+            if (b.PrepTimer > 0) buffs.Add($"<color=#8FE3B0>처치 준비{X2(PartyBuff.Prep)} {b.PrepTimer:0.0}s (치유증폭 +{b.PrepAmpNow * 100f:0.#}%p)</color>");
+            if (b.AidPending > 0) buffs.Add($"<color=#8FE3B0>응급 처치 (다음 회복 +{b.AidPending})</color>");
             if (b.UpdateTimer > 0) buffs.Add($"<color=#F2C230>기관 최신화{X2(PartyBuff.EngineUpdate)} {b.UpdateTimer:0.0}s (파생 카드 소멸마다 코스트 +{b.UpdateGain:0.##})</color>");
             if (b.DerivativesExhausted > 0 && b.Run.Party.Any(ch => ch.Id == CardLibrary.Cast)) // 카스틸 약점 저격의 피해가 여기에 비례 (2026-12-05)
                 buffs.Add($"<color=#FF9A8A>소멸한 파생 카드 {b.DerivativesExhausted}</color>");

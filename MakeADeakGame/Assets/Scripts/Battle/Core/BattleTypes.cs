@@ -63,7 +63,7 @@ namespace SteamPunkCard.Battle
     /// 오버클럭(로제타) · 불사 연결(이소카) · 완전 수복의 지속 회복(이소카) · 내실 강화 · 잔향 산란 · 임계 가압(스필디)
     /// </summary>
     // 2026-12-05 기본덱 개편: 기관 최신화(로제타) · 방호 강화(마리엔)도 시간제 지속 효과가 됨 (저장 값이 바뀌지 않게 맨 뒤에 추가)
-    public enum PartyBuff { Overclock, Link, FullRepair, Inner, Echo, Critical, EngineUpdate, Guard }
+    public enum PartyBuff { Overclock, Link, FullRepair, Inner, Echo, Critical, EngineUpdate, Guard, Heat, Prep } // Heat · Prep = 마리엔 열 차단 · 처치 준비 (2026-12-09 숙련도)
 
     public class CardDef
     {
@@ -121,6 +121,10 @@ namespace SteamPunkCard.Battle
         public int HandCostMod;         // 손에 있는 동안만 유지되는 코스트 증감
         /// <summary>로제타 압력 조절로 0코스트가 됨 (30단계: 이 카드를 쓰면 코스트 회복). 손에 들어올 때 지움</summary>
         public float TuneRefund;
+        /// <summary>마리엔 응급 준비 30단계로 넣은 캡슐: 발동한 뒤 소멸하지 않고 뽑을 패 맨 아래로 돌아가는 남은 횟수</summary>
+        public int ReturnsLeft;
+        /// <summary>돌아갈 때 보호막이 가장 적은 아군에게 주는 보호막 (강화된 응급 준비 30단계)</summary>
+        public int ReturnShield;
         public float JunkLeft;          // 고철 더미: 손에서 사라질 때까지 남은 시간
         /// <summary>이 카드로 합쳐진 카드들 (이소카 완전 수복 = 연쇄 수복 5장). 합쳐진 동안 그 카드들은 어느 더미에도 없음</summary>
         public List<CardInstance> Fused;
@@ -216,6 +220,10 @@ namespace SteamPunkCard.Battle
         /// <summary>전투원 id → 남은 체력. 전투가 끝날 때 저장하고 다음 전투를 이 체력으로 시작 (없으면 최대 체력).
         /// 보호막은 이어지지 않음. 0이면 파티에서 제외 (다음 전투에 나오지 않고 카드도 덱에 들어가지 않음)</summary>
         public readonly Dictionary<string, int> AllyHp = new Dictionary<string, int>();
+        /// <summary>마리엔 방열 커튼 30단계: 앞 전투에서 남아 다음 전투로 이어지는 커튼 보호막 (전투원 id → 양)</summary>
+        public readonly Dictionary<string, int> CarriedShield = new Dictionary<string, int>();
+        /// <summary>이어지는 보호막이 강화된 커튼에서 나옴 (다음 전투 시작 때 치유증폭을 한 번 더 받음)</summary>
+        public bool CarriedShieldAmp;
 
         public const float ReviveHpRatio = 0.10f;
 
@@ -717,6 +725,8 @@ namespace SteamPunkCard.Battle
         public int MaxHp;
         public int Hp;
         public int Shield;
+        /// <summary>Shield 중 마리엔 방열 커튼으로 얻은 몫 (2026-12-09). 다른 보호막이 다 깎인 뒤에 깎임 (항상 Shield 이하)</summary>
+        public int CurtainShield;
         public CharacterDef Char;
         public readonly List<HealOverTime> Hots = new List<HealOverTime>();
         /// <summary>아군 전용. 콜스틴 방전 회로(파랑): 다음에 받는 피해를 1로 만드는 횟수 (중첩)</summary>
@@ -784,6 +794,8 @@ namespace SteamPunkCard.Battle
         public bool BlockBuffs;
         /// <summary>아군이 받는 회복 · 보호막 감소 비율 (깎는 양 올림)</summary>
         public float RestoreCut;
+        /// <summary>게이지 보호 (2026-12-09): 행동 게이지가 줄어들지 않음 (균열 밀어내기 · 게이지 반전 · 증기 연막 등). 늘어나는 것은 그대로</summary>
+        public bool GaugeGuard;
         /// <summary>자연 드로우 속도 · 자연 코스트 회복 속도에 곱하는 값 (0.5 = 절반)</summary>
         public float NaturalSpeedMul = 1f;
         /// <summary>손패 소멸 경고 글자가 떠 있는 시간(초)</summary>

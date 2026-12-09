@@ -75,8 +75,26 @@ namespace SteamPunkCard.Battle
         /// <summary>로제타 기관 최신화: 남은 시간. 이 동안 파생 카드가 소멸할 때마다 코스트 UpdateGain 회복</summary>
         public float UpdateTimer;
         public bool UpdateEpi;
-        /// <summary>방호 강화: 파생 카드 1장이 소멸할 때 모든 아군이 얻는 보호막 (10, 강화 15. 효과 확장이면 2배)</summary>
-        public int GuardShield => (GuardEpi ? CardLibrary.GuardShieldEpi : CardLibrary.GuardShieldBase) * (IsAmplified(PartyBuff.Guard) ? 2 : 1);
+        /// <summary>방호 강화: 파생 카드 1장이 소멸할 때 모든 아군이 얻는 보호막 (마리엔 단계별, 5단계 10 · 강화 15. 효과 확장이면 2배)</summary>
+        public int GuardShield => MarienProf.GuardShield(MariLevel, GuardEpi) * (IsAmplified(PartyBuff.Guard) ? 2 : 1);
+
+        // ───────── 마리엔 숙련도 (2026-12-09, MarienProf) ─────────
+        /// <summary>마리엔의 숙련도 단계. 여정에 숙련도가 없으면 5 (= 지금 수치)</summary>
+        public int MariLevel => Run.LevelOf(CardLibrary.Mari);
+        /// <summary>방열 커튼 열 차단: 남은 시간 · 받는 피해 감소율 (효과 확장이면 2배)</summary>
+        public float HeatTimer, HeatPct;
+        public float HeatCutNow => HeatTimer > 0f ? Math.Min(1f, HeatPct * (IsAmplified(PartyBuff.Heat) ? 2f : 1f)) : 0f;
+        /// <summary>응급 준비 처치 준비: 남은 시간 · 치유증폭에 더하는 비율 (효과 확장이면 2배)</summary>
+        public float PrepTimer, PrepPct;
+        public float PrepAmpNow => PrepTimer > 0f ? PrepPct * (IsAmplified(PartyBuff.Prep) ? 2f : 1f) : 0f;
+        /// <summary>응급 준비 응급 처치: 아군이 받는 다음 회복 1번에 더할 양 (쌓임)</summary>
+        public int AidPending;
+        /// <summary>긴급 의료보급이 캡슐을 가져오는 중일 때 캡슐 회복 · 보호막 배율 (15단계 1.5 · 25단계 2)</summary>
+        float kitFetchMul = 1f;
+        /// <summary>이번 전투에서 강화된 방열 커튼을 썼음 (30단계: 다음 전투로 이어진 보호막이 치유증폭을 한 번 더 받음)</summary>
+        public bool CurtainEpiUsed;
+        /// <summary>전투가 끝날 때 남은 캡슐을 터뜨리는 중 (비상 개봉, 30단계)</summary>
+        bool emergencyOpening;
         /// <summary>기관 최신화: 파생 카드 1장이 소멸할 때 회복하는 코스트 (0.25, 강화 0.5. 효과 확장이면 2배)</summary>
         public float UpdateGain => RosettaProf.UpdateGain(RoseLevel, UpdateEpi) * (IsAmplified(PartyBuff.EngineUpdate) ? 2f : 1f);
 
@@ -238,6 +256,19 @@ namespace SteamPunkCard.Battle
                 for (int i = 0; i < b.Run.CurseCount; i++) b.Deck.Add(b.NewInstance(CardLibrary.Curse, Zone.Deck));
             b.ShuffleList(b.Deck);
 
+            // 마리엔 방열 커튼 30단계: 앞 전투에서 남은 커튼 보호막이 이어짐. 강화된 커튼이었으면 치유증폭을 한 번 더 받음 (올림)
+            if (b.Run.CarriedShield.Count > 0)
+            {
+                foreach (var a in b.Allies)
+                {
+                    if (a.Char == null || !b.Run.CarriedShield.TryGetValue(a.Char.Id, out int keep) || keep <= 0) continue;
+                    if (b.Run.CarriedShieldAmp) keep += (int)Math.Ceiling(keep * b.MarienAmpRate(a, true) - 0.0001);
+                    a.Shield += keep;
+                    a.CurtainShield += keep;
+                }
+                b.Run.CarriedShield.Clear();
+            }
+
             if (b.Run.HasEquips) // 장비 (역류 가압기): 전투 시작 시 현재 체력을 잃음 (내림, 1 아래로는 내려가지 않음)
                 foreach (var a in b.Allies)
                 {
@@ -308,7 +339,8 @@ namespace SteamPunkCard.Battle
             if (r.BlockBuffs)
             {
                 bool any = ActivePartyBuffs().Count > 0 || Allies.Any(a => a.Hots.Count > 0);
-                OverclockTimer = LinkTimer = InnerTimer = EchoTimer = CriticalTimer = GuardTimer = UpdateTimer = 0f;
+                OverclockTimer = LinkTimer = InnerTimer = EchoTimer = CriticalTimer = GuardTimer = UpdateTimer = HeatTimer = PrepTimer = 0f;
+                HeatPct = PrepPct = 0f;
                 InnerEpi = EchoEpi = CriticalEpi = GuardEpi = UpdateEpi = false;
                 amplified.Clear();
                 foreach (var a in Allies) a.Hots.Clear();
@@ -316,7 +348,7 @@ namespace SteamPunkCard.Battle
             }
             if (r.RestoreCut > 0f)
                 foreach (var a in Allies)
-                    if (a.Shield > 0) a.Shield = BossRules.Cut(a.Shield, r.RestoreCut);
+                    if (a.Shield > 0) { a.Shield = BossRules.Cut(a.Shield, r.RestoreCut); a.CurtainShield = Math.Min(a.CurtainShield, a.Shield); }
             if (r.DiscardCooldown > 0f && DiscardCooldown > r.DiscardCooldown)
                 DiscardCooldown = DiscardCooldownTotal = r.DiscardCooldown;
         }
@@ -903,6 +935,8 @@ namespace SteamPunkCard.Battle
             if (TickBuffTimer(ref CriticalTimer, dt)) { CriticalEpi = false; amplified.Remove(PartyBuff.Critical); Toast?.Invoke("임계 가압 종료"); }
             if (TickBuffTimer(ref GuardTimer, dt)) { GuardEpi = false; amplified.Remove(PartyBuff.Guard); Toast?.Invoke("방호 강화 종료"); }
             if (TickBuffTimer(ref UpdateTimer, dt)) { UpdateEpi = false; amplified.Remove(PartyBuff.EngineUpdate); Toast?.Invoke("기관 최신화 종료"); }
+            if (TickBuffTimer(ref HeatTimer, dt)) { HeatPct = 0f; amplified.Remove(PartyBuff.Heat); Toast?.Invoke("열 차단 종료"); }
+            if (TickBuffTimer(ref PrepTimer, dt)) { PrepPct = 0f; amplified.Remove(PartyBuff.Prep); Toast?.Invoke("처치 준비 종료"); }
 
             // 지속 회복 (연쇄 수복 · 완전 수복). 카드가 건 회복이라 잔향 산란의 추가 발동 대상
             bool partyHotAmp = IsAmplified(PartyBuff.FullRepair);
@@ -1161,6 +1195,10 @@ namespace SteamPunkCard.Battle
             if (gear && Time < Equipment.EarlyGuardSeconds) equipCut += EquipParty(q => q.EarlyGuardPct);
             if (equipCut > 0f) dmg -= (int)Math.Floor(dmg * Math.Min(Equipment.DamageTakenCap, equipCut));
 
+            // 마리엔 방열 커튼 열 차단 (10단계~): 모든 아군 받는 피해 감소. 줄어든 피해는 올림 (2026-12-09 사용자)
+            float heat = HeatCutNow;
+            if (heat > 0f && dmg > 0) dmg = (int)Math.Ceiling(dmg * (1f - heat) - 0.0001f);
+
             // 콜스틴 방전 회로(파랑): 이번에 받는 피해가 1이 됨 (1회 소모). 막은 양은 콜스틴의 보호막 기여로 기록
             if (t.Barrier > 0)
             {
@@ -1272,6 +1310,7 @@ namespace SteamPunkCard.Battle
         {
             int absorbed = Math.Min(t.Shield, dmg);
             t.Shield -= absorbed;
+            t.CurtainShield = Math.Min(t.CurtainShield, t.Shield); // 커튼 보호막은 다른 보호막이 다 깎인 뒤에 깎임
             t.Hp = Math.Max(0, t.Hp - (dmg - absorbed));
         }
 
@@ -1297,6 +1336,7 @@ namespace SteamPunkCard.Battle
             }
             if (Result == BattleResult.None) return;
             if (Result == BattleResult.Victory && Run.HasEquips) EquipOnVictory();
+            if (Result == BattleResult.Victory) MarienOnVictory(); // 비상 개봉 · 커튼 보호막 이월 (30단계)
             foreach (var a in Allies) Run.AllyHp[a.Char.Id] = a.Hp; // 다음 전투는 깎인 체력에서 시작
             // 비스티 패시브 접목광: 전투가 끝나면 남은 [연료] 30당 [접목] +1 (최대 2). 비스티가 파티에 있으면 쓰러져 있어도
             // (2026-11-20, 11-21: 최대 2 → 1 → 다시 2. 같은 날 연료 3배에 맞춰 10당 → 30당)
@@ -1555,8 +1595,14 @@ namespace SteamPunkCard.Battle
         /// </summary>
         CardInstance BurstOnDraw(CardInstance c, int times)
         {
-            c.Zone = Zone.Exhausted;
-            Exhausted.Add(c);
+            // 마리엔 응급 준비 30단계: 이 카드로 넣은 캡슐은 소멸하지 않고 뽑을 패 맨 아래로 1번 돌아감 (돌아갈 때는 소멸로 세지 않음)
+            bool returning = c.ReturnsLeft > 0;
+            if (returning) c.Zone = Zone.Limbo;
+            else
+            {
+                c.Zone = Zone.Exhausted;
+                Exhausted.Add(c);
+            }
             CardBurst?.Invoke(c);
             string owner = c.Def.Owner;
             sources.Push(owner);
@@ -1567,8 +1613,18 @@ namespace SteamPunkCard.Battle
                 cardFrameDepth = sources.Count; // 발동도 카드 효과 (잔향 산란 대상)
                 try { for (int i = 0; i < times; i++) c.Def.OnDrawn(this, c); }
                 finally { cardFrameDepth = savedFrame; }
-                OnDerivativeExhausted();
-                ReplayDerivative(c, true); // 기관 최신화 30단계
+                if (returning)
+                {
+                    c.ReturnsLeft--;
+                    c.Zone = Zone.Deck;
+                    Deck.Add(c); // 맨 아래
+                    if (c.ReturnShield > 0) AddShield(AliveAllies().OrderBy(a => a.Shield).FirstOrDefault(), c.ReturnShield); // 강화 후 30단계
+                }
+                else
+                {
+                    OnDerivativeExhausted();
+                    ReplayDerivative(c, true); // 기관 최신화 30단계
+                }
                 if (Leader != null) ReduceLeaderCooldown(Leader.LeaderReducePerCardPlayed); // 로제타 리더: 사용한 카드 1장당
                 if (Run.HasEquips) EquipOnCapsuleBurst(owner); // 연동 급지기: 터진 것도 1장 쓴 것으로 셈 (2026-12-02 캡슐, 12-05 뽑히면 발동하는 카드 전부)
                 int draws = c.Def.DrawnDraws * times;
@@ -1658,12 +1714,49 @@ namespace SteamPunkCard.Battle
                 if (Leader != null) ReduceLeaderCooldown(RosettaProf.UpdateLeaderCut(RoseLevel, UpdateEpi)); // 기관 최신화 25단계
             }
             if (GuardTimer > 0f)
+                for (int i = MarienProf.GuardPerExhaust(MariLevel, GuardEpi); i > 0; i--) GuardPulse(); // 강화 후 30단계: 2번으로 셈
+        }
+
+        /// <summary>
+        /// 방호 강화 1번 발동: 모든 아군 보호막 GuardShield. 마리엔 단계별로 체력 비율이 가장 낮은 아군은 회복(10단계~) · 보호막 배율(15단계~).
+        /// 효과 확장이면 보호막 · 회복 2배
+        /// </summary>
+        void GuardPulse()
+        {
+            int lv = MariLevel;
+            sources.Push(CardLibrary.Mari); // 방호 강화는 마리엔 기여
+            try
             {
-                sources.Push(CardLibrary.Mari); // 방호 강화 보호막은 마리엔 기여
+                var alive = AliveAllies().ToList();
+                var hurt = alive.OrderBy(a => a.HpRatio).FirstOrDefault();
+                int heal = MarienProf.GuardHeal(lv, GuardEpi) * (IsAmplified(PartyBuff.Guard) ? 2 : 1);
+                if (heal > 0 && hurt != null) Heal(hurt, heal);
                 int shield = GuardShield;
-                foreach (var a in AliveAllies()) AddShield(a, shield);
-                sources.Pop();
+                float focus = MarienProf.GuardFocus(lv, GuardEpi);
+                foreach (var a in alive) AddShield(a, a == hurt && focus > 1f ? (int)Math.Ceiling(shield * focus - 0.0001f) : shield);
             }
+            finally { sources.Pop(); }
+        }
+
+        /// <summary>
+        /// 카드를 손에서 쓴 뒤 (효과가 끝난 다음): 마리엔 패시브 10단계~ 마리엔의 카드면 [구급 캡슐] 생성 (리더 스킬은 아님),
+        /// 방호 강화 30단계 지속 중이면 카드 사용도 소멸 1번으로 셈 (방호 강화 효과에만)
+        /// </summary>
+        void MarienAfterPlay(CardDef used)
+        {
+            if (used == null) return;
+            int lv = MariLevel;
+            if (used.Owner == CardLibrary.Mari && !used.IsDerivative && HasCharacter(CardLibrary.Mari))
+            {
+                int n = MarienProf.PassiveCapsules(lv);
+                if (n > 0)
+                {
+                    sources.Push(CardLibrary.Mari);
+                    try { AddToDeck(CardLibrary.CapsuleCard, n); }
+                    finally { sources.Pop(); }
+                }
+            }
+            if (GuardTimer > 0f && MarienProf.GuardCountsCards(lv)) GuardPulse();
         }
 
         /// <summary>마리엔 방호 강화 (2026-12-05: 횟수제 → 시간제): seconds초 동안 파생 카드가 소멸할 때마다 모든 아군 보호막. 이미 걸려 있으면 남은 시간이 더 긴 쪽</summary>
@@ -1868,6 +1961,7 @@ namespace SteamPunkCard.Battle
                 if (refund) GainCost(1);
                 if (tuneRefund > 0f) { sources.Push(CardLibrary.Rose); GainCost(tuneRefund); sources.Pop(); }
                 if (c.Def.Owner == CardLibrary.Spil) RenewPartyBuffs(); // 스필디 패시브 기간 갱신: 카드 효과가 끝난 뒤
+                MarienAfterPlay(c.Def); // 마리엔 패시브 캡슐 생성 (10단계~) · 방호 강화 30단계 (카드 사용도 소멸로 셈)
             }
             finally { cardFrameDepth = savedFrame; }
             if (Run.HasEquips && !c.Def.IsDerivative && !c.Def.IsCurse) EquipOnCardPlayed(c.Def.Owner);
@@ -2192,16 +2286,19 @@ namespace SteamPunkCard.Battle
             DeckInsertOverride != null ? Math.Max(0, Math.Min(Deck.Count, DeckInsertOverride(def))) : Rng.Next(Deck.Count + 1);
 
         /// <summary>파생 카드를 뽑을 패의 무작위 위치에 넣음 (전투가 끝나면 사라짐)</summary>
-        public void AddToDeck(CardDef def, int count)
+        public List<CardInstance> AddToDeck(CardDef def, int count)
         {
+            var added = new List<CardInstance>();
             for (int i = 0; i < count; i++)
             {
                 var c = NewInstance(def, Zone.Deck);
                 Deck.Insert(DeckInsertIndex(def), c);
+                added.Add(c);
                 var s = SrcStats;
                 if (s != null) s.Generated++;
             }
             if (count > 0) Toast?.Invoke($"{def.Name} {count}장을 뽑을 패에 넣음");
+            return added;
         }
 
         /// <summary>손에 있는 카드 1장을 뽑을 패 맨 위로 되돌림 (신호 교신 강화). 손에 없으면 (합쳐짐 · 넘쳐서 버린 패로 감) false.
@@ -2368,7 +2465,7 @@ namespace SteamPunkCard.Battle
             ApplyDamage(t, dmg);
             // 균열 상태에서 약점(타격)으로 맞으면 행동 게이지가 최대치의 20%만큼 밀림 (0 아래로는 안 내려감)
             if (weak && cracked && type == DamageType.Blunt && t.GaugeMax > 0f)
-                t.Gauge = Math.Max(0f, t.Gauge - t.GaugeMax * BattleConfig.CrackWeakGaugeLoss);
+                PushGauge(t, BattleConfig.CrackWeakGaugeLoss);
             // 동결 상태에서 약점(참격)으로 맞으면 동결이 깨짐 (파쇄)
             if (weak && frozen && type == DamageType.Slash) { t.Statuses.Remove(Status.Freeze); UnitNote?.Invoke(t, "파쇄"); }
             // 감전 상태에서 약점(관통)으로 맞으면 적 줄에서 바로 옆 적에게 감전이 옮음 (남은 시간 그대로)
@@ -2437,12 +2534,14 @@ namespace SteamPunkCard.Battle
             if (u == null || !u.Alive) return;
             int written = amount; // 카드에 적힌 회복량 (잔향 산란은 이 값의 30%로 한 번 더)
             amount += RecycleBonus;
+            // 마리엔 응급 준비 응급 처치 (6단계~): 아군이 받는 다음 회복 1번에 쌓아 둔 양을 더함 (치유증폭 전)
+            if (!u.IsEnemy && AidPending > 0 && amount > 0) { amount += AidPending; AidPending = 0; }
             // 장비 (응급 수복 키트): 착용자의 효과로 주는 회복량 증가 (올림). 회복 전이는 제외
             if (!transfer && Run.HasEquips && Src != null && HasCharacter(Src))
                 amount += (int)Math.Ceiling(amount * Run.EquipSum(Src, e => e.HealPct));
-            // 마리엔 패시브 증기식 치유증폭: 받는 회복량 25%(올림) 증가. 불사 연결(+50%)보다 먼저 적용
+            // 마리엔 패시브 증기식 치유증폭: 받는 회복량 증가 (올림, 5단계 25%). 불사 연결(+50%)보다 먼저 적용
             int baseAmount = amount;
-            int marienBonus = HasCharacter(CardLibrary.Mari) ? (int)Math.Ceiling(amount * 0.25) : 0;
+            int marienBonus = !u.IsEnemy ? (int)Math.Ceiling(amount * MarienAmpRate(u, false) - 0.0001) : 0;
             amount += marienBonus;
             if (LinkTimer > 0f) amount += (int)Math.Ceiling(amount * (IsAmplified(PartyBuff.Link) ? 1.0 : 0.5)); // 불사 연결: 받는 회복량 50%(올림) 증가 (효과 확장이면 100%)
             var rules = u.IsEnemy ? null : Rules;
@@ -2462,6 +2561,12 @@ namespace SteamPunkCard.Battle
             if (who != null) who.Heal += heal - marienShare;
             if (marienShare > 0) Stats.Of(CardLibrary.Mari).Heal += marienShare;
             int over = amount - heal;
+            // 마리엔 패시브 30단계 생명 증폭: 넘친 회복의 25%(올림)만큼 그 전투 동안 최대 체력 증가 (이소카 · 루시프의 보호막 전환과 따로)
+            if (over > 0 && !u.IsEnemy && HasCharacter(CardLibrary.Mari))
+            {
+                float boost = MarienProf.LifeBoost(MariLevel);
+                if (boost > 0f) u.MaxHp += (int)Math.Ceiling(over * boost - 0.0001);
+            }
             int toShield = 0;
             // 과잉 수복: 이소카 패시브. 넘친 회복이 전부 보호막이 됨 (상한 없음, 2026-11-20)
             if (over > 0 && HasCharacter(CardLibrary.Iso))
@@ -2506,8 +2611,159 @@ namespace SteamPunkCard.Battle
         {
             if (e == null || !e.Alive || e.GaugeMax <= 0f) return;
             float before = e.Gauge / e.GaugeMax;
-            e.Gauge = Math.Max(0f, Math.Min(e.GaugeMax, e.GaugeMax - e.Gauge));
+            float flipped = Math.Max(0f, Math.Min(e.GaugeMax, e.GaugeMax - e.Gauge));
+            if (flipped < e.Gauge && GaugeGuarded(e)) return; // 게이지 보호 (아멜칸토): 줄어드는 반전만 막음, 늘어나는 반전은 그대로
+            e.Gauge = flipped;
             UnitNote?.Invoke(e, $"게이지 반전 {before * 100f:0}% → {e.Gauge / e.GaugeMax * 100f:0}%");
+        }
+
+        /// <summary>게이지 보호 (2026-12-09 아멜칸토): 행동 게이지가 줄어들지 않음 (늘어나는 것은 괜찮음). 막히면 알리고 true</summary>
+        bool GaugeGuarded(Unit e)
+        {
+            if (e?.Rules == null || !e.Rules.GaugeGuard) return false;
+            UnitNote?.Invoke(e, "게이지 보호");
+            return true;
+        }
+
+        /// <summary>적의 행동 게이지를 최대치의 fraction만큼 밀어냄 (0 아래로는 안 내려감). 게이지 보호(아멜칸토)면 아무 일도 없음</summary>
+        public void PushGauge(Unit e, float fraction)
+        {
+            if (e == null || !e.Alive || e.GaugeMax <= 0f || fraction <= 0f || GaugeGuarded(e)) return;
+            e.Gauge = Math.Max(0f, e.Gauge - e.GaugeMax * fraction);
+        }
+
+        // ───────── 마리엔 숙련도 효과 (2026-12-09, MarienProf) ─────────
+        /// <summary>
+        /// 이 아군이 받는 회복(shield면 보호막)에 붙는 치유증폭 비율. 마리엔이 살아 있어야 함. 보호막은 5단계(시그니처)부터.
+        /// 증폭률 + 처치 준비, 위급 증폭(15단계~)이면 합친 값의 2배
+        /// </summary>
+        float MarienAmpRate(Unit u, bool shield)
+        {
+            if (u == null || u.IsEnemy || !HasCharacter(CardLibrary.Mari)) return 0f;
+            int lv = MariLevel;
+            if (shield && !MarienProf.AmpShields(lv)) return 0f;
+            float rate = MarienProf.Amp(lv) + PrepAmpNow;
+            float below = MarienProf.CriticalBelow(lv);
+            if (below > 0f && u.HpRatio < below) rate *= 2f;
+            return rate;
+        }
+
+        /// <summary>
+        /// [구급 캡슐] 1장의 효과 (뽑혀서 발동 · 긴급 의료보급으로 가져옴 · 비상 개봉): 체력 비율이 가장 낮은 아군 회복,
+        /// 모두 가득이면 보호막이 가장 적은 아군 보호막. 15단계~ 두 번째 대상, 10단계~ 증기 연막 (다음에 행동할 적의 게이지 감소)
+        /// </summary>
+        public void CapsuleBurst()
+        {
+            int lv = MariLevel;
+            int heal = (int)Math.Ceiling(MarienProf.CapsuleHeal(lv) * kitFetchMul - 0.0001f);
+            int shield = (int)Math.Ceiling(MarienProf.CapsuleShield(lv) * kitFetchMul - 0.0001f);
+            float second = MarienProf.SecondTarget(lv);
+            var hurt = AliveAllies().Where(a => a.Hp < a.MaxHp).OrderBy(a => a.HpRatio).ToList();
+            if (hurt.Count > 0)
+            {
+                Heal(hurt[0], heal);
+                if (second > 0f)
+                {
+                    if (hurt.Count > 1) Heal(hurt[1], (int)Math.Ceiling(heal * second - 0.0001f));
+                    else AddShield(AliveAllies().Where(a => a != hurt[0]).OrderBy(a => a.Shield).FirstOrDefault(), (int)Math.Ceiling(shield * second - 0.0001f));
+                }
+            }
+            else
+            {
+                var byShield = AliveAllies().OrderBy(a => a.Shield).ToList();
+                if (byShield.Count > 0) AddShield(byShield[0], shield);
+                if (second > 0f && byShield.Count > 1) AddShield(byShield[1], (int)Math.Ceiling(shield * second - 0.0001f));
+            }
+            float smoke = MarienProf.Smoke(lv);
+            if (smoke > 0f && !emergencyOpening) PushGauge(HighestGaugeEnemy(), smoke);
+        }
+
+        /// <summary>긴급 의료보급: 뽑을 패의 캡슐을 전부 가져옴 (15단계~ 가져온 캡슐 배율). 가져온 장수를 돌려줌</summary>
+        public int FetchCapsulesForKit()
+        {
+            float saved = kitFetchMul;
+            kitFetchMul = MarienProf.KitCapsuleMul(MariLevel);
+            try { return FetchAllFromDeck(d => d.Id == CardLibrary.CapsuleId); }
+            finally { kitFetchMul = saved; }
+        }
+
+        /// <summary>긴급 의료보급 30단계: 쓰러진 아군을 모두 최대 체력의 pct(올림)로 일으킴. 그 아군의 카드는 덱에 그대로 있어서 다시 쓸 수 있게 됨</summary>
+        public int ReviveAll(float pct)
+        {
+            if (pct <= 0f) return 0;
+            int n = 0;
+            foreach (var a in Allies)
+            {
+                if (a.Alive || a.Char == null) continue;
+                a.Hp = Math.Max(1, (int)Math.Ceiling(a.MaxHp * pct - 0.0001f));
+                a.Shield = a.CurtainShield = 0;
+                a.Statuses.Clear();
+                n++;
+                UnitNote?.Invoke(a, "부활");
+                Healed?.Invoke(a, a.Hp, 0);
+            }
+            if (n > 0) Toast?.Invoke($"긴급 의료보급: 쓰러진 아군 {n}명이 일어남");
+            return n;
+        }
+
+        /// <summary>방열 커튼 열 차단 (10단계~): seconds초 동안 모든 아군 받는 피해 감소. 다시 걸면 큰 쪽 · 긴 쪽 (늘어나지 않음)</summary>
+        public void StartHeat(float seconds, float pct)
+        {
+            if (pct <= 0f || BlockBuff("열 차단")) return;
+            HeatTimer = Math.Max(HeatTimer, seconds);
+            HeatPct = Math.Max(HeatPct, pct);
+            Toast?.Invoke($"열 차단: {HeatTimer:0}초 동안 모든 아군 받는 피해 -{HeatCutNow * 100f:0.#}%");
+            OnPartyBuffGained(1);
+        }
+
+        /// <summary>응급 준비 처치 준비 (10단계~): seconds초 동안 치유증폭 + pct. 다시 걸면 큰 쪽 · 긴 쪽 (늘어나지 않음)</summary>
+        public void StartPrep(float seconds, float pct)
+        {
+            if (pct <= 0f || BlockBuff("처치 준비")) return;
+            PrepTimer = Math.Max(PrepTimer, seconds);
+            PrepPct = Math.Max(PrepPct, pct);
+            Toast?.Invoke($"처치 준비: {PrepTimer:0}초 동안 치유증폭 +{PrepAmpNow * 100f:0.#}%p");
+            OnPartyBuffGained(1);
+        }
+
+        /// <summary>
+        /// 승리로 끝난 전투 (CheckEnd): 구급 캡슐 30단계 비상 개봉 = 뽑을 패에 남은 캡슐이 모두 발동 (대신 뽑기 · 소멸 효과 없음),
+        /// 방열 커튼 30단계 = 남은 커튼 보호막을 다음 전투로
+        /// </summary>
+        void MarienOnVictory()
+        {
+            int lv = MariLevel;
+            if (MarienProf.EmergencyOpen(lv) && HasCharacter(CardLibrary.Mari))
+            {
+                var left = Deck.Where(c => c.Def.Id == CardLibrary.CapsuleId).ToList();
+                if (left.Count > 0)
+                {
+                    emergencyOpening = true;
+                    sources.Push(CardLibrary.Mari);
+                    try
+                    {
+                        foreach (var c in left)
+                        {
+                            Deck.Remove(c);
+                            c.Zone = Zone.Exhausted;
+                            Exhausted.Add(c);
+                            CapsuleBurst();
+                        }
+                    }
+                    finally { sources.Pop(); emergencyOpening = false; }
+                    Toast?.Invoke($"비상 개봉: 남은 [구급 캡슐] {left.Count}장 발동");
+                }
+            }
+            Run.CarriedShield.Clear();
+            if (MarienProf.CurtainCarry(lv))
+            {
+                foreach (var a in Allies)
+                {
+                    int keep = Math.Min(a.CurtainShield, a.Shield);
+                    if (a.Alive && keep > 0 && a.Char != null) Run.CarriedShield[a.Char.Id] = keep;
+                }
+                Run.CarriedShieldAmp = CurtainEpiUsed;
+            }
         }
 
         /// <summary>이소카 회복 전이: 한 번의 효과(카드 1장, 리더 스킬, 지속 회복 1틱)에서 아군이 회복한 양 합계의 1/4(올림)을 이소카가 추가로 회복</summary>
@@ -2564,6 +2820,8 @@ namespace SteamPunkCard.Battle
                 case PartyBuff.Critical: return CriticalTimer;
                 case PartyBuff.EngineUpdate: return UpdateTimer;
                 case PartyBuff.Guard: return GuardTimer;
+                case PartyBuff.Heat: return HeatTimer;
+                case PartyBuff.Prep: return PrepTimer;
                 default:
                     float max = 0f;
                     foreach (var a in Allies)
@@ -2588,6 +2846,8 @@ namespace SteamPunkCard.Battle
                 case PartyBuff.Critical: CriticalTimer = Math.Max(CriticalTimer, seconds); break;
                 case PartyBuff.EngineUpdate: UpdateTimer = Math.Max(UpdateTimer, seconds); break;
                 case PartyBuff.Guard: GuardTimer = Math.Max(GuardTimer, seconds); break;
+                case PartyBuff.Heat: HeatTimer = Math.Max(HeatTimer, seconds); break;
+                case PartyBuff.Prep: PrepTimer = Math.Max(PrepTimer, seconds); break;
                 default:
                     foreach (var a in Allies)
                     {
@@ -2619,6 +2879,8 @@ namespace SteamPunkCard.Battle
                 case PartyBuff.Echo: return "잔향 산란";
                 case PartyBuff.EngineUpdate: return "기관 최신화";
                 case PartyBuff.Guard: return "방호 강화";
+                case PartyBuff.Heat: return "열 차단";
+                case PartyBuff.Prep: return "처치 준비";
                 default: return "임계 가압";
             }
         }
@@ -2752,13 +3014,14 @@ namespace SteamPunkCard.Battle
             return n;
         }
 
-        public void AddShield(Unit u, int amount)
+        /// <param name="curtain">마리엔 방열 커튼의 보호막: 다른 보호막이 다 깎인 뒤에 깎이고, 30단계면 다음 전투로 이어짐</param>
+        public void AddShield(Unit u, int amount, bool curtain = false)
         {
             if (u == null || !u.Alive) return;
             int written = amount;
             amount += RecycleBonus;
-            // 마리엔 패시브 증기식 치유증폭: 아군이 받는 보호막도 25%(올림) 증가 (2026-11-20 추가). 늘어난 몫은 마리엔 기여
-            int marienBonus = !u.IsEnemy && HasCharacter(CardLibrary.Mari) ? (int)Math.Ceiling(amount * 0.25) : 0;
+            // 마리엔 패시브 증기식 치유증폭: 아군이 받는 보호막도 증가 (올림, 5단계 시그니처부터, 2026-11-20 추가). 늘어난 몫은 마리엔 기여
+            int marienBonus = !u.IsEnemy ? (int)Math.Ceiling(amount * MarienAmpRate(u, true) - 0.0001) : 0;
             var rules = u.IsEnemy ? null : Rules;
             if (rules != null && rules.RestoreCut > 0f) // 최종 보스 (아멜칸토): 아군이 받는 보호막 50%(올림) 감소
             {
@@ -2769,6 +3032,7 @@ namespace SteamPunkCard.Battle
                 if (left <= 0) { UnitNote?.Invoke(u, "보호막 차단"); return; }
             }
             u.Shield += amount + marienBonus;
+            if (curtain) u.CurtainShield += amount + marienBonus;
             var who = creditOverride != null ? Stats.Of(creditOverride) : SrcStats;
             if (who != null) who.Shield += amount;
             if (marienBonus > 0) Stats.Of(CardLibrary.Mari).Shield += marienBonus;

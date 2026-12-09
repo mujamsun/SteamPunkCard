@@ -153,6 +153,7 @@ namespace SteamPunkCard.Battle
             var rules = new BossRules
             {
                 HandCostUp = 2, StatusImmune = true, DamageTakenCut = FinalDamageCut, BlockBuffs = true, RestoreCut = 0.5f, NaturalSpeedMul = FinalNaturalSpeed,
+                GaugeGuard = true, // 2026-12-09 사용자: 행동 게이지 보호 (줄어들지 않음, 늘어나는 것은 괜찮음)
                 PurgeWarn = 2f, PurgeDelay = 1f, PurgeHealPct = FinalPurgeHealPct,
                 DiscardCooldown = FinalDiscardCooldown, // 버리기 명령 쿨다운 30초 → 10초 (손패 소멸 대응용)
             };
