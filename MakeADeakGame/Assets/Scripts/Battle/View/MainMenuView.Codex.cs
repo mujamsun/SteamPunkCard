@@ -28,7 +28,7 @@ namespace SteamPunkCard.Battle.View
 
             // 왼쪽: 전투원 목록
             const float lw = 340f, rowH = 84f, rowGap = 6f;
-            MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880));
+            Ornate.Tag(MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880)), "codex.list");
             var list = MenuKit.Scroll("CharacterList", root, new Vector2(68, 68), new Vector2(lw - 16, 864), out var lbody);
             for (int i = 0; i < roster.Count; i++)
             {
@@ -147,7 +147,7 @@ namespace SteamPunkCard.Battle.View
 
             // 누른 카드의 설명
             const float px = 1260f, pw = 600f, ph = 740f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
+            var panel = Ornate.Tag(MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph)), "codex.detail");
             string tag;
             if (sel.IsDerivative) tag = $"<color={MenuKit.Text2Hex}>카드 효과로 만들어지는 카드 · 전투가 끝나면 사라져요</color>";
             else if (sel.Id == ch.BasicCardId) tag = $"<color={MenuKit.AccentHex}>기본 카드 · 처음부터 {sel.Copies}장을 들고 시작</color>";
@@ -193,7 +193,7 @@ namespace SteamPunkCard.Battle.View
 
             // 누른 장비의 설명
             const float px = 1280f, pw = 580f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, viewH));
+            var panel = Ornate.Tag(MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, viewH)), "codex.equip");
             if (sel == null) return;
             var info = UIKit.Rect("Info", panel);
             UIKit.Stretch(info);

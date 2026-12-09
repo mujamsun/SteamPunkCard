@@ -316,6 +316,7 @@ namespace SteamPunkCard.Battle.View
             }
             // 패널은 dim의 자식이 아니라 형제: 창 안을 누른 것이 바깥(닫기)으로 올라가지 않게
             var panel = UIKit.Img("Panel", holder, UIKit.RoundRect, Surface, true);
+            Ornate.Tag(panel, "sheet:" + title);
             panel.raycastTarget = true;
             UIKit.Place(panel.rectTransform, new Vector2(960, 540), size);
             UIKit.Hairline(panel);

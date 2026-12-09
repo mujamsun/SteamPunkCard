@@ -173,7 +173,7 @@ namespace SteamPunkCard.Battle.View
             // 대표 기능: 전투 진입 (칸 전체가 버튼)
             var p = Sel;
             const float hw = 1140f, hh = 790f;
-            var hero = MenuKit.Tile(root, new Vector2(MenuKit.Margin, 100), new Vector2(hw, hh), MenuKit.Surface, () => Go(Page.Entry));
+            var hero = Ornate.Tag(MenuKit.Tile(root, new Vector2(MenuKit.Margin, 100), new Vector2(hw, hh), MenuKit.Surface, () => Go(Page.Entry)), "hub.hero");
             MenuKit.Label(hero, "선택한 파티", MenuKit.Caption, MenuKit.Text2, new Vector2(48, hh - 56), new Vector2(600, 24));
             MenuKit.Label(hero, MenuKit.Escape(p.name), MenuKit.Title, MenuKit.Text, new Vector2(48, hh - 100), new Vector2(900, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
 
@@ -241,7 +241,7 @@ namespace SteamPunkCard.Battle.View
                 string id = Tutorials.All[i];
                 var pos = new Vector2(MenuKit.Margin + (i % 2) * (tw + gap), 470f - (i / 2) * (th + gap));
                 bool done = Tutorials.IsDone(id);
-                var tile = MenuKit.Tile(root, pos, new Vector2(tw, th), MenuKit.Surface, () => StartTutorial(id));
+                var tile = Ornate.Tag(MenuKit.Tile(root, pos, new Vector2(tw, th), MenuKit.Surface, () => StartTutorial(id)), "tut." + i);
                 MenuKit.Label(tile, $"{i + 1}", 60, MenuKit.Text3, new Vector2(44, th - 70), new Vector2(80, 70), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Label(tile, Tutorials.Title(id), MenuKit.Title, MenuKit.Text, new Vector2(120, th - 66), new Vector2(tw - 300, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Label(tile, done ? "✔ 완료" : i == 0 ? "처음이라면 여기부터" : "", MenuKit.Caption, done ? UIKit.Hex(0x7CFF9B) : MenuKit.Accent,
@@ -260,7 +260,7 @@ namespace SteamPunkCard.Battle.View
 
         static void NavTile(RectTransform root, Vector2 pos, Vector2 size, string title, string caption, System.Action onClick)
         {
-            var tile = MenuKit.Tile(root, pos, size, MenuKit.Surface, onClick);
+            var tile = Ornate.Tag(MenuKit.Tile(root, pos, size, MenuKit.Surface, onClick), "nav." + title);
             MenuKit.Label(tile, title, 30, MenuKit.Text, new Vector2(44, size.y / 2 + 22), new Vector2(size.x - 140, 44), TextAnchor.MiddleLeft, FontStyle.Bold);
             MenuKit.Label(tile, caption, MenuKit.Body, MenuKit.Text2, new Vector2(44, size.y / 2 - 26), new Vector2(size.x - 140, 30));
             MenuKit.Label(tile, "›", 56, MenuKit.Text3, new Vector2(size.x - 44, size.y / 2 + 4), new Vector2(60, 70), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
@@ -407,7 +407,7 @@ namespace SteamPunkCard.Battle.View
 
             // 왼쪽: 지금 시작 카드와 그 설명
             const float pw = 560f, ph = 860f;
-            var left = MenuKit.Panel(root, new Vector2(60, 60), new Vector2(pw, ph));
+            var left = Ornate.Tag(MenuKit.Panel(root, new Vector2(60, 60), new Vector2(pw, ph)), "entry.member");
             MenuKit.Label(left, "지금 시작 카드", MenuKit.Caption, MenuKit.Text2, new Vector2(36, ph - 44), new Vector2(400, 24));
             if (cur != null)
             {
@@ -441,7 +441,7 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 오른쪽: 누른 카드의 설명 + 이 화면의 대표 동작
-            var right = MenuKit.Panel(root, new Vector2(1300, 60), new Vector2(pw, ph));
+            var right = Ornate.Tag(MenuKit.Panel(root, new Vector2(1300, 60), new Vector2(pw, ph)), "entry.card");
             if (picked == null)
             {
                 if (options.Count > 0)

@@ -60,8 +60,8 @@ namespace SteamPunkCard.Battle.View
             // 대사 칸
             const float bx = 160f, by = 60f, bw = 1600f, bh = 280f;
             // 바탕색 칸을 한 겹 깔아서 뒤의 인물 그림이 비치지 않게 (둥근 칸 그림 자체가 조금 비침)
-            MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Bg);
-            var box = MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Surface);
+            Ornate.Tag(MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Bg), "none");
+            var box = Ornate.Tag(MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Surface), "story.dialog");
             nameBar = UIKit.Img("NameBar", box, UIKit.RoundRectSmall, MenuKit.Accent, true);
             UIKit.Place(nameBar.rectTransform, new Vector2(40, bh - 52), new Vector2(8, 40), new Vector2(0, 0.5f));
             nameText = MenuKit.Label(box, "", 30, MenuKit.Text, new Vector2(64, bh - 52), new Vector2(900, 44), TextAnchor.MiddleLeft, FontStyle.Bold);

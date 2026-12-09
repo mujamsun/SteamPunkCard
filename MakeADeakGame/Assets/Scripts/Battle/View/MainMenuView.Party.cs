@@ -51,7 +51,7 @@ namespace SteamPunkCard.Battle.View
                 float x = 60 + i * (sw + sgap);
                 if (i >= p.members.Count)
                 {
-                    var empty = MenuKit.Panel(root, new Vector2(x, sy), new Vector2(sw, sh), new Color(1, 1, 1, 0.03f));
+                    var empty = Ornate.Tag(MenuKit.Panel(root, new Vector2(x, sy), new Vector2(sw, sh), new Color(1, 1, 1, 0.03f)), "party.empty");
                     MenuKit.Label(empty, "빈 자리", MenuKit.Headline, MenuKit.Text3, new Vector2(sw / 2, sh / 2 + 18), new Vector2(sw - 20, 34), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
                     MenuKit.Label(empty, "아래에서 전투원을 눌러 넣어요", MenuKit.Caption, MenuKit.Text3, new Vector2(sw / 2, sh / 2 - 18), new Vector2(sw - 20, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                     continue;
@@ -59,7 +59,7 @@ namespace SteamPunkCard.Battle.View
                 var ch = CardLibrary.Character(p.members[i]);
                 string id = ch.Id;
                 bool isLeader = id == p.leader;
-                var slot = MenuKit.Panel(root, new Vector2(x, sy), new Vector2(sw, sh));
+                var slot = Ornate.Tag(MenuKit.Panel(root, new Vector2(x, sy), new Vector2(sw, sh)), "party.slot" + i);
                 // 예전에 저장한 파티에 잠긴 전투원이 들어 있는 경우 (2026-12-01): 자리는 그대로 두고 잠김 표시. 이 파티로는 출발할 수 없음 (해금하거나 빼야 함)
                 bool slotLocked = CharLocked(id);
                 var slotPortrait = CharacterArt.Portrait(slot, ch, 160);
@@ -78,7 +78,7 @@ namespace SteamPunkCard.Battle.View
 
             // 오른쪽: 리더 스킬 · 덱 요약 · 한꺼번에 채우기 / 비우기
             const float rx = 1340f, rw = 520f;
-            var info = MenuKit.Panel(root, new Vector2(rx, sy), new Vector2(rw, sh));
+            var info = Ornate.Tag(MenuKit.Panel(root, new Vector2(rx, sy), new Vector2(rw, sh)), "party.info");
             var leader = p.IsEmpty ? null : CardLibrary.Character(p.leader);
             MenuKit.Label(info, "리더 스킬", MenuKit.Caption, MenuKit.Text2, new Vector2(28, sh - 36), new Vector2(rw - 56, 24));
             if (leader?.LeaderCard != null)

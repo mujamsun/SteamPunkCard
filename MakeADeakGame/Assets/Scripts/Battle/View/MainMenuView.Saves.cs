@@ -69,7 +69,7 @@ namespace SteamPunkCard.Battle.View
             // 오른쪽: 고른 세이브의 덱
             var sel = saves[saveSel];
             const float px = 1260f, pw = 600f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, viewH));
+            var panel = Ornate.Tag(MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, viewH)), "saves.detail");
             var info = UIKit.Rect("Info", panel);
             UIKit.Stretch(info);
             float y = 30f, w = pw - 80f;

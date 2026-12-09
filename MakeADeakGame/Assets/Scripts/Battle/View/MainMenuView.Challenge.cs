@@ -45,7 +45,7 @@ namespace SteamPunkCard.Battle.View
 
             // 왼쪽: 스테이지 목록
             const float lw = 600f, lh = 840f, rowH = 56f, rowGap = 6f;
-            MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, lh));
+            Ornate.Tag(MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, lh)), "challenge.list");
             var list = MenuKit.Scroll("Stages", root, new Vector2(68, 68), new Vector2(lw - 16, lh - 16), out var lbody);
             for (int i = 0; i < S; i++)
             {
@@ -66,7 +66,7 @@ namespace SteamPunkCard.Battle.View
 
             // 오른쪽: 고른 스테이지
             const float px = 700f, pw = 1160f, ph = 840f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
+            var panel = Ornate.Tag(MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph)), "challenge.detail");
             var enc = Encounters.Challenge(challengeStage);
             var waves = Enumerable.Range(0, enc.WaveCount).Select(w => enc.WaveUnits(w)).ToList();
             var all = waves.SelectMany(w => w).ToList();

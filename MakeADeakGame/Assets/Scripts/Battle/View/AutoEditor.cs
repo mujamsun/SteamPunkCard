@@ -97,7 +97,7 @@ namespace SteamPunkCard.Battle.View
             ruleBody = ruleViewport = dragRow = dropLine = null;
             dragFrom = dropIndex = -1;
 
-            var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true).rectTransform;
+            var panel = Ornate.Tag(UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true), "auto.editor").rectTransform;
             UIKit.Hairline(panel.GetComponent<Image>());
             UIKit.Place(panel, new Vector2(960, 540), new Vector2(1580, 960));
 
@@ -551,7 +551,7 @@ namespace SteamPunkCard.Battle.View
             dim.raycastTarget = true;
             picker = dim.gameObject;
 
-            var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x1E2230), true).rectTransform;
+            var panel = Ornate.Tag(UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x1E2230), true), "auto.option").rectTransform;
             UIKit.Hairline(panel.GetComponent<Image>());
             UIKit.Place(panel, new Vector2(960, 540), new Vector2(1300, 760));
             Label(panel, title, 28, new Vector2(650, 720), new Vector2(1200, 40), TextAnchor.MiddleCenter, FontStyle.Bold);

@@ -36,7 +36,7 @@ namespace SteamPunkCard.Battle.View
 
             // 왼쪽: 장 목록
             const float lw = 600f, lh = 840f, rowH = 100f, rowGap = 8f;
-            MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, lh));
+            Ornate.Tag(MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, lh)), "story.list");
             var list = MenuKit.Scroll("Chapters", root, new Vector2(68, 68), new Vector2(lw - 16, lh - 16), out var lbody);
             for (int i = 0; i < N; i++)
             {
@@ -66,7 +66,7 @@ namespace SteamPunkCard.Battle.View
 
             // 오른쪽: 고른 장
             const float px = 700f, pw = 1160f, ph = 840f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
+            var panel = Ornate.Tag(MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph)), "story.detail");
             var chap = chapters[storyChapter];
             bool unlocked = StoryStore.IsUnlocked(storyChapter);
             MenuKit.Label(panel, chap.Label, MenuKit.Caption, MenuKit.Accent, new Vector2(40, ph - 40), new Vector2(400, 22), TextAnchor.MiddleLeft, FontStyle.Bold);

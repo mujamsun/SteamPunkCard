@@ -191,6 +191,9 @@ namespace SteamPunkCard.Battle.View
             img.color = color;
             if (sliced) img.type = Image.Type.Sliced;
             img.raycastTarget = false;
+            // 벨에포크 장식 (2026-12-08): 명판 스프라이트를 쓰는 곳은 첫 프레임에 배정표대로 틀 · 무늬를 입힘 (Ornate.cs)
+            if (sliced && sprite != null && (sprite == roundRect || sprite == roundRectSmall) && Ornate.Enabled)
+                rt.gameObject.AddComponent<OrnateFrame>();
             return img;
         }
 

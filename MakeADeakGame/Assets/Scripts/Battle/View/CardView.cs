@@ -155,6 +155,8 @@ namespace SteamPunkCard.Battle.View
                 diamondCore.gameObject.SetActive(false);
             }
 
+            Ornate.CardFrame(face.transform, def.Color); // 벨에포크 카드 테두리 (카드 색마다 다름, 그림 위 · 코스트 아래)
+
             noCostBand = UIKit.Img("NoCost", face.transform, null, new Color(0.85f, 0.12f, 0.15f, 0.92f));
             UIKit.Place(noCostBand.rectTransform, new Vector2(80, 66), new Vector2(152, 20));
             var nc = UIKit.Label("Text", noCostBand.transform, "NO COST", 14, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);

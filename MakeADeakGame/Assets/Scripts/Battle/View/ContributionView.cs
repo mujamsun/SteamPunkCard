@@ -67,7 +67,7 @@ namespace SteamPunkCard.Battle.View
             dim.raycastTarget = true;
             root = dim.gameObject;
 
-            var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x15181F), true).rectTransform;
+            var panel = Ornate.Tag(UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x15181F), true), "contribution").rectTransform;
             UIKit.Place(panel, new Vector2(960, 540), new Vector2(1860, 1010));
 
             var run = battle.Run;

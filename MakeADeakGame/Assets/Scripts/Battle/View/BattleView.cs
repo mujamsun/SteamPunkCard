@@ -2065,6 +2065,7 @@ namespace SteamPunkCard.Battle.View
             dimImg.raycastTarget = true;
             root = dimImg.gameObject;
             var panel = UIKit.Img("Panel", dimImg.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true);
+            Ornate.Tag(panel, "modal:" + title); // 벨에포크 장식: 창 제목으로 배정표를 찾음
             UIKit.Hairline(panel);
             UIKit.Place(panel.rectTransform, new Vector2(960, 560), size);
             var tt = UIKit.Label("Title", panel.transform, title, 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -2386,7 +2387,7 @@ namespace SteamPunkCard.Battle.View
                 : win ? $"승리 · {StageLabel(run, false)}"
                 : "패배 · 여정 종료";
             const float W = 1200f, H = 640f;
-            var panel = ModalPanel(title, new Vector2(W, H), out var root);
+            var panel = Ornate.Tag(ModalPanel(title, new Vector2(W, H), out var root), "battle.end");
             endOverlay = root;
             if (map != null && endTab == 2) endTab = 0;
             if (endTab == 1) { BuildEndRecord(panel, W, H, result, cleared); return; }
@@ -2402,7 +2403,7 @@ namespace SteamPunkCard.Battle.View
             {
                 var top = rank[0];
                 var mc = run.Party.Find(x => x.Id == top.Id);
-                var box = MenuKit.Panel(panel, new Vector2(40, H - 250), new Vector2(W - 80, 124), MenuKit.Surface2);
+                var box = Ornate.Tag(MenuKit.Panel(panel, new Vector2(40, H - 250), new Vector2(W - 80, 124), MenuKit.Surface2), "end.mvp");
                 if (mc != null) UIKit.Place(CharacterArt.Portrait(box, mc, 84), new Vector2(74, 62), new Vector2(84, 84));
                 MenuKit.Label(box, "MVP · 최고의 아군", MenuKit.Caption, MenuKit.Accent, new Vector2(136, 96), new Vector2(500, 22), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Label(box, mc == null ? top.Id : $"<color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(mc.Rgb))}>{mc.Name}</color>", 30, MenuKit.Text,
@@ -2414,7 +2415,7 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 전투 보상
-            var reward = MenuKit.Panel(panel, new Vector2(40, H - 416), new Vector2(W - 80, 150), MenuKit.Surface2);
+            var reward = Ornate.Tag(MenuKit.Panel(panel, new Vector2(40, H - 416), new Vector2(W - 80, 150), MenuKit.Surface2), "end.reward");
             MenuKit.Label(reward, win ? "전투 보상" : "결과", MenuKit.Caption, MenuKit.Text2, new Vector2(28, 122), new Vector2(400, 22));
             string gain;
             if (!win) gain = $"<color={MenuKit.Text2Hex}>보상 없음" + (challenge != null ? " · 스테이지는 몇 번이든 다시 도전할 수 있어요" : story != null ? " · 이 장은 몇 번이든 다시 도전할 수 있어요" : journey ? " · 여정이 여기서 끝났어요" : "") + "</color>";

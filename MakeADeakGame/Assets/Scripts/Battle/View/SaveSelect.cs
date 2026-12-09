@@ -37,7 +37,7 @@ namespace SteamPunkCard.Battle.View
                 root = dim.gameObject;
                 openRoot = root;
                 const float W = 1240f, H = 640f;
-                var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true).rectTransform;
+                var panel = Ornate.Tag(UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true), "saveselect").rectTransform;
                 UIKit.Place(panel, new Vector2(960, 540), new Vector2(W, H));
                 MenuKit.Label(panel, "여정 끝 · 세이브 데이터", MenuKit.Title, MenuKit.Text, new Vector2(W / 2, H - 50), new Vector2(W - 60, 44), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
                 int stones = picked.Count(p => !p);

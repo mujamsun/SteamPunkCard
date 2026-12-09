@@ -60,7 +60,7 @@ namespace SteamPunkCard.Battle.View
 
             // 왼쪽: 파티 전투원
             const float lw = 340f, rowH = 96f, rowGap = 8f;
-            var list = MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880));
+            var list = Ornate.Tag(MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880)), "pausecodex.list");
             for (int i = 0; i < party.Count; i++)
             {
                 int idx = i;
@@ -132,7 +132,7 @@ namespace SteamPunkCard.Battle.View
 
             // 누른 카드의 설명
             const float px = 1260f, pw = 600f, ph = 740f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
+            var panel = Ornate.Tag(MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph)), "pausecodex.detail");
             var text = MenuKit.Scroll("CardText", panel, new Vector2(36, 30), new Vector2(pw - 60, ph - 60), out var tbody);
             MenuKit.FinishScroll(text, MenuKit.Block(tbody, Detail(b, sel), MenuKit.Body, MenuKit.Text, 0, 0, pw - 84) + 10);
         }

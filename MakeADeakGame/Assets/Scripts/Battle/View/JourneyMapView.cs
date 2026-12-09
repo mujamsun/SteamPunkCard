@@ -247,7 +247,7 @@ namespace SteamPunkCard.Battle.View
 
         void BuildMap(RectTransform root)
         {
-            Panel(root, MapPanelPos, MapPanelSize);
+            Panel(root, MapPanelPos, MapPanelSize, "journey.map");
             var reachable = Choices();
             var cur = map.Current;
             int curLayer = cur != null ? cur.Layer : -1;
@@ -414,7 +414,7 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 오른쪽 아래: 다음에 갈 수 있는 칸 ─────────────────────────────
         void BuildNext(RectTransform root)
         {
-            Panel(root, NextPanelPos, NextPanelSize);
+            Panel(root, NextPanelPos, NextPanelSize, "journey.next");
             var reachable = Choices();
             if (map.ActCleared) // 2026-11-29: 1막 보스를 잡음 → 2막 지도로
             {
@@ -449,7 +449,7 @@ namespace SteamPunkCard.Battle.View
             {
                 var n = reachable[i];
                 float x = NextPanelPos.x + 20f + i * (w + gap);
-                var card = UIKit.Img("Choice", root, UIKit.RoundRect, UIKit.Neutral(0x1D212C), true);
+                var card = Ornate.Tag(UIKit.Img("Choice", root, UIKit.RoundRect, UIKit.Neutral(0x1D212C), true), "choice." + n.Kind);
                 UIKit.Hairline(card);
                 UIKit.Place(card.rectTransform, new Vector2(x, NextPanelPos.y + 15), new Vector2(w, NextPanelSize.y - 30), Vector2.zero);
                 var stripe = UIKit.Img("Stripe", card.transform, UIKit.RoundRectSmall, KindColor(n.Kind), true);
@@ -804,7 +804,7 @@ namespace SteamPunkCard.Battle.View
             var panel = ModalPanel("장비 획득 · 누구에게 장착할까요?", new Vector2(W, H), out modal);
 
             // 왼쪽: 얻은 장비
-            var card = UIKit.Img("Item", panel, UIKit.RoundRect, UIKit.Neutral(0x232838), true);
+            var card = Ornate.Tag(UIKit.Img("Item", panel, UIKit.RoundRect, UIKit.Neutral(0x232838), true), "journey.equip_item");
             UIKit.Hairline(card);
             UIKit.Place(card.rectTransform, new Vector2(40, H - 110), new Vector2(430, 330), new Vector2(0, 1));
             var name = UIKit.Label("Name", card.transform, loot.Name, 30, UIKit.Hex(0xFFE08A), TextAnchor.UpperLeft, FontStyle.Bold);
@@ -848,7 +848,7 @@ namespace SteamPunkCard.Battle.View
                 var ch = run.Party[i];
                 float top = H - 110f - i * 140f;
                 bool excluded = run.IsExcluded(ch);
-                var row = UIKit.Img("Row", panel, UIKit.RoundRect, ch == best ? UIKit.Hex(0x2B2A22) : UIKit.Neutral(0x1D212C), true);
+                var row = Ornate.Tag(UIKit.Img("Row", panel, UIKit.RoundRect, ch == best ? UIKit.Hex(0x2B2A22) : UIKit.Neutral(0x1D212C), true), "journey.member_row");
                 UIKit.Place(row.rectTransform, new Vector2(500, top), new Vector2(800, 128), new Vector2(0, 1));
                 string hex = ColorUtility.ToHtmlStringRGB(UIKit.Hex(ch.Rgb));
                 string star = ch.Id == run.LeaderId ? "<color=#FFD36B>★</color> " : "";
@@ -975,6 +975,7 @@ namespace SteamPunkCard.Battle.View
             dim.raycastTarget = true;
             root = dim.gameObject;
             var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true);
+            Ornate.Tag(panel, "modal:" + title); Ornate.Tag(panel, "journey.modal"); // 벨에포크 장식: 제목으로 찾고, 못 찾으면 이벤트 창
             UIKit.Hairline(panel);
             UIKit.Place(panel.rectTransform, new Vector2(960, 540), size);
             var tt = UIKit.Label("Title", panel.transform, title, 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -989,9 +990,10 @@ namespace SteamPunkCard.Battle.View
             partySheetOpen = false;
         }
 
-        static void Panel(RectTransform root, Vector2 bottomLeft, Vector2 size)
+        static void Panel(RectTransform root, Vector2 bottomLeft, Vector2 size, string ornate)
         {
             var img = UIKit.Img("Panel", root, UIKit.RoundRect, UIKit.Neutral(0x151821), true);
+            Ornate.Tag(img, ornate);
             UIKit.Hairline(img);
             UIKit.Place(img.rectTransform, bottomLeft, size, Vector2.zero);
         }
