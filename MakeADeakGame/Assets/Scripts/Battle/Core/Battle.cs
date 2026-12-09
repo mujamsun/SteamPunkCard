@@ -2250,13 +2250,13 @@ namespace SteamPunkCard.Battle
             }
         }
 
-        /// <summary>오버클럭 남은 시간 상한: 로제타 단계별 지속 시간 (5단계부터 15초). 스필디 기간 갱신 등으로도 넘지 않음</summary>
+        /// <summary>오버클럭 남은 시간 상한: 로제타 단계별 지속 시간 (5단계부터 15초). 다시 켜도 넘지 않음. 스필디 기간 갱신만 예외 (SetBuffRemaining)</summary>
         float OverclockCap => RosettaProf.OverclockSeconds(RoseLevel);
 
         public void StartOverclock(float seconds)
         {
             if (BlockBuff("오버클럭")) return;
-            OverclockTimer = Math.Min(Math.Max(OverclockTimer, seconds), OverclockCap); // 어떤 경우에도 15초를 넘지 않음
+            OverclockTimer = Math.Max(OverclockTimer, Math.Min(seconds, OverclockCap)); // 켤 때는 15초를 넘지 않음 (스필디 기간 갱신으로 늘어난 시간은 줄이지 않음)
             int cut = RosettaProf.OverclockCut(RoseLevel, 0) + (IsAmplified(PartyBuff.Overclock) ? 1 : 0);
             Toast?.Invoke($"오버클럭: {OverclockTimer:0}초 동안 모든 카드 코스트 -{cut}");
             OnPartyBuffGained(1);
@@ -2581,7 +2581,7 @@ namespace SteamPunkCard.Battle
         {
             switch (k)
             {
-                case PartyBuff.Overclock: OverclockTimer = Math.Min(Math.Max(OverclockTimer, seconds), OverclockCap); break;
+                case PartyBuff.Overclock: OverclockTimer = Math.Max(OverclockTimer, seconds); break; // 스필디 기간 갱신은 오버클럭 15초 상한의 예외 (2026-12-09 사용자)
                 case PartyBuff.Link: LinkTimer = Math.Max(LinkTimer, seconds); break;
                 case PartyBuff.Inner: InnerTimer = Math.Max(InnerTimer, seconds); break;
                 case PartyBuff.Echo: EchoTimer = Math.Max(EchoTimer, seconds); break;

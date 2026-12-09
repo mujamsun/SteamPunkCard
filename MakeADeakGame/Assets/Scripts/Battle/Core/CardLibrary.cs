@@ -471,7 +471,7 @@ namespace SteamPunkCard.Battle
                 },
             });
 
-            // 필살기: 리더 스킬로 쓰든 덱의 카드로 쓰든 효과가 같음 (2026-12-09 사용자). 남은 시간은 어떤 경우에도 15초를 넘지 않음
+            // 필살기: 리더 스킬로 쓰든 덱의 카드로 쓰든 효과가 같음 (2026-12-09 사용자). 남은 시간은 15초를 넘지 않음 (스필디 기간 갱신만 예외)
             int ocEngines = RosettaProf.OverclockEngines(lv);
             float ocRegen = RosettaProf.OverclockRegen(lv);
             string ocCut = lv >= 25 ? "-2 (코스트 3 이상은 -3)" : lv >= 15 ? "-1 (코스트 3 이상은 -2)" : "-1";
@@ -482,7 +482,7 @@ namespace SteamPunkCard.Battle
                 Desc = $"{RosettaProf.OverclockSeconds(lv):0}초 동안 모든 카드 코스트 {ocCut}" + // 2026-12-05: 1장 드로우 · 코스트 1 회복은 패시브로
                        (ocRegen > 0f ? $", 자연 코스트 회복 +{ocRegen * 100f:0.#}%" : "") +
                        (RosettaProf.OverclockNegativeCost(lv) ? ". 0 아래로 깎인 코스트는 그 카드를 쓸 때 회복" : "") +
-                       ". 남은 시간은 15초를 넘지 않음." + Eng(ocEngines),
+                       ". 남은 시간은 15초를 넘지 않음 (스필디 기간 갱신은 예외)." + Eng(ocEngines),
                 OnPlay = (b, c) =>
                 {
                     int rl = b.RoseLevel;

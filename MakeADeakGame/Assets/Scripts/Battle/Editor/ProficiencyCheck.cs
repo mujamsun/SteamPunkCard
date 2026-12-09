@@ -79,7 +79,10 @@ namespace SteamPunkCard.Battle.EditorTools
         {
             log("[숙련도 획득 · 단계]");
             Check(Proficiency.JourneyReward(1, false, 1) == 1 && Proficiency.JourneyReward(8, false, 1) == 128 && Proficiency.JourneyReward(16, false, 1) == 4374, "실패 보상 표");
-            Check(Proficiency.JourneyReward(30, false, 1) == 851_351 && Proficiency.JourneyReward(30, true, 1) == 1_702_702, "30스테이지");
+            Check(Proficiency.JourneyReward(21, false, 1) == 33_218 && Proficiency.JourneyReward(29, false, 1) == 851_351, "21 · 29스테이지");
+            Check(Proficiency.JourneyReward(30, false, 1) == 1_277_027 && Proficiency.JourneyReward(30, true, 1) == 2_554_054, "30스테이지");
+            for (int st = 9; st <= 30; st++)
+                if (st != 16) Check(Proficiency.JourneyFail[st] == (long)Math.Floor(Proficiency.JourneyFail[st - 1] * 1.5 + 0.5), $"{st}스테이지 = 앞 × 1.5");
             Check(Proficiency.JourneyReward(3, false, 2) == 8, "난이도 2 = 2배");
             Check(Proficiency.ChallengeReward(13) == 13_000_000, "도전 13스테이지");
             Check(Proficiency.LevelForExp(0) == 0 && Proficiency.LevelForExp(299) == 4 && Proficiency.LevelForExp(300) == 5 && Proficiency.LevelForExp(long.MaxValue) == 30, "단계 곡선");
@@ -173,6 +176,9 @@ namespace SteamPunkCard.Battle.EditorTools
                     Check(Near(o.OverclockTimer, RosettaProf.OverclockSeconds(lv)), $"{lv}단계 오버클럭 {o.OverclockTimer}초");
                     o.StartOverclock(99f);
                     Check(o.OverclockTimer <= RosettaProf.OverclockHardCap + 0.001f, $"{lv}단계 오버클럭 상한 {o.OverclockTimer}");
+                    o.OverclockTimer = 20f; // 스필디 기간 갱신으로 늘어난 시간 (예외): 다시 켜도 줄지 않음
+                    o.StartOverclock(RosettaProf.OverclockSeconds(lv));
+                    Check(Near(o.OverclockTimer, 20f), $"{lv}단계 기간 갱신으로 늘어난 오버클럭 {o.OverclockTimer} (20)");
                 }
 
                 // 기관 최신화: 단계별 지속 시간 (스필디 기간 갱신 같은 연장은 지금처럼 그대로 됨)
