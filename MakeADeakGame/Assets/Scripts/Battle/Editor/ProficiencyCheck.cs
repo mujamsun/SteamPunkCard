@@ -205,6 +205,101 @@ namespace SteamPunkCard.Battle.EditorTools
                 b5.GainCost(5f);
                 Check(Near(b5.Cost, 15f), $"5단계 코스트 한도 {b5.Cost}");
             }
+            Engine();
+        }
+
+        /// <summary>[최신 기관]을 뽑을 패 맨 위에 하나 넣고 자연 드로우로 터뜨림</summary>
+        static void BurstEngine(Battle b)
+        {
+            b.AddToDeckTop(CardLibrary.EngineCard, 1);
+            b.DrawOne(DrawSource.Natural);
+        }
+
+        // [최신 기관] 이정표 (10 우선 투입 · 15 증기 피스톤 · 20 순환 · 25 고철 소각 · 30 직결)
+        static void Engine()
+        {
+            log("[최신 기관 이정표]");
+            foreach (int lv in new[] { 5, 10 })
+            {
+                var b = Make(lv);
+                b.DeckInsertOverride = null;
+                int upper = 0, trials = 60;
+                for (int i = 0; i < trials; i++)
+                {
+                    int n = b.Deck.Count;
+                    b.AddToDeck(CardLibrary.EngineCard, 1);
+                    int at = b.Deck.FindIndex(x => x.Def.Id == CardLibrary.EngineId);
+                    if (at <= n / 2) upper++;
+                    b.Deck.RemoveAt(at);
+                }
+                if (lv >= 10) Check(upper == trials, $"10단계 우선 투입: 위쪽 절반 {upper}/{trials}");
+                else Check(upper < trials, $"5단계는 무작위 자리 (위쪽 절반 {upper}/{trials})");
+            }
+            foreach (int lv in new[] { 5, 15 })
+            {
+                var b = Make(lv);
+                BurstEngine(b);
+                float want = RosettaProf.EnginePiston(lv);
+                Check(Near(b.PistonOf(CardLibrary.Mari), want), $"{lv}단계 증기 피스톤: 마리엔 {b.PistonOf(CardLibrary.Mari)} ({want})");
+                Check(b.PistonOf(CardLibrary.Rose) == 0f, "증기 피스톤은 로제타에게 가지 않음");
+                if (lv < 15) continue;
+                BurstEngine(b);
+                Check(Near(b.PistonOf(CardLibrary.Mari), 0.1f), $"증기 피스톤 쌓임 {b.PistonOf(CardLibrary.Mari)} (0.1)");
+                // 보호막 카드: 방열 커튼 보호막 30 → 33 (+10%), 피스톤을 다 씀
+                var curtain = Take(b, "m_curtain");
+                b.Cost = 10f;
+                var rose = b.Allies.First(a => a.Char.Id == CardLibrary.Rose);
+                int shield = rose.Shield;
+                b.Play(curtain);
+                int gained = rose.Shield - shield;
+                int plain = (int)Math.Ceiling(30 * 1.25); // 마리엔 치유증폭 +25%
+                Check(gained > plain && b.PistonOf(CardLibrary.Mari) == 0f, $"증기 피스톤: 방열 커튼 보호막 {gained} (피스톤 없이 {plain}) · 남은 피스톤 {b.PistonOf(CardLibrary.Mari)}");
+            }
+            foreach (int lv in new[] { 5, 20 })
+            {
+                var b = Make(lv);
+                int back = 0, n = 300;
+                for (int i = 0; i < n; i++)
+                {
+                    int before = b.Deck.Count(x => x.Def.Id == CardLibrary.EngineId);
+                    BurstEngine(b);
+                    int after = b.Deck.Count(x => x.Def.Id == CardLibrary.EngineId);
+                    if (after > before) back++;
+                    b.Deck.RemoveAll(x => x.Def.Id == CardLibrary.EngineId); // 돌아간 것은 치움 (다음 시도와 섞이지 않게)
+                    foreach (var h in b.Hand) { h.Zone = Zone.Deck; b.Deck.Add(h); } // 뽑은 카드는 뽑을 패로 되돌림 (뽑을 패가 바닥나지 않게)
+                    b.Hand.Clear();
+                }
+                if (lv >= 20) Check(back > n * 0.1 && back < n * 0.3, $"20단계 순환 {back}/{n} (약 20%)");
+                else Check(back == 0, $"5단계 순환 없음 ({back})");
+            }
+            foreach (int lv in new[] { 5, 25 })
+            {
+                var b = Make(lv);
+                b.Generate(CardLibrary.Curse);
+                b.Generate(CardLibrary.Junk);
+                BurstEngine(b);
+                bool junk = b.Hand.Any(h => h.Def.IsJunk), curse = b.Hand.Any(h => h.Def.IsCurse);
+                if (lv >= 25) Check(!junk && curse, $"25단계 고철 소각: 고철 더미 먼저 (고철 {junk} · 저주 {curse})");
+                else Check(junk && curse, "5단계는 소각 없음");
+            }
+            foreach (int lv in new[] { 5, 30 })
+            {
+                var b = Make(lv);
+                int guard = 0;
+                while (!b.NaturalDrawPaused && b.Deck.Count > 0 && guard++ < 40) // 뽑을 패의 카드로 손패를 채움 (고철 더미는 시간이 지나면 사라져서 쓰지 않음)
+                {
+                    var c = b.Deck[0];
+                    b.Deck.RemoveAt(0);
+                    c.Zone = Zone.Hand;
+                    b.Hand.Add(c);
+                }
+                b.AddToDeckTop(CardLibrary.EngineCard, 1);
+                int ex = b.DerivativesExhausted;
+                b.Tick(BattleConfig.DrawInterval + 1f);
+                bool fired = b.DerivativesExhausted > ex;
+                if (lv >= 30) Check(fired, "30단계 직결: 손패가 가득 차도 [최신 기관]이 뽑혀서 발동");
+                else Check(!fired, "5단계: 손패가 가득 차면 자연 드로우 멈춤");
+            }
         }
 
         // ───────────────────────────── 4) 자동 여정 ─────────────────────────────

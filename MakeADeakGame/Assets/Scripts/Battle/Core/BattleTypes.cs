@@ -121,6 +121,8 @@ namespace SteamPunkCard.Battle
         public int HandCostMod;         // 손에 있는 동안만 유지되는 코스트 증감
         /// <summary>로제타 압력 조절로 0코스트가 됨 (30단계: 이 카드를 쓰면 코스트 회복). 손에 들어올 때 지움</summary>
         public float TuneRefund;
+        /// <summary>로제타 [최신 기관] 20단계 순환으로 한 번 덱에 돌아감 (다시 돌아가지 않음)</summary>
+        public bool EngineReturned;
         public float JunkLeft;          // 고철 더미: 손에서 사라질 때까지 남은 시간
         /// <summary>이 카드로 합쳐진 카드들 (이소카 완전 수복 = 연쇄 수복 5장). 합쳐진 동안 그 카드들은 어느 더미에도 없음</summary>
         public List<CardInstance> Fused;
