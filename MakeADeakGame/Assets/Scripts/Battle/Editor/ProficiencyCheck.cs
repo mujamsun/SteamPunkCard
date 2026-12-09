@@ -29,15 +29,22 @@ namespace SteamPunkCard.Battle.EditorTools
         {
             fails = 0;
             log = logger;
-            CardLibrary.AllDerivatives().ToList();
-            var _ = CardLibrary.EngineCard; _ = CardLibrary.CapsuleCard; _ = CardLibrary.FullRepairCard; _ = CardLibrary.DensityCard;
-            var __ = Equipment.All; var ___ = CardLibrary.Tubes;
-            Tables();
-            Rewards();
-            Units();
-            MarienTables();
-            MarienUnits();
-            if (journeys > 0) Journeys(journeys);
+            // Unity 안에서는 저장된 숙련도(ProficiencyStore)가 연결돼 있음 → 점검하는 동안만 끊어서 "숙련도 모름 = 5단계" 기준으로 봄
+            var savedSource = RunState.LevelSource;
+            RunState.LevelSource = null;
+            try
+            {
+                CardLibrary.AllDerivatives().ToList();
+                var _ = CardLibrary.EngineCard; _ = CardLibrary.CapsuleCard; _ = CardLibrary.FullRepairCard; _ = CardLibrary.DensityCard;
+                var __ = Equipment.All; var ___ = CardLibrary.Tubes;
+                Tables();
+                Rewards();
+                Units();
+                MarienTables();
+                MarienUnits();
+                if (journeys > 0) Journeys(journeys);
+            }
+            finally { RunState.LevelSource = savedSource; }
             log($"숙련도 점검 끝: 실패 {fails}건");
             return fails;
         }
