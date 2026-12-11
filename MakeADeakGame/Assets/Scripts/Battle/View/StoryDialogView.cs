@@ -55,14 +55,15 @@ namespace SteamPunkCard.Battle.View
             artLayer = MenuKit.Layer("Art", stage);
 
             MenuKit.Label(stage, header ?? "", MenuKit.Headline, MenuKit.Text2, new Vector2(MenuKit.Margin, MenuKit.NavY), new Vector2(1200, 40), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Button(stage, "건너뛰기 (Esc)", MenuKit.Kind.Secondary, new Vector2(1860, MenuKit.NavY), new Vector2(220, MenuKit.ButtonH), Finish, new Vector2(1, 0.5f));
+            MenuKit.IconButton(stage, Glyph.Flag, "건너뛰기 (Esc)", MenuKit.Kind.Secondary, new Vector2(1860, MenuKit.NavY), new Vector2(260, MenuKit.BarH), Finish, new Vector2(1, 0.5f), MenuKit.Body, "건너뛰기");
 
             // 대사 칸
             const float bx = 160f, by = 60f, bw = 1600f, bh = 280f;
             // 바탕색 칸을 한 겹 깔아서 뒤의 인물 그림이 비치지 않게 (둥근 칸 그림 자체가 조금 비침)
-            MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Bg);
-            var box = MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Surface);
-            nameBar = UIKit.Img("NameBar", box, UIKit.RoundRectSmall, MenuKit.Accent, true);
+            var under = MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Bg, "대사 칸");
+            SteamKit.LineColor(under, new Color(0, 0, 0, 0)); // 밑판은 바탕만 (선은 위 칸 하나)
+            var box = MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Surface, "대사 칸");
+            nameBar = UIKit.Img("NameBar", box, null, MenuKit.Accent);
             UIKit.Place(nameBar.rectTransform, new Vector2(40, bh - 52), new Vector2(8, 40), new Vector2(0, 0.5f));
             nameText = MenuKit.Label(box, "", 30, MenuKit.Text, new Vector2(64, bh - 52), new Vector2(900, 44), TextAnchor.MiddleLeft, FontStyle.Bold);
             bodyText = MenuKit.Label(box, "", 28, MenuKit.Text, new Vector2(64, bh - 92), new Vector2(bw - 128, bh - 140), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
@@ -154,9 +155,10 @@ namespace SteamPunkCard.Battle.View
             else
             {
                 UIKit.Place(holder, new Vector2(left ? 420 : 1500, 560), new Vector2(320, 320));
-                var face = CharacterArt.Portrait(holder, ch, 320);
+                var face = CharacterArt.Portrait(holder, ch, 270);
                 face.anchorMin = face.anchorMax = face.pivot = new Vector2(0.5f, 0.5f);
                 face.anchoredPosition = Vector2.zero;
+                SteamKit.PortraitRing(face, ch.Id); // 그 캐릭터의 고리
             }
         }
 

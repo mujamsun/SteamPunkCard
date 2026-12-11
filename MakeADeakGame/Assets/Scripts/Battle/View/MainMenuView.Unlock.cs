@@ -65,8 +65,8 @@ namespace SteamPunkCard.Battle.View
             const float bw = 340f;
             string id = ch.Id;
             // 세이브 탭에는 대표 버튼(도전 시작)이 따로 있으니 거기서는 회색 버튼으로
-            var buy = MenuKit.Button(root, $"해금 · 영혼석 {cost}개", codexTab == 2 ? MenuKit.Kind.Secondary : MenuKit.Kind.Primary,
-                new Vector2(1860, MenuKit.NavY), new Vector2(bw, MenuKit.ButtonH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), 22);
+            var buy = MenuKit.IconButton(root, Glyph.Lock, $"해금 · 영혼석 {cost}개", codexTab == 2 ? MenuKit.Kind.Secondary : MenuKit.Kind.Primary,
+                new Vector2(1860, MenuKit.NavY), new Vector2(bw, MenuKit.BarH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), 22);
             buy.name = "UnlockButton";
             MenuKit.SetEnabled(buy, lack == 0);
             string note = lack > 0 ? $"   <color={MenuKit.WarnHex}>{lack}개 모자라요</color>" : "";
@@ -83,9 +83,10 @@ namespace SteamPunkCard.Battle.View
             if (stones < cost) { Toast($"영혼석이 {cost - stones}개 모자라요 (해금 {cost}개 · 가진 영혼석 {stones}개)", MenuKit.Warn); return; }
 
             CloseSheet();
-            const float w = 940f, h = 460f;
-            var panel = MenuKit.Sheet(modalLayer, $"{ch.Name} 해금", new Vector2(w, h), CloseSheet, out sheet);
-            UIKit.Place(CharacterArt.Portrait(panel, ch, 150), new Vector2(40 + 75, h - 205), new Vector2(150, 150));
+            const float w = 940f;
+            float bh = MenuKit.H(72), h = 388f + bh;
+            var panel = MenuKit.Sheet(modalLayer, $"{ch.Name} 해금", new Vector2(w, h), CloseSheet, out sheet, "해금 창");
+            MenuKit.Face(panel, ch, 124, new Vector2(40 + 80, h - 210), MenuKit.Accent);
             // 글은 위에서부터 쌓음 (폭에 맞춰 줄바꿈)
             const float tx = 224f, tw = w - tx - 40f;
             float y = 122f;
@@ -93,8 +94,8 @@ namespace SteamPunkCard.Battle.View
             y += MenuKit.Block(panel, $"가진 영혼석 {stones}개 → {stones - cost}개", MenuKit.Body, MenuKit.Text2, tx, y, tw) + 8;
             y += MenuKit.Block(panel, $"다음 해금 비용 {SoulUnlock.CostAfter(soulBook.unlockPurchases + 1)}개 (해금할 때마다 1개씩 늘어나요)", MenuKit.Body, MenuKit.Text2, tx, y, tw) + 16;
             MenuKit.Block(panel, "해금하면 파티 편성에서 바로 넣을 수 있어요. 해금은 되돌릴 수 없어요.", MenuKit.Caption, MenuKit.Text3, tx, y, tw);
-            MenuKit.Button(panel, "해금하기", MenuKit.Kind.Primary, new Vector2(w - 40, 76), new Vector2(300, 72), () => BuyUnlock(charId), new Vector2(1, 0.5f), 24).name = "UnlockConfirm";
-            MenuKit.Button(panel, "취소", MenuKit.Kind.Secondary, new Vector2(w - 40 - 300 - 16, 76), new Vector2(180, 72), CloseSheet, new Vector2(1, 0.5f));
+            MenuKit.IconButton(panel, Glyph.Check, "해금하기", MenuKit.Kind.Primary, new Vector2(w - 40, 40 + bh / 2), new Vector2(300, bh), () => BuyUnlock(charId), new Vector2(1, 0.5f), 24).name = "UnlockConfirm";
+            MenuKit.Button(panel, "취소", MenuKit.Kind.Secondary, new Vector2(w - 40 - 300 - 16, 40 + bh / 2), new Vector2(180, bh), CloseSheet, new Vector2(1, 0.5f));
         }
 
         /// <summary>해금: 저장 데이터를 새로 읽어 영혼석을 빼고 바로 저장. 성공하면 true (화면 점검 스크립트에서도 씀)</summary>

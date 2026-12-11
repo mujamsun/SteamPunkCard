@@ -67,7 +67,7 @@ namespace SteamPunkCard.Battle.View
             dim.raycastTarget = true;
             root = dim.gameObject;
 
-            var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x15181F), true).rectTransform;
+            var panel = SteamKit.Frame("Panel", dim.transform, SteamKit.PanelLook("기여도"), SteamKit.Panel, SteamKit.Brass).rectTransform; // 2026-12-09 증기 계기판 UI: 쓰임마다 다른 테두리
             UIKit.Place(panel, new Vector2(960, 540), new Vector2(1860, 1010));
 
             var run = battle.Run;
@@ -133,7 +133,7 @@ namespace SteamPunkCard.Battle.View
 
         void MetricCard(RectTransform panel, Metric m, Contribution stats, List<CharacterDef> party, Vector2 topLeft, Vector2 size)
         {
-            var bg = UIKit.Img("Metric", panel, UIKit.RoundRectSmall, UIKit.Neutral(0x1E222C), true);
+            var bg = SteamKit.Frame("Metric", panel, SteamKit.PanelLook("기여도 칸"), SteamKit.Panel2, new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.55f));
             UIKit.Place(bg.rectTransform, topLeft, size, new Vector2(0, 1));
             var card = bg.rectTransform;
 

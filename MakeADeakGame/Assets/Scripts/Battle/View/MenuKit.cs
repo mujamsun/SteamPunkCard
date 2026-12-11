@@ -18,30 +18,45 @@ namespace SteamPunkCard.Battle.View
     /// - 무채색은 UIKit.Neutral을 거쳐 따뜻한 그을린 회색으로, 패널 · 버튼은 모서리를 깎은 명판(UIKit.RoundRect) + 황동 실선(UIKit.Hairline)
     /// - 큰 패널 · 창에는 리벳(UIKit.Rivets), 제목(Title 이상)은 명조(UIKit.TitleFont)
     /// - 첫 화면 바탕에는 작업실 그림(Resources/Backgrounds/screen_hub)을 어둡게 깔음. 그림이 없으면 단색
+    /// 2026-12-09 증기 계기판 설계안 (SteamKit): 틀은 전부 키트 테두리 (패널 = 쓰임마다, 목록 줄 = 목록마다, 버튼 = 글자마다 다른 모양),
+    /// 자주 쓰는 버튼에는 고풍 아이콘(SteamIcons), 터치면 누르는 곳 높이 98 이상 (H · BarH · SegH), 얼굴에는 캐릭터 고리 (Face)
     /// </summary>
     public static class MenuKit
     {
         // ───────── 색 ─────────
-        public static readonly Color Bg = UIKit.Neutral(0x0C0E14);
-        public static readonly Color Surface = UIKit.Neutral(0x151821);
-        public static readonly Color Surface2 = UIKit.Neutral(0x1E222C);
-        public static readonly Color Surface3 = UIKit.Neutral(0x2A2E3A);
+        // 2026-12-09 증기 계기판 설계안의 색으로 (SteamKit): 그을음 바탕 · 패널 · 크림색 글자 · 황동 · 신호 적색
+        public static readonly Color Bg = SteamKit.Soot;
+        public static readonly Color Surface = SteamKit.Panel;
+        public static readonly Color Surface2 = SteamKit.Panel2;
+        public static readonly Color Surface3 = UIKit.Hex(0x30281F);
         /// <summary>강조색: 화면의 대표 동작 하나와 "지금 고른 것" 표시에만</summary>
-        public static readonly Color Accent = UIKit.Hex(0xF2B84B);
-        public static readonly Color OnAccent = UIKit.Hex(0x1A1408);
-        public static readonly Color Text = UIKit.Neutral(0xF2F4F8);
-        public static readonly Color Text2 = UIKit.Neutral(0xAAB0C0);
-        public static readonly Color Text3 = UIKit.Neutral(0x8A91A1);
-        public static readonly Color Danger = UIKit.Hex(0xFF7B72);
-        public static readonly Color Warn = UIKit.Hex(0xFFA040);
+        public static readonly Color Accent = SteamKit.BrassHi;
+        public static readonly Color OnAccent = SteamKit.OnBrass;
+        public static readonly Color Text = SteamKit.Ink;
+        public static readonly Color Text2 = SteamKit.Ink2;
+        public static readonly Color Text3 = SteamKit.Ink3;
+        public static readonly Color Danger = SteamKit.SignalHi;
+        public static readonly Color Warn = UIKit.Hex(0xE89A4A);
 
-        public const string AccentHex = "#F2B84B", Text2Hex = "#B8AA9B", Text3Hex = "#9B8C7C", WarnHex = "#FFA040";
+        public const string AccentHex = "#E2BE78", Text2Hex = "#BFB29C", Text3Hex = "#A89A84", WarnHex = "#E89A4A";
 
         // ───────── 글자 크기 ─────────
         public const int LargeTitle = 48, Title = 34, Headline = 24, Body = 20, Caption = 16;
 
         // ───────── 간격 ─────────
         public const float Margin = 60f, Gap = 16f, ButtonH = 60f, NavY = 1010f, ContentTop = 940f;
+
+        // ───────── 터치 크기 (2026-12-09 설계안: 터치 영역 최소 44pt ≈ 1920 기준 97px) ─────────
+        public const float TouchMin = 98f;
+        /// <summary>누르는 곳의 높이: 터치면 98 이상, 아니면 그대로</summary>
+        public static float H(float desktop) => MobileUI.Active ? Mathf.Max(desktop, TouchMin) : desktop;
+        /// <summary>화면 위 줄 버튼 높이 (뒤로 · 구석 버튼)</summary>
+        public static float BarH => H(ButtonH);
+        /// <summary>탭(Segmented) 한 칸의 높이. 틀은 여기에 8을 더함</summary>
+        public static float SegH => MobileUI.Active ? 90f : 56f;
+        /// <summary>흐린 황동 선 (고르지 않은 칸 · 조용한 틀)</summary>
+        public static Color LineDim => new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.32f);
+        public static Color LineSoft => new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.7f);
 
         public enum Kind { Primary, Secondary, Destructive, Plain }
 
@@ -112,6 +127,17 @@ namespace SteamPunkCard.Battle.View
             return t;
         }
 
+        /// <summary>
+        /// 길이가 그때그때 다른 글(이름 · 알림)을 상자에 맞춰 줄임: 상자에 들어가면 원래 크기, 넘치면 min까지 작아짐 (가장 작은 글자 16 아래로는 안 내려감)
+        /// </summary>
+        public static Text Fit(Text t, int min = Caption)
+        {
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = Mathf.Min(min, t.fontSize);
+            t.resizeTextMaxSize = t.fontSize;
+            return t;
+        }
+
         /// <summary>부모의 왼쪽 위에서부터 (x, y만큼 아래)에 놓음. 스크롤 내용처럼 위에서부터 쌓는 곳에 씀</summary>
         public static RectTransform Top(RectTransform rt, float x, float y, Vector2 size)
         {
@@ -134,24 +160,73 @@ namespace SteamPunkCard.Battle.View
         }
 
         // ───────────────────────────── 버튼 ─────────────────────────────
+        /// <param name="look">테두리 씨앗 (안 주면 글자). 글자가 같은 두 버튼이 나란히 있거나 글자 없는 아이콘 버튼일 때 다르게 주면 생김새가 달라짐</param>
         public static Button Button(Transform parent, string text, Kind kind, Vector2 pos, Vector2 size, Action onClick,
-            Vector2? pivot = null, int fontSize = Body)
+            Vector2? pivot = null, int fontSize = Body, string look = null)
         {
             Color bg, fg;
             switch (kind)
             {
-                case Kind.Primary: bg = Accent; fg = OnAccent; break;
+                case Kind.Primary: bg = SteamKit.Brass; fg = OnAccent; break;
                 case Kind.Destructive: bg = Surface2; fg = Danger; break;
                 case Kind.Plain: bg = new Color(1, 1, 1, 0.04f); fg = Text; break;
                 default: bg = Surface3; fg = Text; break;
             }
             var b = UIKit.Btn("Button", parent, text, bg, fg, fontSize);
             b.navigation = new Navigation { mode = Navigation.Mode.None };
+            if (look != null) SteamKit.SkinButton(b.GetComponent<Image>(), look, bg, fg);
             if (kind == Kind.Primary) b.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
-            else if (kind != Kind.Plain) UIKit.Hairline(b.targetGraphic, 0.85f); // 강조 버튼은 황동판 그대로, 나머지는 어두운 철판 + 황동 실선
+            else if (kind == Kind.Plain) SteamKit.LineColor(b, new Color(SteamKit.Ink3.r, SteamKit.Ink3.g, SteamKit.Ink3.b, 0.45f)); // 조용한 버튼: 흐린 선
+            // 테두리는 UIKit.Btn이 글자마다 다른 생김새로 입힘 (SteamKit, 2026-12-09): 강조 = 황동판 + 어두운 선, 지우는 동작 = 적색 선, 나머지 = 황동 선
             UIKit.Place((RectTransform)b.transform, pos, size, pivot ?? new Vector2(0, 0.5f));
             if (onClick != null) b.onClick.AddListener(() => { Deselect(); onClick(); });
             return b;
+        }
+
+        /// <summary>
+        /// 아이콘 + 글자 버튼 (2026-12-09). 아이콘은 왼쪽, 글자는 그 오른쪽 칸에서 가운데 (서로 겹치지 않음). 글자가 없으면 아이콘만 가운데.
+        /// flip = 좌우 뒤집기 (Glyph.Back을 뒤집으면 › 모양)
+        /// </summary>
+        public static Button IconButton(Transform parent, Sprite icon, string text, Kind kind, Vector2 pos, Vector2 size, Action onClick,
+            Vector2? pivot = null, int fontSize = Body, string look = null, bool flip = false)
+        {
+            bool only = string.IsNullOrEmpty(text);
+            var b = Button(parent, text ?? "", kind, pos, size, onClick, pivot, fontSize, look ?? (only ? "아이콘" + (icon != null ? icon.name : "") : null));
+            AddIcon(b, icon, flip);
+            return b;
+        }
+
+        public static Button IconButton(Transform parent, Glyph glyph, string text, Kind kind, Vector2 pos, Vector2 size, Action onClick,
+            Vector2? pivot = null, int fontSize = Body, string look = null, bool flip = false) =>
+            IconButton(parent, SteamIcons.Get(glyph), text, kind, pos, size, onClick, pivot, fontSize, look ?? (string.IsNullOrEmpty(text) ? "아이콘" + glyph + (flip ? "뒤집음" : "") : null), flip);
+
+        /// <summary>이미 만든 버튼에 아이콘을 붙임. 뾰족한 끝(꼬리표 · 육각 볼트)에서도 틀 밖으로 나가지 않게 높이의 0.36만큼 안쪽에 둠</summary>
+        public static Image AddIcon(Button b, Sprite sprite, bool flip = false)
+        {
+            var rt = (RectTransform)b.transform;
+            var t = b.GetComponentInChildren<Text>();
+            bool only = t == null || string.IsNullOrEmpty(t.text);
+            float h = rt.sizeDelta.y, w = rt.sizeDelta.x;
+            float s = Mathf.Clamp(h * 0.46f, 22f, 44f);
+            var icon = UIKit.Img("Icon", b.transform, sprite, t != null ? t.color : Text);
+            var ir = icon.rectTransform;
+            ir.sizeDelta = new Vector2(s, s);
+            if (only)
+            {
+                ir.anchorMin = ir.anchorMax = ir.pivot = new Vector2(0.5f, 0.5f);
+                ir.anchoredPosition = Vector2.zero;
+            }
+            else
+            {
+                float pad = Mathf.Min(Mathf.Max(16f, h * 0.36f), w * 0.18f);
+                ir.anchorMin = ir.anchorMax = new Vector2(0f, 0.5f);
+                ir.pivot = new Vector2(0f, 0.5f);
+                ir.anchoredPosition = new Vector2(pad, 0f);
+                t.rectTransform.offsetMin = new Vector2(pad + s + 6f, t.rectTransform.offsetMin.y);
+                t.rectTransform.offsetMax = new Vector2(-Mathf.Max(8f, pad * 0.6f), t.rectTransform.offsetMax.y);
+            }
+            if (flip) ir.localScale = new Vector3(-1f, 1f, 1f);
+            return icon;
         }
 
         /// <summary>누를 수 없는 버튼: 흐리게 (Button 기본 비활성 색이 반투명)</summary>
@@ -159,19 +234,21 @@ namespace SteamPunkCard.Battle.View
         {
             b.interactable = on;
             if (on) return;
-            var t = b.GetComponentInChildren<Text>();
-            if (t != null) t.color = new Color(t.color.r, t.color.g, t.color.b, 0.6f);
+            foreach (var t in b.GetComponentsInChildren<Text>())
+                t.color = new Color(t.color.r, t.color.g, t.color.b, t.color.a * 0.6f);
+            foreach (var g in b.GetComponentsInChildren<Image>())
+                if (g.name == "Icon") g.color = new Color(g.color.r, g.color.g, g.color.b, g.color.a * 0.6f);
         }
 
         /// <summary>안에 내용을 직접 채우는 큰 누름 칸. 돌려주는 RectTransform의 좌하단이 (0, 0)</summary>
-        public static RectTransform Tile(Transform parent, Vector2 bottomLeft, Vector2 size, Color bg, Action onClick, bool selected = false)
+        public static RectTransform Tile(Transform parent, Vector2 bottomLeft, Vector2 size, Color bg, Action onClick, bool selected = false, string look = null)
         {
-            var img = UIKit.Img("Tile", parent, UIKit.RoundRect, bg, true);
+            var img = UIKit.Img("Tile", parent, null, bg, true);
             UIKit.Place(img.rectTransform, bottomLeft, size, Vector2.zero);
+            // 같은 크기의 칸(한 줄로 늘어선 것)은 같은 테두리, 크기가 다르면 다른 테두리 (SteamKit, 2026-12-09)
+            SteamKit.Skin(img, PanelLook(look ?? $"tile{Mathf.RoundToInt(size.x / 20f)}x{Mathf.RoundToInt(size.y / 20f)}"),
+                selected ? Accent : new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.7f));
             Clickable(img, onClick);
-            if (selected) UIKit.AddOutline(img, Accent, 3f);
-            else UIKit.Hairline(img, 0.7f);
-            if (size.x >= 300f && size.y >= 200f) UIKit.Rivets(img.rectTransform, 16f); // 큰 칸에만 리벳
             return img.rectTransform;
         }
 
@@ -204,9 +281,9 @@ namespace SteamPunkCard.Battle.View
         /// <summary>둘 이상 중 하나를 고르는 가로 칸 (탭). 고른 칸은 밝은 바탕 + 굵은 글씨</summary>
         public static void Segmented(Transform parent, Vector2 leftCenter, float segWidth, string[] labels, int selected, Action<int> onPick)
         {
-            float h = MobileUI.Active ? 74f : 56f; // 터치: 탭도 넉넉하게 (TouchGrow는 64보다 높은 칸은 글자만 키움)
-            var bg = UIKit.Img("Segmented", parent, UIKit.RoundRectSmall, Surface, true);
-            UIKit.Hairline(bg, 0.7f);
+            float h = SegH; // 터치: 틀까지 98 (TouchGrow는 64보다 높은 칸은 글자만 키움)
+            var bg = UIKit.Img("Segmented", parent, null, Surface, true);
+            SteamKit.Skin(bg, FrameLook.All(Corner.Chamfer, 7f, 1.5f), new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.7f));
             UIKit.Place(bg.rectTransform, leftCenter, new Vector2(segWidth * labels.Length + 8, h + 8), new Vector2(0, 0.5f));
             for (int i = 0; i < labels.Length; i++)
             {
@@ -221,23 +298,24 @@ namespace SteamPunkCard.Battle.View
         }
 
         // ───────────────────────────── 틀 ─────────────────────────────
-        public static RectTransform Panel(Transform parent, Vector2 bottomLeft, Vector2 size, Color? color = null)
+        /// <summary>패널. look = 쓰임 이름 (같은 이름은 같은 테두리, PanelLook). 안 주면 크기로 정함: 크기가 다른 패널은 테두리도 다름</summary>
+        public static RectTransform Panel(Transform parent, Vector2 bottomLeft, Vector2 size, Color? color = null, string look = null)
         {
-            var img = UIKit.Img("Panel", parent, UIKit.RoundRect, color ?? Surface, true);
+            var img = UIKit.Img("Panel", parent, null, color ?? Surface, true);
             UIKit.Place(img.rectTransform, bottomLeft, size, Vector2.zero);
-            UIKit.Hairline(img, 0.8f);
-            UIKit.Rivets(img.rectTransform);
+            SteamKit.Skin(img, PanelLook(look ?? $"panel{Mathf.RoundToInt(size.x / 20f)}x{Mathf.RoundToInt(size.y / 20f)}"),
+                new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.8f));
             return img.rectTransform;
         }
 
         /// <summary>화면 위 줄: [‹ 뒤로] + 제목. onBack이 없으면 제목만 (첫 화면)</summary>
-        public static void NavBar(Transform root, string title, Action onBack)
+        public static void NavBar(Transform root, string title, Action onBack, float left = Margin)
         {
-            float x = Margin;
+            float x = left;
             if (onBack != null)
             {
-                Button(root, "‹  뒤로", Kind.Secondary, new Vector2(Margin, NavY), new Vector2(150, ButtonH), onBack);
-                x += 150 + 28;
+                IconButton(root, Glyph.Back, "뒤로", Kind.Secondary, new Vector2(left, NavY), new Vector2(170, BarH), onBack);
+                x += 170 + 28;
             }
             Label(root, title, Title, Text, new Vector2(x, NavY), new Vector2(900, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
         }
@@ -301,7 +379,8 @@ namespace SteamPunkCard.Battle.View
         }
 
         /// <summary>화면을 어둡게 덮고 가운데에 띄우는 창. 제목 + 오른쪽 위 [닫기]. 돌려주는 패널의 좌하단이 (0, 0)</summary>
-        public static RectTransform Sheet(RectTransform layer, string title, Vector2 size, Action onClose, out GameObject root)
+        /// <param name="look">테두리 이름 (안 주면 제목마다 다른 테두리). 제목에 이름 · 숫자가 들어가 그때그때 바뀌는 창은 쓰임 이름을 넘김</param>
+        public static RectTransform Sheet(RectTransform layer, string title, Vector2 size, Action onClose, out GameObject root, string look = null)
         {
             var holder = UIKit.Rect("Sheet", layer);
             UIKit.Stretch(holder);
@@ -315,16 +394,173 @@ namespace SteamPunkCard.Battle.View
                 dim.GetComponent<Button>().transition = Selectable.Transition.None;
             }
             // 패널은 dim의 자식이 아니라 형제: 창 안을 누른 것이 바깥(닫기)으로 올라가지 않게
-            var panel = UIKit.Img("Panel", holder, UIKit.RoundRect, Surface, true);
+            var panel = UIKit.Img("Panel", holder, null, Surface, true);
             panel.raycastTarget = true;
             UIKit.Place(panel.rectTransform, new Vector2(960, 540), size);
-            UIKit.Hairline(panel);
-            UIKit.Rivets(panel.rectTransform);
+            SteamKit.Skin(panel, PanelLook(look ?? "sheet:" + title), SteamKit.Brass); // 창마다 (제목마다) 다른 테두리
             Label(panel.transform, title, Title, Text, new Vector2(40, size.y - 56), new Vector2(size.x - 240, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
             if (onClose != null)
-                Button(panel.transform, "닫기", Kind.Secondary, new Vector2(size.x - 30, size.y - 56), new Vector2(130, 56), onClose, new Vector2(1, 0.5f));
+                IconButton(panel.transform, Glyph.Close, "닫기", Kind.Secondary, new Vector2(size.x - 30, size.y - 56), new Vector2(150, 56), onClose, new Vector2(1, 0.5f));
             return panel.rectTransform;
         }
+
+        // ───────────────────────────── 목록 줄 · 얼굴 · 알림 (2026-12-09 증기 계기판) ─────────────────────────────
+        // 목록 줄의 테두리: 가는 한 줄 (패널 테두리는 두 줄 + 리벳이라 낮은 줄에는 무거움). 목록마다 다른 모양, 같은 목록의 줄은 같은 모양
+        static readonly FrameLook[] RowShapes =
+        {
+            FrameLook.All(Corner.Chamfer, 8f),
+            FrameLook.All(Corner.Notch, 7f),
+            FrameLook.All(Corner.Step, 6f),
+            FrameLook.All(Corner.Round, 9f),
+            FrameLook.Mix(Corner.Chamfer, 12f, Corner.Square, 0f, Corner.Square, 0f, Corner.Chamfer, 12f),
+            FrameLook.Mix(Corner.Square, 0f, Corner.Chamfer, 12f, Corner.Chamfer, 12f, Corner.Square, 0f),
+            FrameLook.Mix(Corner.Round, 10f, Corner.Chamfer, 10f, Corner.Round, 10f, Corner.Chamfer, 10f),
+            FrameLook.Mix(Corner.Notch, 8f, Corner.Notch, 8f, Corner.Square, 0f, Corner.Square, 0f),
+            FrameLook.Mix(Corner.Step, 7f, Corner.Chamfer, 9f, Corner.Chamfer, 9f, Corner.Step, 7f),
+            FrameLook.Mix(Corner.Chamfer, 10f, Corner.Round, 8f, Corner.Round, 8f, Corner.Chamfer, 10f),
+            FrameLook.Mix(Corner.Square, 0f, Corner.Notch, 9f, Corner.Notch, 9f, Corner.Square, 0f),
+            FrameLook.Mix(Corner.Chamfer, 6f, Corner.Chamfer, 6f, Corner.Round, 10f, Corner.Round, 10f),
+        };
+        static readonly System.Collections.Generic.Dictionary<string, int> rowOf = new System.Collections.Generic.Dictionary<string, int>();
+
+        /// <summary>목록 줄 테두리 (24가지: 모양 12 × 한 줄 · 두 줄). seed(목록 이름)가 같으면 같은 모양, 새 이름은 차례로 다른 모양</summary>
+        public static FrameLook RowLook(string seed)
+        {
+            seed = seed ?? "";
+            if (!rowOf.TryGetValue(seed, out int idx))
+            {
+                idx = rowOf.Count * 7 % (RowShapes.Length * 2); // 7은 24와 서로소: 이웃한 이름끼리 모양 · 줄 수가 모두 다름
+                rowOf[seed] = idx;
+            }
+            var k = RowShapes[idx % RowShapes.Length];
+            bool twin = idx / RowShapes.Length % 2 == 1;
+            k.Line = 1.5f; k.Inner = twin ? 1f : 0f; k.Gap = 2f;
+            return k;
+        }
+
+        // 패널 테두리: SteamKit.PanelLook은 12가지라 메뉴 화면의 쓰임 이름(25가지쯤)이 다 들어가지 않음 → 같은 재료(귀퉁이 · 두 줄 · 리벳)로 40가지를 만들어 씀
+        static readonly FrameLook[] PanelShapes =
+        {
+            FrameLook.All(Corner.Chamfer, 14f),
+            FrameLook.All(Corner.Notch, 14f),
+            FrameLook.All(Corner.Step, 10f),
+            FrameLook.All(Corner.Round, 12f),
+            FrameLook.Mix(Corner.Chamfer, 22f, Corner.Square, 0f, Corner.Square, 0f, Corner.Chamfer, 22f),
+            FrameLook.Mix(Corner.Square, 0f, Corner.Chamfer, 22f, Corner.Chamfer, 22f, Corner.Square, 0f),
+            FrameLook.Mix(Corner.Notch, 12f, Corner.Notch, 12f, Corner.Chamfer, 12f, Corner.Chamfer, 12f),
+            FrameLook.Mix(Corner.Chamfer, 16f, Corner.Chamfer, 16f, Corner.Step, 9f, Corner.Step, 9f),
+            FrameLook.Mix(Corner.Step, 10f, Corner.Round, 12f, Corner.Round, 12f, Corner.Step, 10f),
+            FrameLook.Mix(Corner.Round, 14f, Corner.Round, 14f, Corner.Chamfer, 10f, Corner.Chamfer, 10f),
+        };
+        // (바깥 선, 안쪽 선, 간격, 리벳)
+        static readonly Vector4[] PanelLines = { new Vector4(2f, 1.5f, 4f, 1f), new Vector4(3f, 1f, 3f, 1f), new Vector4(2f, 1.5f, 3f, 0f), new Vector4(3f, 0f, 0f, 1f) };
+        static readonly System.Collections.Generic.Dictionary<string, int> panelOf = new System.Collections.Generic.Dictionary<string, int>();
+
+        /// <summary>패널 · 창 · 큰 칸의 테두리 (40가지). seed(쓰임 이름)가 같으면 같은 테두리, 새 이름은 차례로 다른 테두리</summary>
+        public static FrameLook PanelLook(string seed)
+        {
+            seed = seed ?? "";
+            if (!panelOf.TryGetValue(seed, out int idx))
+            {
+                idx = panelOf.Count * 7 % (PanelShapes.Length * PanelLines.Length); // 7은 40과 서로소
+                panelOf[seed] = idx;
+            }
+            var k = PanelShapes[idx % PanelShapes.Length];
+            var l = PanelLines[idx / PanelShapes.Length % PanelLines.Length];
+            k.Line = l.x; k.Inner = l.y; k.Gap = l.z; k.Rivets = l.w > 0.5f;
+            return k;
+        }
+
+        /// <summary>
+        /// 목록의 누르는 줄 (스크롤 내용 안, 위에서부터 쌓음). 고른 줄 = 밝은 바탕 + 황동 선 + 왼쪽 막대, 나머지 = 흐린 선.
+        /// look = 목록 이름 (RowLook). 돌려주는 RectTransform의 좌하단이 (0, 0)
+        /// </summary>
+        public static RectTransform Row(Transform body, string name, float x, float y, Vector2 size, bool selected, Action onClick, string look, Color? fill = null)
+        {
+            var img = UIKit.Img(name, body, null, selected ? Surface3 : fill ?? new Color(1, 1, 1, 0.03f), true);
+            Top(img.rectTransform, x, y, size);
+            SteamKit.Skin(img, RowLook(look), selected ? Accent : LineDim);
+            Clickable(img, onClick);
+            if (selected) SelectionBar(img.transform);
+            return img.rectTransform;
+        }
+
+        /// <summary>글자 뒤에 까는 작은 틀 (누르지 않는 칸: 이름 칸 · 정보 띠 · 말 칸). 좌하단 좌표</summary>
+        public static Image Plate(Transform parent, string name, Vector2 pos, Vector2 size, string look, Color fill, Color line, Vector2? pivot = null)
+        {
+            var img = UIKit.Img(name, parent, null, fill, true);
+            UIKit.Place(img.rectTransform, pos, size, pivot ?? Vector2.zero);
+            SteamKit.Skin(img, RowLook(look), line);
+            return img;
+        }
+
+        /// <summary>
+        /// 캐릭터 고리를 씌운 동그란 얼굴 (SteamKit.PortraitRing: 캐릭터마다 다른 고리). center = 부모 좌하단 기준 가운데,
+        /// size = 얼굴 지름 (고리까지는 1.28배). ring = 고리 색 (안 주면 황동, 리더 · 고른 것은 밝은 황동을 넘김)
+        /// </summary>
+        public static RectTransform Face(Transform parent, CharacterDef ch, float size, Vector2 center, Color? ring = null)
+        {
+            var p = CharacterArt.Portrait(parent, ch, size);
+            UIKit.Place(p, center, new Vector2(size, size));
+            SteamKit.PortraitRing(p, ch.Id, ring ?? SteamKit.Brass);
+            return p;
+        }
+
+        /// <summary>아이콘 그림 (틴트). center = 부모 좌하단 기준 가운데</summary>
+        public static Image Icon(Transform parent, Sprite sprite, float size, Color color, Vector2 center)
+        {
+            var img = UIKit.Img("Icon", parent, sprite, color);
+            UIKit.Place(img.rectTransform, center, new Vector2(size, size));
+            return img;
+        }
+
+        public static Image Icon(Transform parent, Glyph glyph, float size, Color color, Vector2 center) => Icon(parent, SteamIcons.Get(glyph), size, color, center);
+
+        /// <summary>알림 띠의 틀 (화면 아래 가운데에 잠깐 뜨는 글). 실선 그림을 line으로 돌려줌 (같이 흐려지게)</summary>
+        public static Image ToastPlate(Transform layer, Vector2 center, Vector2 size, out Image line)
+        {
+            var bg = UIKit.Img("Toast", layer, null, new Color(0.06f, 0.05f, 0.04f, 0.92f), true);
+            UIKit.Place(bg.rectTransform, center, size);
+            line = SteamKit.Skin(bg, PanelLook("알림"), SteamKit.Brass);
+            return bg;
+        }
+
+        // ───────── 메뉴 아이콘 (SteamIcons 세트에 없는 것: 같은 방식의 흰 실루엣) ─────────
+        /// <summary>전투원 (흉상)</summary>
+        public static Sprite IconBust => SteamIcons.Custom("menu_bust", (x, y) =>
+            Sd.U(Sd.Circle(x, y, 0f, 0.40f, 0.30f), Sd.And(Sd.Circle(x, y, 0f, -0.84f, 0.74f), -0.80f - y)));
+
+        /// <summary>두루마리 (스토리)</summary>
+        public static Sprite IconScroll => SteamIcons.Custom("menu_scroll", (x, y) =>
+        {
+            float page = Sd.Box(x, y, 0f, 0f, 0.50f, 0.60f);
+            float lines = Sd.U(Sd.Seg(x, y, -0.28f, 0.26f, 0.28f, 0.26f, 0.05f), Sd.Seg(x, y, -0.28f, 0f, 0.28f, 0f, 0.05f), Sd.Seg(x, y, -0.28f, -0.26f, 0.10f, -0.26f, 0.05f));
+            float rolls = Sd.U(Sd.RBox(x, y, 0f, 0.70f, 0.68f, 0.13f, 0.13f), Sd.RBox(x, y, 0f, -0.70f, 0.68f, 0.13f, 0.13f));
+            return Sd.U(Sd.Sub(page, lines), rolls);
+        });
+
+        /// <summary>영혼석 (깎은 보석)</summary>
+        public static Sprite IconGem => SteamIcons.Custom("menu_gem", (x, y) =>
+        {
+            float ax = Mathf.Abs(x), ay = Mathf.Abs(y);
+            float outer = (ax * 1.15f + ay) * 0.656f - 0.58f;
+            float inner = (ax * 1.15f + ay) * 0.656f - 0.40f;
+            float core = (ax * 1.15f + ay) * 0.656f - 0.20f;
+            return Sd.U(Sd.Sub(outer, inner), core);
+        });
+
+        /// <summary>아래 갈매기 (펼치는 목록)</summary>
+        public static Sprite IconChevronDown => SteamIcons.Custom("menu_chevron_down", (x, y) =>
+            Sd.U(Sd.Seg(x, y, -0.52f, 0.26f, 0f, -0.26f, 0.11f), Sd.Seg(x, y, 0f, -0.26f, 0.52f, 0.26f, 0.11f)));
+
+        /// <summary>휴대폰 (모바일 화면)</summary>
+        public static Sprite IconPhone => SteamIcons.Custom("menu_phone", (x, y) =>
+            Sd.Sub(Sd.RBox(x, y, 0f, 0f, 0.86f, 0.50f, 0.12f), Sd.U(Sd.RBox(x, y, -0.08f, 0f, 0.58f, 0.36f, 0.04f), Sd.Circle(x, y, 0.68f, 0f, 0.07f))));
+
+        /// <summary>모니터 (컴퓨터 화면)</summary>
+        public static Sprite IconMonitor => SteamIcons.Custom("menu_monitor", (x, y) =>
+            Sd.U(Sd.Sub(Sd.RBox(x, y, 0f, 0.18f, 0.84f, 0.56f, 0.08f), Sd.RBox(x, y, 0f, 0.18f, 0.70f, 0.42f, 0.03f)),
+                Sd.Box(x, y, 0f, -0.50f, 0.09f, 0.14f), Sd.RBox(x, y, 0f, -0.70f, 0.42f, 0.07f, 0.04f)));
 
         // ───────────────────────────── 카드 ─────────────────────────────
         /// <summary>
@@ -334,7 +570,8 @@ namespace SteamPunkCard.Battle.View
         public static RectTransform CardTile(Transform parent, CardDef def, Vector2 center, float scale, bool selected, Action onClick)
         {
             Vector2 size = CardView.Size * scale;
-            var frame = UIKit.Img("CardTile_" + def.Id, parent, UIKit.RoundRect, selected ? Accent : new Color(0, 0, 0, 0), true);
+            // 고른 카드의 강조 틀은 그 카드 주인의 카드 테두리 모양 (SteamKit.CardLook)
+            var frame = UIKit.Img("CardTile_" + def.Id, parent, SteamKit.Sprites(SteamKit.CardLook(def.Owner)).Fill, selected ? Accent : new Color(0, 0, 0, 0), true);
             UIKit.Place(frame.rectTransform, center, size + new Vector2(14, 14));
             Clickable(frame, onClick);
             if (onClick != null) frame.GetComponent<Button>().transition = Selectable.Transition.None;

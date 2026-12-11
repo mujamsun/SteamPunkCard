@@ -18,7 +18,7 @@ namespace SteamPunkCard.Battle.View
         BattleView owner;
         RectTransform rt;
         Image body, bodyRing, hpFill, shieldFill, gaugeFill, targetRing, hitFlash;
-        Text hpText, nameText, statusText, extraText, letter;
+        Text hpText, nameText, letter;
         Vector2 shake, enter;
         float flash;
 
@@ -116,110 +116,163 @@ namespace SteamPunkCard.Battle.View
             }
             ArtTop = top;
 
-            nameText = UIKit.Label("Name", transform, Unit.Name, 18, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Place(nameText.rectTransform, new Vector2(s / 2, top + 16), new Vector2(220, 24));
-            UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.9f), 1.5f);
+            bool touchUi = owner != null && owner.Touch;
+            if (Unit.IsEnemy) BuildEnemyHud(top, touchUi);
+            else BuildAllyHud(top, touchUi);
+        }
 
+        /// <summary>
+        /// 아군 (2026-12-09 증기 계기판 UI): 이름 · 체력 숫자 · 상태이상은 전부 왼쪽 명부(BattleView.BuildRoster)에 있음.
+        /// PC는 발밑에 체력 막대(얼굴 띠 포함) · 숫자만 남기고, 터치는 발밑이 손패에 가려지므로 아무것도 두지 않음. 머리 위는 캐릭터 게이지 자리
+        /// </summary>
+        void BuildAllyHud(float top, bool touchUi)
+        {
+            HudTop = top + 8f;
+            if (touchUi) return;
+            float s = BodySize;
             float barW = Mathf.Max(120, s * 1.05f);
-            var hpBg = UIKit.Img("HpBg", transform, null, new Color(0, 0, 0, 0.7f));
-            UIKit.Place(hpBg.rectTransform, new Vector2(s / 2, -14), new Vector2(barW, 12));
-            hpFill = UIKit.Img("Hp", hpBg.transform, null, Unit.IsEnemy ? UIKit.Hex(0xE5484D) : UIKit.Hex(0x4CD07D));
-            UIKit.Stretch(hpFill.rectTransform, 1);
-            hpFill.rectTransform.pivot = new Vector2(0, 0.5f);
-            shieldFill = UIKit.Img("Shield", hpBg.transform, null, new Color(0.75f, 0.95f, 1f, 0.85f));
-            UIKit.Stretch(shieldFill.rectTransform, 1);
-            shieldFill.rectTransform.pivot = new Vector2(0, 0.5f);
-            // 황동 계기판 테마 (2026-12-04): 체력 막대에 황동 실선 + 4칸 눈금
-            UIKit.Hairline(hpBg, 0.7f);
-            UIKit.GaugeTicks(hpBg.rectTransform, 4, 0.4f, 1f);
+            var hpBg = MakeBar("HpBg", transform, new Vector2(s / 2, -14), new Vector2(barW, 12), UIKit.Hex(0x4CD07D), out hpFill, out shieldFill);
 
             // 체력바 얼굴 띠 (2026-11-29, 아트 가이드): 아군 체력바 자리의 왼쪽 끝에 눈~코 가로 띠, 체력바는 그만큼 짧아짐
             // (전체 폭은 그대로라 옆 전투원과 겹치지 않음). 그림이 없는 전투원은 띠 없이 예전 그대로
-            if (!Unit.IsEnemy)
+            const float stripW = 52f, stripH = 13f, gapW = 3f;
+            var plate = UIKit.Img("StripPlate", transform, null, new Color(0, 0, 0, 0.85f));
+            plate.raycastTarget = false;
+            var strip = CharacterArt.FaceStrip(transform, Unit.Id, new Vector2(stripW, stripH));
+            if (strip != null)
             {
-                const float stripW = 52f, stripH = 13f, gapW = 3f;
-                var plate = UIKit.Img("StripPlate", transform, null, new Color(0, 0, 0, 0.85f));
-                plate.raycastTarget = false;
-                var strip = CharacterArt.FaceStrip(transform, Unit.Id, new Vector2(stripW, stripH));
-                if (strip != null)
-                {
-                    float left = s / 2 - barW / 2;
-                    UIKit.Place(plate.rectTransform, new Vector2(left - 1, -14), new Vector2(stripW + 2, stripH + 2), new Vector2(0, 0.5f));
-                    UIKit.Place(strip, new Vector2(left, -14), new Vector2(stripW, stripH), new Vector2(0, 0.5f));
-                    float barLeft = left + stripW + gapW;
-                    UIKit.Place(hpBg.rectTransform, new Vector2(barLeft, -14), new Vector2(barW - stripW - gapW, 12), new Vector2(0, 0.5f));
-                }
-                else Destroy(plate.gameObject);
+                float left = s / 2 - barW / 2;
+                UIKit.Place(plate.rectTransform, new Vector2(left - 1, -14), new Vector2(stripW + 2, stripH + 2), new Vector2(0, 0.5f));
+                UIKit.Place(strip, new Vector2(left, -14), new Vector2(stripW, stripH), new Vector2(0, 0.5f));
+                float barLeft = left + stripW + gapW;
+                UIKit.Place(hpBg, new Vector2(barLeft, -14), new Vector2(barW - stripW - gapW, 12), new Vector2(0, 0.5f));
             }
+            else Destroy(plate.gameObject);
 
-            hpText = UIKit.Label("HpText", transform, "", 14, Color.white);
+            hpText = UIKit.Label("HpText", transform, "", 14, SteamKit.Ink);
             UIKit.Place(hpText.rectTransform, new Vector2(s / 2, -30), new Vector2(220, 18));
             UIKit.AddOutline(hpText, new Color(0, 0, 0, 0.9f), 1f);
-
-            if (Unit.IsEnemy)
-            {
-                var gBg = UIKit.Img("GaugeBg", transform, null, new Color(0, 0, 0, 0.7f));
-                UIKit.Place(gBg.rectTransform, new Vector2(s / 2, -46), new Vector2(barW, 8));
-                gaugeFill = UIKit.Img("Gauge", gBg.transform, null, UIKit.Hex(0xFFA43A));
-                UIKit.Stretch(gaugeFill.rectTransform, 1);
-                gaugeFill.rectTransform.pivot = new Vector2(0, 0.5f);
-            }
-
-            statusText = UIKit.Label("Status", transform, "", 15, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Place(statusText.rectTransform, new Vector2(s / 2, Unit.IsEnemy ? -64 : -48), new Vector2(260, 20));
-            UIKit.AddOutline(statusText, new Color(0, 0, 0, 0.9f), 1f);
-
-            extraText = UIKit.Label("Extra", transform, "", 15, UIKit.Hex(0xFFD36B), TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Place(extraText.rectTransform, new Vector2(s / 2, top + 38), new Vector2(240, 20));
-            UIKit.AddOutline(extraText, new Color(0, 0, 0, 0.9f), 1f);
-
-            if (owner != null && owner.Touch) HudAboveHead(top);
         }
 
-        /// <summary>
-        /// 터치 조작 (2026-12-07 사용자 요청): 캐릭터가 크게 · 아래로 서서 하반신이 손패에 가려지므로,
-        /// 발밑에 있던 체력 막대 · 얼굴 띠 · 체력 숫자 · 행동 게이지 · 상태 글자를 머리 위로 올리고 그 위에 이름 · 추가 글자를 둠. 글자도 조금 키움
-        /// </summary>
-        void HudAboveHead(float top)
+        /// <summary>계기 막대: 어두운 궤도 + 채움 + 보호막 + 가는 황동 실선 · 4칸 눈금. 돌려주는 것은 바탕 (가운데 기준으로 놓임)</summary>
+        static RectTransform MakeBar(string name, Transform parent, Vector2 pos, Vector2 size, Color fillColor, out Image fill, out Image shield)
         {
-            float lift = top + 74f; // 발밑 묶음(-64 ~ -8)이 머리 바로 위(top + 10 ~)에 오게
-            foreach (RectTransform c in transform)
-            {
-                if (c == nameText.rectTransform || c == extraText.rectTransform) continue;
-                if (c.anchoredPosition.y < 0f) c.anchoredPosition += new Vector2(0f, lift);
-            }
-            nameText.rectTransform.anchoredPosition = new Vector2(BodySize / 2f, lift + 14f);
-            extraText.rectTransform.anchoredPosition = new Vector2(BodySize / 2f, lift + 38f);
-            nameText.fontSize = 22;
-            hpText.fontSize = 17;
-            statusText.fontSize = 18;
-            extraText.fontSize = 18;
-            HudTop = lift + 50f;
-            if (!Unit.IsEnemy)
-            {
-                // 아군은 이름 · HP 바 · 상태를 전부 터치 화면 왼쪽 전투원 목록에 모아 보여 줌 (2026-12-07 사용자 요청).
-                // 머리 위에 올렸던 묶음은 숨김 (글자 · 막대는 계속 갱신되므로 StatusLabel은 그대로 읽힘). 캐릭터 게이지는 머리 바로 위로
-                foreach (RectTransform c in transform)
-                    if (c != art?.rectTransform && c.anchoredPosition.y > top) c.gameObject.SetActive(false);
-                HudTop = top + 8f;
-            }
+            var bg = UIKit.Img(name, parent, null, new Color(SteamKit.Track.r * 0.6f, SteamKit.Track.g * 0.6f, SteamKit.Track.b * 0.6f, 0.92f));
+            UIKit.Place(bg.rectTransform, pos, size);
+            fill = UIKit.Img("Fill", bg.transform, null, fillColor);
+            UIKit.Stretch(fill.rectTransform, 1);
+            fill.rectTransform.pivot = new Vector2(0, 0.5f);
+            shield = UIKit.Img("Shield", bg.transform, null, new Color(0.75f, 0.95f, 1f, 0.85f));
+            UIKit.Stretch(shield.rectTransform, 1);
+            shield.rectTransform.pivot = new Vector2(0, 0.5f);
+            UIKit.Hairline(bg, 0.7f);
+            UIKit.GaugeTicks(bg.rectTransform, 4, 0.4f, 1f);
+            return bg.rectTransform;
         }
 
-        /// <summary>머리 위 표시까지 포함한 맨 위 높이 (이 칸의 아래에서부터). 터치일 때만 씀</summary>
+        // ───────── 적: 머리 위 정보 (2026-12-09, 설계안 04 전투 HUD) ─────────
+        // 아래에서 위로: 딱지 줄(약점 · 내성 · 상태이상) → 행동 게이지(가는 황동 막대) → 체력 막대(적색) → 이름 · 체력 숫자 → 기믹 설명 → 공격 예고.
+        // PC · 터치 모두 머리 위 (터치는 발밑이 손패에 가려짐). 전부 hud 칸 안에 있어서 딱지가 두 줄이 되면 칸째로 올라감
+        RectTransform hud, warn;
+        Text warnText;
+        Image warnGlow;
+        ChipRow chips;
+        readonly System.Collections.Generic.List<ChipInfo> chipList = new System.Collections.Generic.List<ChipInfo>();
+        float hudBaseY, warnIcon;
+        string warnShown;
+        /// <summary>행동 게이지가 이 시간(초) 안에 차면 공격 예고를 띄움</summary>
+        const float WarnSeconds = 2.5f;
+
+        void BuildEnemyHud(float top, bool touchUi)
+        {
+            float s = BodySize, k = touchUi ? 1.25f : 1f;
+            int chipFont = touchUi ? 15 : 12, nameFont = touchUi ? 20 : 16, warnFont = touchUi ? 17 : 14;
+            float barW = Mathf.Max(touchUi ? 200f : 156f, s * 1.05f);
+            hud = UIKit.Rect("Hud", transform);
+            UIKit.Place(hud, new Vector2(s / 2, top), new Vector2(barW, 0f), new Vector2(0.5f, 0f));
+            hudBaseY = top;
+
+            float y = 6f;
+            float chipH = chipFont + 8f, chipW = Mathf.Max(barW, 250f * k);
+            chips = new ChipRow(hud, new Vector2((barW - chipW) / 2f, y + chipH), chipW, chipFont, 2, true);
+            y += chipH + 5f;
+
+            float gh = 5f * k;
+            var gBg = UIKit.Img("GaugeBg", hud, null, new Color(SteamKit.Track.r * 0.6f, SteamKit.Track.g * 0.6f, SteamKit.Track.b * 0.6f, 0.92f));
+            UIKit.Place(gBg.rectTransform, new Vector2(barW / 2f, y + gh / 2f), new Vector2(barW, gh));
+            gaugeFill = UIKit.Img("Gauge", gBg.transform, null, SteamKit.BrassHi);
+            UIKit.Stretch(gaugeFill.rectTransform);
+            gaugeFill.rectTransform.pivot = new Vector2(0, 0.5f);
+            y += gh + 3f;
+
+            float hh = 10f * k;
+            MakeBar("HpBg", hud, new Vector2(barW / 2f, y + hh / 2f), new Vector2(barW, hh), SteamKit.Signal, out hpFill, out shieldFill);
+            y += hh + 4f;
+
+            float rowH = nameFont + 6f;
+            hpText = UIKit.Label("HpText", hud, "", nameFont, SteamKit.SignalHi, TextAnchor.MiddleRight, FontStyle.Bold);
+            UIKit.Place(hpText.rectTransform, new Vector2(barW, y + rowH / 2f), new Vector2(barW, rowH), new Vector2(1f, 0.5f));
+            hpText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UIKit.AddOutline(hpText, new Color(0, 0, 0, 0.9f), 1.2f);
+            nameText = UIKit.Label("Name", hud, Unit.Name, nameFont, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            // 이름은 체력 숫자(가장 길 때 "12345 +123")를 뺀 폭 안에서, 길면 글자가 줄어듦
+            float numW = nameFont * (Unit.MaxHp >= 10000 ? 3.4f : Unit.MaxHp >= 1000 ? 2.8f : 2.2f);
+            UIKit.Place(nameText.rectTransform, new Vector2(0f, y + rowH / 2f), new Vector2(Mathf.Max(60f, barW - numW), rowH), new Vector2(0f, 0.5f));
+            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = 10; nameText.resizeTextMaxSize = nameFont;
+            nameText.verticalOverflow = VerticalWrapMode.Truncate;
+            UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.9f), 1.2f);
+            y += rowH + 2f;
+
+            // 2막 기믹 적: 무엇을 하는지 한두 줄 (길어서 딱지가 아니라 글자로)
+            if (Unit.Gimmick != Gimmick.None)
+            {
+                float tw = Mathf.Max(barW, 280f * k);
+                var trait = UIKit.Label("Trait", hud, Encounters.GimmickDesc(Unit.Gimmick), touchUi ? 15 : 12, UIKit.Hex(0xD8B0FF), TextAnchor.LowerCenter);
+                UIKit.AddOutline(trait, new Color(0, 0, 0, 0.9f), 1f);
+                trait.rectTransform.sizeDelta = new Vector2(tw, 0f);
+                float th = Mathf.Min(trait.preferredHeight, (touchUi ? 15 : 12) * 2.6f);
+                UIKit.Place(trait.rectTransform, new Vector2(barW / 2f, y), new Vector2(tw, th), new Vector2(0.5f, 0f));
+                y += th + 2f;
+            }
+
+            // 공격 예고 (설계안: "곧 공격 · 방패 밀치기"): 행동 게이지가 곧 차면 적색 딱지 + 화살 그림이 뜨고 뒤에서 붉은 빛이 맥동
+            float wh = warnFont + 12f;
+            warnGlow = UIKit.Img("WarnGlow", hud, UIKit.Glow, new Color(SteamKit.Signal.r, SteamKit.Signal.g, SteamKit.Signal.b, 0f));
+            UIKit.Place(warnGlow.rectTransform, new Vector2(barW / 2f, y + wh / 2f + 2f), new Vector2(barW * 1.5f, wh * 2.6f));
+            warn = SteamKit.Chip(hud, "", SteamKit.Signal, Color.white, warnFont, out warnText);
+            warn.anchorMin = warn.anchorMax = Vector2.zero;
+            warn.anchoredPosition = new Vector2(0f, y + wh / 2f + 2f);
+            warnIcon = wh - 4f;
+            var icon = UIKit.Img("Strike", warn, SteamIcons.Get(Glyph.Strike), Color.white);
+            icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            icon.rectTransform.pivot = new Vector2(0f, 0.5f);
+            icon.rectTransform.sizeDelta = new Vector2(warnIcon - 4f, warnIcon - 4f);
+            icon.rectTransform.anchoredPosition = new Vector2(5f, 0f);
+            warnText.rectTransform.offsetMin = new Vector2(warnIcon + 2f, 0f);
+            warn.gameObject.SetActive(false);
+            y += wh + 6f;
+            HudTop = top + y;
+        }
+
+        /// <summary>머리 위 표시까지 포함한 맨 위 높이 (이 칸의 아래에서부터)</summary>
         public float HudTop { get; private set; }
 
         /// <summary>
-        /// 캐릭터 전용 게이지(탄약 응집 · 방호 탄창 · 색 진공관)의 가운데. PC는 발밑 (예전 그대로), 터치는 머리 위 표시 바로 위
+        /// 캐릭터 전용 게이지(탄약 응집 · 방호 탄창 · 색 진공관)의 가운데. PC는 발밑 (예전 그대로), 터치는 머리 바로 위
         /// (발밑은 커진 손패에 가려짐, 2026-12-07)
         /// </summary>
         public Vector2 GaugeAnchor => owner != null && owner.Touch
             ? HomePos + new Vector2(0, -BodySize * 0.5f + HudTop + 26f)
             : HomePos + new Vector2(0, -BodySize * 0.5f - 74f);
 
-        public void SetExtra(string text) => extraText.text = text;
-
-        /// <summary>머리 위에 보이는 상태이상 글자 (감전 · 동결 · 표적 …). 터치 화면의 왼쪽 상태 칸이 모아서 보여 줌</summary>
-        public string StatusLabel => statusText != null ? statusText.text : "";
+        /// <summary>이 적이 다음에 할 행동의 이름 (전투 규칙 EnemyAct와 같은 순서: 규칙 보스는 정해진 순서, 그 밖에는 N번째마다 광역)</summary>
+        static string NextMoveName(Unit u)
+        {
+            int n = u.Actions + 1;
+            var move = u.Rules?.MoveAt(n);
+            if (move != null) return move.Name;
+            return u.AoeEvery > 0 && n % u.AoeEvery == 0 ? u.AoeName : u.AttackName;
+        }
 
         static string DamageTypeName(DamageType t)
         {
@@ -233,7 +286,8 @@ namespace SteamPunkCard.Battle.View
             }
         }
 
-        static string AllyStatusLabel(Status s)
+        /// <summary>아군에게 걸린 상태이상의 딱지 글자 (왼쪽 명부)</summary>
+        public static string AllyStatusLabel(Status s)
         {
             switch (s)
             {
@@ -332,20 +386,47 @@ namespace SteamPunkCard.Battle.View
             int shield = gate != null ? gate.ShownShield(u) : u.Shield;
             bool alive = gate != null ? gate.ShownAlive(u) : u.Alive;
             float hpRatio = u.MaxHp > 0 ? (float)hp / u.MaxHp : 0;
-            hpFill.rectTransform.localScale = new Vector3(hpRatio, 1, 1);
-            shieldFill.rectTransform.localScale = new Vector3(u.MaxHp > 0 ? Mathf.Clamp01((float)shield / u.MaxHp) : 0f, 1, 1);
-            hpText.text = shield > 0 ? $"{hp}/{u.MaxHp}  <color=#BFF3FF>+{shield}</color>" : $"{hp}/{u.MaxHp}";
+            if (hpFill != null)
+            {
+                hpFill.rectTransform.localScale = new Vector3(hpRatio, 1, 1);
+                shieldFill.rectTransform.localScale = new Vector3(u.MaxHp > 0 ? Mathf.Clamp01((float)shield / u.MaxHp) : 0f, 1, 1);
+            }
             if (gaugeFill != null) gaugeFill.rectTransform.localScale = new Vector3(Mathf.Clamp01(u.Gauge / u.GaugeMax), 1, 1);
 
             if (u.IsEnemy)
             {
-                string traits = (u.Cpu != null ? $"<color=#9FE0FF>피해 감소 {u.Cpu.Cut * 100f:0}%</color> " : "")
-                              + (u.Gimmick != Gimmick.None ? $"<color=#D8B0FF>{Encounters.GimmickDesc(u.Gimmick)}</color> " : "")
-                              + (u.WeakType != DamageType.None ? $"<color=#FFB0A0>약점 {DamageTypeName(u.WeakType)}</color> " : "")
-                              + (u.ResistType != DamageType.None ? $"<color=#A0B4C8>내성 {DamageTypeName(u.ResistType)}</color> " : "");
-                statusText.text = (traits.Length > 0 ? $"<size=12>{traits}</size>" : "") + string.Join(" ", u.Statuses.Select(kv =>
-                    $"<color=#{ColorUtility.ToHtmlStringRGB(UIKit.StatusColor(kv.Key))}>{UIKit.StatusName(kv.Key)}{kv.Value:0}</color>"))
-                    + (u.AttackHalved ? " <color=#C9A8FF>다음 공격 -50%</color>" : ""); // 콜스틴 방전 회로(보라)
+                hpText.text = shield > 0 ? $"{hp} <color=#BFF3FF>+{shield}</color>" : hp.ToString();
+                // 딱지: 약점(파랑 바탕) · 내성(테두리만) · 피해 감소 · 상태이상(색 + 남은 초) · 다음 공격 -50%
+                chipList.Clear();
+                if (u.WeakType != DamageType.None) chipList.Add(ChipInfo.Solid("약 " + DamageTypeName(u.WeakType), UIKit.Hex(0x6BA3E6), UIKit.Hex(0x0E1520)));
+                if (u.ResistType != DamageType.None) chipList.Add(ChipInfo.Ghost("내 " + DamageTypeName(u.ResistType), SteamKit.Ink2));
+                if (u.Cpu != null) chipList.Add(ChipInfo.Ghost($"피해 감소 {u.Cpu.Cut * 100f:0}%", UIKit.Hex(0x9FE0FF)));
+                foreach (var kv in u.Statuses) chipList.Add(ChipInfo.Solid($"{UIKit.StatusName(kv.Key)} {kv.Value:0}초", UIKit.StatusColor(kv.Key)));
+                if (u.AttackHalved) chipList.Add(ChipInfo.Solid("다음 공격 -50%", UIKit.Hex(0xC9A8FF))); // 콜스틴 방전 회로(보라)
+                chips.Set(alive ? chipList : null);
+                hud.anchoredPosition = new Vector2(BodySize / 2f, hudBaseY + Mathf.Max(0, chips.Lines - 1) * chips.Pitch);
+
+                // 공격 예고: 게이지가 WarnSeconds 안에 참 (동결이면 멈춰 있으니 띄우지 않음)
+                float speed = u.Statuses.ContainsKey(Status.Freeze) ? 0f : u.Statuses.ContainsKey(Status.Shock) ? 0.7f : 1f;
+                bool soon = alive && speed > 0f && owner.Battle.Result == BattleResult.None && !owner.Battle.EnemiesHold
+                            && (u.GaugeMax - u.Gauge) / speed <= WarnSeconds;
+                if (warn.gameObject.activeSelf != soon) warn.gameObject.SetActive(soon);
+                if (soon)
+                {
+                    string label = "곧 공격 · " + NextMoveName(u);
+                    if (label != warnShown)
+                    {
+                        warnShown = label;
+                        warnText.text = label;
+                        float w = warnText.preferredWidth + warnText.fontSize * 0.9f + warnIcon + 2f;
+                        warn.sizeDelta = new Vector2(w, warn.sizeDelta.y);
+                        warn.anchoredPosition = new Vector2((hud.sizeDelta.x - w) / 2f, warn.anchoredPosition.y);
+                    }
+                }
+                warnGlow.color = new Color(SteamKit.Signal.r, SteamKit.Signal.g, SteamKit.Signal.b, soon ? 0.35f + 0.25f * Mathf.Sin(Time.unscaledTime * 9f) : 0f);
+                float fade = alive ? 1f : 0.4f;
+                nameText.color = new Color(SteamKit.Ink.r, SteamKit.Ink.g, SteamKit.Ink.b, fade);
+
                 targetRing.gameObject.SetActive(u.Alive && owner.Battle.Target == u);
                 if (targetRing.gameObject.activeSelf)
                 {
@@ -353,12 +434,7 @@ namespace SteamPunkCard.Battle.View
                     else targetRing.rectTransform.localEulerAngles = new Vector3(0, 0, Time.unscaledTime * 40f);
                 }
             }
-            else // 아군: 적이 건 상태이상 (감전 = 카드 코스트 +1, 동결 = 카드 사용 불가, 부식 = 받는 피해 +20%, 균열 = +10%)
-            {
-                statusText.text = (owner.Battle.IsCpuMarked(u) ? $"<color=#9FE0FF>표적 코스트+{Battle.CpuMarkCostUp}</color> " : "") // CPU 표적 (2026-11-30)
-                    + (u.Statuses.Count == 0 ? "" : string.Join(" ", u.Statuses.Select(kv =>
-                    $"<color=#{ColorUtility.ToHtmlStringRGB(UIKit.StatusColor(kv.Key))}>{AllyStatusLabel(kv.Key)}</color>")));
-            }
+            else if (hpText != null) hpText.text = shield > 0 ? $"{hp}/{u.MaxHp}  <color=#BFF3FF>+{shield}</color>" : $"{hp}/{u.MaxHp}";
 
             flash = Mathf.Max(0, flash - Time.unscaledDeltaTime * 5f);
             hitFlash.color = new Color(1, 1, 1, flash * 0.7f);
@@ -388,6 +464,126 @@ namespace SteamPunkCard.Battle.View
         public void OnPointerClick(PointerEventData e)
         {
             if (Unit.IsEnemy && Unit.Alive) owner.Battle.Target = Unit;
+        }
+    }
+
+    /// <summary>딱지 하나: 색 바탕 + 어두운 글자 (Solid), 또는 어두운 바탕 + 가는 테두리 + 색 글자 (Ghost: 내성처럼 덜 중요한 것)</summary>
+    public struct ChipInfo
+    {
+        public string Text;
+        public Color Bg, Fg;
+        public bool Outlined;
+
+        public static ChipInfo Solid(string text, Color bg) => new ChipInfo { Text = text, Bg = bg, Fg = SteamKit.OnBrass };
+        public static ChipInfo Solid(string text, Color bg, Color fg) => new ChipInfo { Text = text, Bg = bg, Fg = fg };
+        public static ChipInfo Ghost(string text, Color fg) => new ChipInfo { Text = text, Bg = new Color(0.078f, 0.067f, 0.055f, 0.8f), Fg = fg, Outlined = true };
+    }
+
+    /// <summary>
+    /// 딱지 줄 (SteamKit.Chip을 모아 둔 것, 2026-12-09). 매 프레임 Set으로 목록을 넘기면 글자가 바뀐 딱지만 폭을 다시 재고,
+    /// 왼쪽부터 차례로 놓다가 폭을 넘으면 다음 줄로 (maxLines까지, 넘치는 딱지는 숨김). centered면 줄마다 가운데 정렬 (적 머리 위).
+    /// 자리 = 부모 좌하단 기준 "첫 줄의 왼쪽 위". firstIndent = 첫 줄만 왼쪽을 비움 (명부: 첫 줄은 얼굴 오른쪽에서 시작)
+    /// </summary>
+    public sealed class ChipRow
+    {
+        class Item
+        {
+            public RectTransform Rt;
+            public Image Bg;
+            public Text Label;
+            public Outline Line;
+            public string Text;
+            public float W;
+            public int LineNo;
+            public float X;
+        }
+
+        readonly RectTransform root;
+        readonly System.Collections.Generic.List<Item> pool = new System.Collections.Generic.List<Item>();
+        readonly int font, maxLines;
+        readonly float width, firstIndent, chipH;
+        readonly bool centered;
+        const float Gap = 4f;
+
+        /// <summary>지금 쓰는 줄 수</summary>
+        public int Lines { get; private set; }
+        /// <summary>줄 간격 (딱지 높이 + 3)</summary>
+        public float Pitch => chipH + 3f;
+
+        public ChipRow(Transform parent, Vector2 topLeft, float width, int fontSize, int maxLines, bool centered = false, float firstIndent = 0f)
+        {
+            root = UIKit.Rect("Chips", parent);
+            UIKit.Place(root, topLeft, new Vector2(width, 0f), new Vector2(0f, 1f));
+            this.width = width;
+            font = fontSize;
+            this.maxLines = Mathf.Max(1, maxLines);
+            this.centered = centered;
+            this.firstIndent = firstIndent;
+            chipH = fontSize + 8f;
+        }
+
+        Item Make()
+        {
+            var it = new Item();
+            it.Rt = SteamKit.Chip(root, "", Color.white, Color.black, font, out it.Label);
+            it.Rt.anchorMin = it.Rt.anchorMax = Vector2.zero;
+            it.Bg = it.Rt.GetComponent<Image>();
+            it.Line = it.Rt.gameObject.AddComponent<Outline>();
+            it.Line.effectDistance = new Vector2(1f, -1f);
+            it.Line.enabled = false;
+            it.Text = null;
+            return it;
+        }
+
+        /// <summary>보여 줄 딱지 목록 (null · 빈 목록이면 전부 숨김)</summary>
+        public void Set(System.Collections.Generic.List<ChipInfo> list)
+        {
+            int n = list != null ? list.Count : 0;
+            while (pool.Count < n) pool.Add(Make());
+            int line = 0, shown = 0;
+            float x = firstIndent;
+            for (int i = 0; i < n; i++)
+            {
+                var it = pool[i];
+                var c = list[i];
+                if (it.Text != c.Text)
+                {
+                    it.Text = c.Text;
+                    it.Label.text = c.Text;
+                    it.W = Mathf.Min(width, it.Label.preferredWidth + font * 0.9f);
+                    it.Rt.sizeDelta = new Vector2(it.W, chipH);
+                }
+                it.Bg.color = c.Bg;
+                it.Label.color = c.Fg;
+                if (it.Line.enabled != c.Outlined) it.Line.enabled = c.Outlined;
+                if (c.Outlined) it.Line.effectColor = new Color(c.Fg.r, c.Fg.g, c.Fg.b, 0.7f);
+                // 줄에 안 들어가면 다음 줄로. 줄의 첫 딱지는 넘쳐도 그 줄에 두지만, 들여 쓴 첫 줄(초상 옆)은 통째로 다음 줄로 넘김
+                float lineStart = line == 0 ? firstIndent : 0f;
+                if (x + it.W > width + 0.5f && (x > lineStart + 0.5f || lineStart > 0.5f)) { line++; x = 0f; }
+                bool on = line < maxLines;
+                if (it.Rt.gameObject.activeSelf != on) it.Rt.gameObject.SetActive(on);
+                if (!on) continue;
+                it.LineNo = line;
+                it.X = x;
+                x += it.W + Gap;
+                shown = i + 1;
+            }
+            for (int i = n; i < pool.Count; i++)
+                if (pool[i].Rt.gameObject.activeSelf) pool[i].Rt.gameObject.SetActive(false);
+            Lines = shown == 0 ? 0 : pool[shown - 1].LineNo + 1;
+
+            // 자리 잡기 (가운데 정렬이면 줄마다 남는 폭의 절반만큼 밀어 줌)
+            int start = 0;
+            while (start < shown)
+            {
+                int end = start;
+                while (end + 1 < shown && pool[end + 1].LineNo == pool[start].LineNo) end++;
+                float used = pool[end].X + pool[end].W - pool[start].X;
+                float shift = centered ? (width - used) / 2f - pool[start].X : 0f;
+                for (int i = start; i <= end; i++)
+                    pool[i].Rt.anchoredPosition = new Vector2(pool[i].X + shift, -pool[i].LineNo * Pitch - chipH / 2f);
+                start = end + 1;
+            }
         }
     }
 }

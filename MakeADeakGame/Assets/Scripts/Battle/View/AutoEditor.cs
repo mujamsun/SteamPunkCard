@@ -97,8 +97,7 @@ namespace SteamPunkCard.Battle.View
             ruleBody = ruleViewport = dragRow = dropLine = null;
             dragFrom = dropIndex = -1;
 
-            var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true).rectTransform;
-            UIKit.Hairline(panel.GetComponent<Image>());
+            var panel = SteamKit.Frame("Panel", dim.transform, SteamKit.PanelLook("오토 설정"), SteamKit.Panel, SteamKit.Brass).rectTransform; // 2026-12-09 증기 계기판 UI
             UIKit.Place(panel, new Vector2(960, 540), new Vector2(1580, 960));
 
             titleText = Label(panel, string.IsNullOrEmpty(partyName) ? "오토 설정" : $"오토 설정 · {partyName}", 32, new Vector2(790, 920), new Vector2(1000, 44), TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -551,8 +550,7 @@ namespace SteamPunkCard.Battle.View
             dim.raycastTarget = true;
             picker = dim.gameObject;
 
-            var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x1E2230), true).rectTransform;
-            UIKit.Hairline(panel.GetComponent<Image>());
+            var panel = SteamKit.Frame("Panel", dim.transform, SteamKit.PanelLook("오토 고르기"), SteamKit.Panel2, SteamKit.Brass).rectTransform;
             UIKit.Place(panel, new Vector2(960, 540), new Vector2(1300, 760));
             Label(panel, title, 28, new Vector2(650, 720), new Vector2(1200, 40), TextAnchor.MiddleCenter, FontStyle.Bold);
 

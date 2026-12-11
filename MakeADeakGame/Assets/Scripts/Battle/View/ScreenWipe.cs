@@ -4,8 +4,8 @@ using UnityEngine.UI;
 namespace SteamPunkCard.Battle.View
 {
     /// <summary>
-    /// 화면 전환 연출 (2026-12-04, 황동 계기판 테마): 새 화면이 뜰 때 바탕색 막이 걷히면서 증기 몇 덩이가 위로 흩어지고,
-    /// 오른쪽 아래에서 톱니 하나가 반 바퀴 돌다 사라짐. 0.35초쯤이고 누르는 것을 막지 않음 (그림이 클릭을 받지 않음).
+    /// 화면 전환 연출 (2026-12-04, 황동 계기판 테마): 새 화면이 뜰 때 바탕색 막이 걷히면서 증기 몇 덩이가 위로 흩어짐.
+    /// 0.35초쯤이고 누르는 것을 막지 않음 (그림이 클릭을 받지 않음).
     /// quick = 같은 화면 안에서 쪽만 바뀔 때: 막만 짧게 (증기 · 톱니 없음).
     /// 시간은 unscaled라 전투가 멈춰 있어도 (timeScale 0) 끝남. 끝나면 스스로 지워짐
     /// </summary>
@@ -14,7 +14,7 @@ namespace SteamPunkCard.Battle.View
         const float FullSeconds = 0.36f, QuickSeconds = 0.14f;
 
         float life, age;
-        Image veil, gear;
+        Image veil;
         RectTransform[] puffs;
         Vector2[] puffFrom;
         float[] puffSize;
@@ -48,11 +48,7 @@ namespace SteamPunkCard.Battle.View
                 w.puffFrom[i] = new Vector2(0, Random.Range(-40f, 120f));
                 w.puffSize[i] = Random.Range(380f, 620f);
             }
-            w.gear = UIKit.Img("Gear", rt, UIKit.IconGear, UIKit.Line);
-            w.gear.rectTransform.anchorMin = w.gear.rectTransform.anchorMax = new Vector2(1f, 0f);
-            w.gear.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            w.gear.rectTransform.sizeDelta = new Vector2(150, 150);
-            w.gear.rectTransform.anchoredPosition = new Vector2(-110, 110);
+            // 2026-12-09 설계안: 장식용 톱니는 쓰지 않음 (오른쪽 아래에서 돌던 톱니를 없앰. 증기만 남김)
             w.Apply(0f);
         }
 
@@ -76,8 +72,6 @@ namespace SteamPunkCard.Battle.View
                 puffs[i].sizeDelta = new Vector2(s, s);
                 puffs[i].GetComponent<Image>().color = new Color(1f, 0.96f, 0.9f, 0.16f * (1f - t));
             }
-            gear.rectTransform.localEulerAngles = new Vector3(0, 0, -180f * UIKit.EaseOutCubic(t));
-            gear.color = new Color(UIKit.Line.r, UIKit.Line.g, UIKit.Line.b, 0.9f * (1f - t));
         }
     }
 }

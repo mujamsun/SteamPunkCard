@@ -27,8 +27,10 @@ namespace SteamPunkCard.Battle.View
         RectTransform rt;
         CanvasGroup group;
         GameObject face;
-        Image back, border, dim, noCostBand, glow;
-        Text costText, nameText, ownerText, tagText, epiText;
+        Image back, border, dim, noCostBand, glow, costRing;
+        Text costText, nameText, ownerText, tagText, epiText, waitText;
+        RectTransform waitRoot;
+        Color costRingColor;
         Outline borderOutline;
         RectTransform costCircle;
         float flip = 1f;              // 가로 스케일 (뒤집기 연출)
@@ -54,7 +56,7 @@ namespace SteamPunkCard.Battle.View
         {
             if (costBack != null) return costBack;
             costBack = UIKit.Rect("CostBack", face.transform);
-            UIKit.Place(costBack, CostLocalPos, new Vector2(42, 42));
+            UIKit.Place(costBack, CostLocalPos, new Vector2(42, 42)); // 42 = 밸브 고리(RosettaFx)가 기준으로 삼는 크기 (코스트 원 그림은 CostSize)
             costBack.SetSiblingIndex(costCircle.GetSiblingIndex());
             return costBack;
         }
@@ -99,6 +101,7 @@ namespace SteamPunkCard.Battle.View
             v.rt.localScale = new Vector3(scale, scale, 1f);
             v.SetRaycast(false);            // 스크롤을 막지 않게
             v.dim.gameObject.SetActive(false);
+            v.waitRoot.gameObject.SetActive(false);
             v.noCostBand.gameObject.SetActive(false);
             return v;
         }
@@ -114,16 +117,22 @@ namespace SteamPunkCard.Battle.View
             glow = UIKit.Img("Glow", transform, UIKit.Glow, new Color(col.r, col.g, col.b, 0f));
             UIKit.Place(glow.rectTransform, Size / 2f, Size * 1.6f);
 
-            border = UIKit.Img("Border", transform, UIKit.RoundRect, def.IsDerivative ? Color.Lerp(col, Color.white, 0.35f) : col, true);
+            // 테두리 (2026-12-09 증기 계기판 UI): 주인 캐릭터마다 귀퉁이 · 실선이 다른 틀 (SteamKit.CardLook), 색은 카드 색.
+            // 바탕은 카드 색을 그을린 띠, 그 위의 명암 든 실선은 원화 위에 얹힘 (아래에서 face 안으로 옮김)
+            var frameCol = def.IsDerivative ? Color.Lerp(col, Color.white, 0.35f) : col;
+            var look = SteamKit.CardLook(def.Owner);
+            border = UIKit.Img("Border", transform, null, Color.Lerp(SteamKit.Soot, frameCol, 0.62f), true);
             UIKit.Stretch(border.rectTransform);
             border.raycastTarget = true;
+            var frameLine = SteamKit.Skin(border, look, Color.Lerp(frameCol, Color.white, 0.18f));
             borderOutline = UIKit.AddOutline(border, new Color(1f, 0.85f, 0.3f, 0f), 3f);
 
             face = UIKit.Rect("Face", transform).gameObject;
             UIKit.Stretch((RectTransform)face.transform);
 
-            var inner = UIKit.Img("Inner", face.transform, UIKit.RoundRect, UIKit.Neutral(0x1A1C23), true);
-            UIKit.Stretch(inner.rectTransform, 4);
+            // 안쪽 판 · 원화는 틀과 같은 모양으로 잘림 (귀퉁이가 틀 밖으로 삐져나오지 않게)
+            var inner = UIKit.Img("Inner", face.transform, SteamKit.Sprites(look).Fill, SteamKit.Panel2, true);
+            UIKit.Stretch(inner.rectTransform, 3);
 
             var art = UIKit.Img("Art", face.transform, UIKit.RoundRect, new Color(ownerCol.r, ownerCol.g, ownerCol.b, def.IsDerivative ? 0.35f : 0.55f), true);
             UIKit.Place(art.rectTransform, new Vector2(80, 148), new Vector2(148, 148));
@@ -147,56 +156,79 @@ namespace SteamPunkCard.Battle.View
                 var pic = UIKit.Img("Illust", inner.transform, illust, Color.white);
                 UIKit.Stretch(pic.rectTransform);
                 // 2026-11-23: 아래 절반을 딱 끊기게 덮던 것 → 아래 1/4 남짓만, 위로 갈수록 부드럽게 옅어지게 (이름 · 주인 글자 자리만)
-                var shade = UIKit.Img("Shade", inner.transform, UIKit.FadeUp, new Color(0, 0, 0, 0.8f));
-                UIKit.Place(shade.rectTransform, new Vector2(76, 0), new Vector2(152, 66), new Vector2(0.5f, 0f));
                 art.gameObject.SetActive(false);
                 diamondShadow.gameObject.SetActive(false);
                 diamond.gameObject.SetActive(false);
                 diamondCore.gameObject.SetActive(false);
             }
+            // 이름 띠 (설계안 카드): 아래쪽이 그을음 색으로 스며들고 그 위에 이름 · 주인. 원화가 없는 카드도 같은 띠
+            var shade = UIKit.Img("Shade", face.transform, UIKit.FadeUp, new Color(SteamKit.Soot.r, SteamKit.Soot.g, SteamKit.Soot.b, 0.92f));
+            UIKit.Place(shade.rectTransform, new Vector2(80, 4), new Vector2(152, 84), new Vector2(0.5f, 0f));
+            // 틀의 실선을 원화 · 띠 위로 (글자 · 코스트 원 · 얼굴 핀보다는 아래)
+            frameLine.transform.SetParent(face.transform, false);
+            UIKit.Stretch(frameLine.rectTransform);
 
             noCostBand = UIKit.Img("NoCost", face.transform, null, new Color(0.85f, 0.12f, 0.15f, 0.92f));
             UIKit.Place(noCostBand.rectTransform, new Vector2(80, 66), new Vector2(152, 20));
             var nc = UIKit.Label("Text", noCostBand.transform, "NO COST", 14, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             UIKit.Stretch(nc.rectTransform);
 
-            nameText = UIKit.Label("Name", face.transform, def.Name, 20, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Place(nameText.rectTransform, new Vector2(80, 40), new Vector2(150, 28));
-            UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.8f), 1.5f);
+            nameText = UIKit.Label("Name", face.transform, def.Name, 20, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(nameText.rectTransform, new Vector2(12, 39), new Vector2(140, 28), new Vector2(0, 0.5f));
+            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = 13; nameText.resizeTextMaxSize = 20; // 긴 이름은 줄어듦 (한 줄)
+            nameText.verticalOverflow = VerticalWrapMode.Truncate;
+            UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.85f), 1.5f);
 
-            ownerText = UIKit.Label("Owner", face.transform, def.OnDrawn != null ? "파생 · 뽑히면 발동" : def.IsDerivative ? "파생 · 사용 시 소멸" : OwnerName(def.Owner), 13, new Color(0.75f, 0.77f, 0.82f));
-            UIKit.Place(ownerText.rectTransform, new Vector2(80, 18), new Vector2(150, 18));
+            ownerText = UIKit.Label("Owner", face.transform, def.OnDrawn != null ? "파생 · 뽑히면 발동" : def.IsDerivative ? "파생 · 사용 시 소멸" : OwnerName(def.Owner), 13, SteamKit.Ink3, TextAnchor.MiddleLeft);
+            UIKit.Place(ownerText.rectTransform, new Vector2(12, 18), new Vector2(140, 18), new Vector2(0, 0.5f));
 
-            // 손패 카드 위 얼굴 핀 (2026-11-29, 아트 가이드 §5): 누구 카드인지 위쪽 가장자리에 둥근 얼굴. 그림이 없으면 이름 첫 글자
+            // 손패 카드 위 얼굴 핀 (2026-11-29, 아트 가이드 §5): 누구 카드인지 위쪽 가장자리에 둥근 얼굴. 그림이 없으면 이름 첫 글자.
+            // 2026-12-09: 둘레에 그 캐릭터의 고리 (SteamKit.PortraitRing, 명부 · 메뉴의 초상과 같은 모양)
             var ownerCh = string.IsNullOrEmpty(def.Owner) ? null : CardLibrary.Character(def.Owner);
             if (ownerCh != null)
             {
                 var pin = CharacterArt.Portrait(face.transform, ownerCh, PinSize);
-                UIKit.Place(pin, new Vector2(Size.x / 2, Size.y + PinSize * 0.18f), new Vector2(PinSize, PinSize));
+                UIKit.Place(pin, new Vector2(Size.x / 2, Size.y + PinSize * 0.16f), new Vector2(PinSize, PinSize));
                 foreach (var g in pin.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
-                var pinRing = UIKit.Img("PinRing", pin, UIKit.Ring, new Color(0, 0, 0, 0.75f));
-                pinRing.raycastTarget = false;
-                UIKit.Stretch(pinRing.rectTransform, -1.5f);
+                var pinBack = UIKit.Img("PinBack", pin, UIKit.Circle, new Color(0, 0, 0, 0.7f));
+                UIKit.Stretch(pinBack.rectTransform, -PinSize * 0.12f);
+                pinBack.transform.SetAsFirstSibling();
+                SteamKit.PortraitRing(pin, def.Owner, Color.Lerp(UIKit.Hex(ownerCh.Rgb), SteamKit.BrassHi, 0.45f));
             }
 
-            var costBg = UIKit.Img("CostBg", face.transform, UIKit.Circle, UIKit.Neutral(0x111216));
+            // 코스트 원 (설계안 카드): 왼쪽 위, 그을음 바탕 + 황동 테 + 황동 숫자. 손패가 겹쳐도 왼쪽은 가려지지 않음 (예전에는 오른쪽 위)
+            var costBg = UIKit.Img("CostBg", face.transform, UIKit.Circle, SteamKit.Soot);
             costCircle = costBg.rectTransform;
-            UIKit.Place(costBg.rectTransform, new Vector2(134, 202), new Vector2(42, 42));
-            var costRing = UIKit.Img("CostRing", costBg.transform, UIKit.Ring, new Color(col.r, col.g, col.b, 0.9f));
-            UIKit.Stretch(costRing.rectTransform);
-            costText = UIKit.Label("Cost", costBg.transform, def.Cost.ToString(), 24, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(costBg.rectTransform, CostLocalPos, new Vector2(CostSize, CostSize));
+            costRingColor = Color.Lerp(SteamKit.BrassHi, col, 0.25f);
+            costRing = UIKit.Img("CostRing", costBg.transform, SteamKit.Bezel, costRingColor);
+            UIKit.Stretch(costRing.rectTransform, -1f);
+            costText = UIKit.Label("Cost", costBg.transform, def.Cost.ToString(), 26, SteamKit.BrassHi, TextAnchor.MiddleCenter, FontStyle.Bold);
             UIKit.Stretch(costText.rectTransform);
 
-            tagText = UIKit.Label("Tag", face.transform, def.IsLeaderCard ? "필살기" : "", 13, UIKit.Hex(0xFFD36B), TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(tagText.rectTransform, new Vector2(52, 208), new Vector2(90, 18));
-            if (illust != null) UIKit.AddOutline(tagText, new Color(0, 0, 0, 0.9f), 1.5f);
+            tagText = UIKit.Label("Tag", face.transform, def.IsLeaderCard ? "필살기" : "", 13, SteamKit.BrassHi, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(tagText.rectTransform, new Vector2(10, 166), new Vector2(110, 18), new Vector2(0, 0.5f));
+            UIKit.AddOutline(tagText, new Color(0, 0, 0, 0.9f), 1.5f);
 
             epiText = UIKit.Label("Epi", face.transform, "", 13, UIKit.Hex(0xFFE08A), TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(epiText.rectTransform, new Vector2(52, 190), new Vector2(90, 18));
+            UIKit.Place(epiText.rectTransform, new Vector2(10, def.IsLeaderCard ? 148 : 166), new Vector2(110, 18), new Vector2(0, 0.5f));
             UIKit.AddOutline(epiText, new Color(0, 0, 0, 0.9f), 1f);
 
-            dim = UIKit.Img("Dim", face.transform, UIKit.RoundRect, new Color(0, 0, 0, 0.5f), true);
+            // 지금 못 내는 카드: 그림 전체를 그을음 색 막으로 덮어 채도 · 밝기를 낮춤 (틀과 같은 모양)
+            dim = UIKit.Img("Dim", face.transform, SteamKit.Sprites(look).Fill, DimBlocked, true);
             UIKit.Stretch(dim.rectTransform);
+
+            // 카드 쿨타임 (2026-12-09 사용자 요청): 코스트가 모자란 카드는 막 위에 모래시계 + 낼 수 있을 때까지 남은 초
+            waitRoot = UIKit.Rect("Wait", face.transform);
+            UIKit.Place(waitRoot, new Vector2(Size.x / 2, 124), new Vector2(Size.x, 96));
+            var glassShadow = UIKit.Img("GlassShadow", waitRoot, SteamIcons.Get(Glyph.Hourglass), new Color(0, 0, 0, 0.7f));
+            UIKit.Place(glassShadow.rectTransform, new Vector2(Size.x / 2 + 1.5f, 64 - 2.5f), new Vector2(46, 46));
+            var glass = UIKit.Img("Glass", waitRoot, SteamIcons.Get(Glyph.Hourglass), SteamKit.Ink);
+            UIKit.Place(glass.rectTransform, new Vector2(Size.x / 2, 64), new Vector2(46, 46));
+            waitText = UIKit.Label("Seconds", waitRoot, "", 26, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(waitText.rectTransform, new Vector2(Size.x / 2, 20), new Vector2(Size.x, 34));
+            UIKit.AddOutline(waitText, new Color(0, 0, 0, 0.95f), 2f);
+            waitRoot.gameObject.SetActive(false);
 
             back = UIKit.Img("Back", transform, UIKit.CardBack, Color.white);
             UIKit.Stretch(back.rectTransform);
@@ -251,7 +283,7 @@ namespace SteamPunkCard.Battle.View
             costText.text = eff.ToString();
             // 원래 코스트(강화로 바뀌는 카드는 강화 후 값)보다 싸면 초록, 비싸면 빨강 (2026-11-30: CPU 표적 +2 · 감전 +1 · 최종 보스 +2 등)
             int baseCost = b.BaseCost(Card.Def);
-            costText.color = eff > baseCost ? UIKit.Hex(0xFF4A4A) : eff < Card.Def.Cost ? UIKit.Hex(0x7CFF9B) : Color.white;
+            costText.color = eff > baseCost ? UIKit.Hex(0xFF6A5A) : eff < Card.Def.Cost ? UIKit.Hex(0x7CFF9B) : SteamKit.BrassHi;
             bool refund = b.RefundsOnPlay(Card);
             noCostBand.gameObject.SetActive(Card.Def.Cost > 0 && eff == 0 || refund);
             if (refund) noCostBand.GetComponentInChildren<Text>().text = "NO COST +1";
@@ -313,9 +345,28 @@ namespace SteamPunkCard.Battle.View
             }
             else if (accentGlowOn) ClearAccentGlow();
 
-            bool playable = Card.Zone == Zone.Hand && b.CanPlay(Card);
-            dim.gameObject.SetActive(Card.Zone == Zone.Hand && !playable);
+            bool inHand = Card.Zone == Zone.Hand;
+            bool playable = inHand && b.CanPlay(Card);
+            // 코스트만 모자란 카드 (2026-12-09): 모래시계 + 낼 수 있을 때까지 남은 초 = (필요 코스트 − 지금 코스트) ÷ 회복 속도.
+            // 회복이 멈췄으면(코스트 한계) 초 대신 "정지". 그 밖의 이유(주인 전투 불능 · 동결 · 색 봉인 · 사용 조건)는 어두운 막만
+            bool waiting = inHand && !playable && eff > b.Cost + 0.0001f && b.Result == BattleResult.None
+                           && b.OwnerAlive(Card) && !b.OwnerHas(Card, Status.Freeze) && !(b.SealTimer > 0f && Card.Def.Color == b.SealedColor) && b.UseConditionMet(Card.Def);
+            dim.gameObject.SetActive(inHand && !playable);
+            dim.color = waiting ? DimWaiting : DimBlocked;
+            if (waitRoot.gameObject.activeSelf != waiting) waitRoot.gameObject.SetActive(waiting);
+            if (waiting)
+            {
+                float rate = b.CostRegenRate;
+                bool stalled = rate <= 0.0005f || b.Cost >= b.CostLimit - 0.0001f;
+                float sec = stalled ? 0f : (eff - b.Cost) / rate;
+                waitText.text = stalled ? "<size=20>정지</size>" : sec >= 99.5f ? "99초+" : sec >= 10f ? $"{sec:0}초" : $"{sec:0.0}초";
+                waitText.color = stalled ? UIKit.Hex(0xFF9A50) : Color.white;
+            }
+            costRing.color = waiting ? SteamKit.Ink3 : costRingColor;
         }
+
+        /// <summary>못 내는 카드를 덮는 막: 코스트 대기 (그을음 색, 채도 · 밝기를 낮춤) · 그 밖의 이유 (검정)</summary>
+        static readonly Color DimWaiting = new Color(0.10f, 0.085f, 0.07f, 0.66f), DimBlocked = new Color(0, 0, 0, 0.55f);
 
         // ───────── 캐릭터별 강조 테두리 (2026-11-30) ─────────
         public enum Accent { None, CastUlt, RoseEpi, RoseUlt, MariEpi, MariUlt }
@@ -392,8 +443,10 @@ namespace SteamPunkCard.Battle.View
 
         public void SetAlpha(float a) => group.alpha = a;
 
-        /// <summary>카드 위 왼쪽 위 코스트 원의 자리 (카드 안 좌표, 좌하단 기준)</summary>
-        public static readonly Vector2 CostLocalPos = new Vector2(134, 202);
+        /// <summary>카드 왼쪽 위 코스트 원의 자리 (카드 안 좌표, 좌하단 기준). 2026-12-09: 오른쪽 위 (134, 202) → 왼쪽 위</summary>
+        public static readonly Vector2 CostLocalPos = new Vector2(27, 201);
+        /// <summary>코스트 원 지름</summary>
+        public const float CostSize = 44f;
 
         /// <summary>코스트 숫자가 바뀌었음을 보여 줌: 원이 톡 커졌다 돌아오고 색 고리가 퍼짐 (로제타 압력 조절 · 오버클럭)</summary>
         public void PulseCost(Color color, float delay = 0f)

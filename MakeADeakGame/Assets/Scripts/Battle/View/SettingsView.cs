@@ -13,7 +13,9 @@ namespace SteamPunkCard.Battle.View
     /// </summary>
     public class SettingsView
     {
-        const float PanelW = 1500f, PanelH = 980f, RowH = 76f, RowGap = 8f, HeadH = 54f, SegW = 150f;
+        const float PanelW = 1500f, PanelH = 980f, RowGap = 8f, HeadH = 54f, SegW = 150f;
+        /// <summary>한 줄의 높이: 터치면 고르는 칸(98)이 들어가게</summary>
+        static float RowH => MobileUI.Active ? MenuKit.SegH + 8f + 16f : 76f;
 
         static readonly string[] CutinLabels = { "모든 카드", "필살기만", "끔" };
         static readonly string[] OnOff = { "켬", "끔" };
@@ -55,16 +57,16 @@ namespace SteamPunkCard.Battle.View
             var s = GameSettings.Current;
             // 창 밖을 눌러도 닫히지 않게 (Sheet에 onClose를 안 넘김), 닫기 버튼은 단축키를 적어서 직접 만듦. 그 왼쪽에 [기본값으로]
             var panel = MenuKit.Sheet(layer, "설정", new Vector2(PanelW, PanelH), null, out root);
-            MenuKit.Button(panel, "닫기 (S / Esc)", MenuKit.Kind.Secondary, new Vector2(PanelW - 30, PanelH - 56), new Vector2(190, 56), Close, new Vector2(1, 0.5f));
-            MenuKit.Button(panel, "기본값으로", MenuKit.Kind.Secondary, new Vector2(PanelW - 30 - 190 - 12, PanelH - 56), new Vector2(170, 56), () =>
+            MenuKit.IconButton(panel, Glyph.Close, "닫기 (S / Esc)", MenuKit.Kind.Secondary, new Vector2(PanelW - 30, PanelH - 56), new Vector2(230, 56), Close, new Vector2(1, 0.5f), MenuKit.Body, "닫기");
+            MenuKit.Button(panel, "기본값으로", MenuKit.Kind.Secondary, new Vector2(PanelW - 30 - 230 - 12, PanelH - 56), new Vector2(170, 56), () =>
             {
                 GameSettings.ResetToDefaults();
                 Rebuild();
             }, new Vector2(1, 0.5f));
             MenuKit.Label(panel, "연출만 바꿔요 (전투 규칙 · 수치는 그대로). 고르면 바로 저장되고 적용돼요", MenuKit.Caption, MenuKit.Text2,
-                new Vector2(150, PanelH - 58), new Vector2(760, 24));
+                new Vector2(150, PanelH - 58), new Vector2(740, 24));
 
-            const float viewH = PanelH - 100f - 30f;
+            const float viewH = PanelH - 104f - 30f;
             scroll = MenuKit.Scroll("SettingsScroll", panel, new Vector2(40, 30), new Vector2(PanelW - 80, viewH), out body);
             y = 0f;
 
@@ -123,13 +125,16 @@ namespace SteamPunkCard.Battle.View
             float w = PanelW - 80f - 20f; // 오른쪽 스크롤 막대 자리
             bool twoLines = note.Contains("\n");
             float h = twoLines ? RowH + 20f : RowH;
-            var bg = UIKit.Img("Row", body, UIKit.RoundRectSmall, MenuKit.Surface2, true);
+            var bg = UIKit.Img("Row", body, null, MenuKit.Surface2, true);
             MenuKit.Top(bg.rectTransform, 0f, y, new Vector2(w, h));
+            SteamKit.Skin(bg, MenuKit.RowLook("설정 줄"), MenuKit.LineDim);
             float segTotal = SegW * labels.Length + 8f;
             float noteH = twoLines ? 44f : 22f;
-            MenuKit.Label(bg.transform, title, MenuKit.Body, MenuKit.Text, new Vector2(24f, h - 24f), new Vector2(w - segTotal - 60f, 28f),
+            // 이름 · 설명은 줄 가운데에 모아서 (터치에서 줄이 높아져도 떨어져 보이지 않게)
+            float mid = h / 2f, blockH = 28f + 6f + noteH;
+            MenuKit.Label(bg.transform, title, MenuKit.Body, MenuKit.Text, new Vector2(24f, mid + blockH / 2f - 14f), new Vector2(w - segTotal - 60f, 28f),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(bg.transform, note, MenuKit.Caption, MenuKit.Text2, new Vector2(24f, 12f + noteH / 2f), new Vector2(w - segTotal - 60f, noteH),
+            MenuKit.Label(bg.transform, note, MenuKit.Caption, MenuKit.Text2, new Vector2(24f, mid - blockH / 2f + noteH / 2f), new Vector2(w - segTotal - 60f, noteH),
                 TextAnchor.MiddleLeft);
             MenuKit.Segmented(bg.transform, new Vector2(w - 14f - segTotal, h / 2f), SegW, labels, selected, i =>
             {

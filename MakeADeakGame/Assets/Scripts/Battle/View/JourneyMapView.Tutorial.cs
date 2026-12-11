@@ -34,20 +34,26 @@ namespace SteamPunkCard.Battle.View
         }
 
         // ───────────────────────────── 강조할 곳 ─────────────────────────────
-        static Rect? MapRect() => Rect.MinMaxRect(MapPanelPos.x, MapPanelPos.y, MapPanelPos.x + MapPanelSize.x, MapPanelPos.y + MapPanelSize.y);
-        static Rect? NextRect() => Rect.MinMaxRect(NextPanelPos.x, NextPanelPos.y, NextPanelPos.x + NextPanelSize.x, NextPanelPos.y + NextPanelSize.y);
-        static Rect? HeaderRect() => Rect.MinMaxRect(40, 975, 1880, 1048);
-        static Rect? PartyButtonRect() => Rect.MinMaxRect(1460, 972, 1676, 1048);
+        // 2026-12-09 새 배치: 자리를 숫자로 적어 두지 않고 화면에 실제로 놓인 것을 찾아서 가리킴 (휴대폰에서 양 끝으로 넓어져도 맞음)
+        /// <summary>지도 판 (가로로 미는 지도 + 범례)</summary>
+        Rect? MapRect() => guide.Find(contentLayer, "MapPanel", null, 0, 0f);
+        /// <summary>오른쪽 상세 시트 (고른 칸의 적 · 보상 + [출발])</summary>
+        Rect? SheetRect() => sheet == null ? (Rect?)null : guide.StageRect((RectTransform)sheet.transform, 0f);
+        Rect? HeaderRect() => guide.Find(contentLayer, "Header", null, 0, 4f);
+        Rect? PartyButtonRect() => guide.Find(contentLayer, "PartyButton");
 
-        /// <summary>다음 칸 고르기 줄에서 그 칸의 카드</summary>
+        /// <summary>그 칸으로 가려면 지금 눌러야 하는 곳: 아직 안 골랐으면 지도의 그 칸, 골랐으면 시트 아래의 [출발]</summary>
         Rect? ChoiceRect(MapNode n)
         {
-            int i = Choices().IndexOf(n);
-            return i < 0 ? null : guide.Find(contentLayer, "Choice", null, i);
+            if (n.Id == selectedId && sheet != null) return guide.Find(sheet.transform, "Depart");
+            return nodeUis.TryGetValue(n.Id, out var ui) && ui.Root != null ? guide.StageRect(ui.Root, 10f) : (Rect?)null;
         }
 
-        /// <summary>지금 열린 창 (이벤트 · 상점 · 장비 획득 · 파티 창)</summary>
-        Rect? ModalRect() => modal == null ? null : guide.Find(modal.transform, "Panel");
+        /// <summary>그 칸으로 가는 할 일 문구 (칸을 고르기 → [출발])</summary>
+        string DepartTask(MapNode n, string what) => n.Id == selectedId ? "오른쪽 아래 [출발]을 누르세요" : $"지도에서 {what} 칸을 누르세요";
+
+        /// <summary>지금 열린 창 (가운데 창 · 파티 창이면 그 창, 이벤트 · 상점 장면이면 오른쪽의 고르는 칸)</summary>
+        Rect? ModalRect() => modal == null ? null : guide.Find(modal.transform, "Panel") ?? guide.Find(modal.transform, "Column", null, 0, 0f);
 
         // ───────────────────────────── 단계 ─────────────────────────────
         List<GuideStep> JourneySteps()
@@ -58,13 +64,15 @@ namespace SteamPunkCard.Battle.View
                 Title = "여정 지도",
                 Body = () => $"여정은 {Key("2막 × 15층")} 지도를 한 칸씩 골라 올라가는 거예요. 왼쪽에서 출발해 오른쪽 끝의 보스까지 가요.\n" +
                              "선으로 이어진 다음 층 칸으로만 갈 수 있어서, 어느 갈래로 갈지가 여정의 선택이에요.\n" +
-                             "8층에는 모든 길이 만나는 중간 정비소, 14층에는 정비소 + 상점이 있어요.",
+                             "8층에는 모든 길이 만나는 중간 정비소, 14층에는 정비소 + 상점이 있어요.\n" +
+                             MobileUI.Pick("지도는 끌거나 휠을 굴려 앞뒤 층을 볼 수 있고, 아래 진행 띠에 지금 어디쯤인지 나와요.", "지도는 끌어서 앞뒤 층을 볼 수 있고, 아래 진행 띠에 지금 어디쯤인지 나와요."),
                 Target = MapRect, Dim = true,
             });
             s.Add(new GuideStep
             {
                 Title = "칸의 종류",
-                Body = () => $"{Key("전투")}: 이기면 톱니 +{JourneyMap.CogsBattle}   {Key("정예")}: 더 센 적 · 톱니 +{JourneyMap.CogsElite} · 장비 1개\n" +
+                Body = () => "칸은 종류마다 메달 모양과 색이 달라요 (지도 아래 범례).\n" +
+                             $"{Key("전투")}: 이기면 톱니 +{JourneyMap.CogsBattle}   {Key("정예")}: 더 센 적 · 톱니 +{JourneyMap.CogsElite} · 장비 1개\n" +
                              $"{Key("?")} 이벤트: 가 봐야 알아요 (강화 · 카드 · 장비 · 회복 · 톱니)   {Key("정비소")}: 수리 · 개조 · 부품 조립\n" +
                              $"{Key("상점")}: 카드 · 장비 구매, 카드 제거   {Key("보스")}: 막의 마지막 (톱니 +{JourneyMap.CogsBoss})",
                 Target = MapRect, Dim = true,
@@ -79,9 +87,10 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "다음 칸 고르기",
-                Body = () => "아래 줄에 지금 갈 수 있는 칸이 A · B · C로 나와요.\n" +
-                             "전투 칸은 웨이브마다 적 · 체력 · 공격과 보상이 보이고, 이벤트 칸은 \"?\"로만 보여요.",
-                Task = () => "이벤트(?) 칸의 [출발]을 누르세요",
+                Body = () => "황동 고리가 빛나는 칸이 지금 갈 수 있는 칸이에요. 칸을 누르면 오른쪽 시트에 자세한 내용이 나와요.\n" +
+                             "전투 칸은 웨이브마다 적 · 체력 · 공격과 약점 · 보상이 보이고, 이벤트 칸은 \"?\"로만 보여요.\n" +
+                             "고른 칸으로 가려면 오른쪽 아래의 [출발] (고른 칸을 한 번 더 눌러도 돼요).",
+                Task = () => DepartTask(tutPath[0], "이벤트(?)"),
                 Target = () => ChoiceRect(tutPath[0]),
                 Depart = n => n == tutPath[0],
                 Done = () => map.Current == tutPath[0], After = 0.3f,
@@ -99,7 +108,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "상점으로",
                 Body = () => "다음 층으로 올라가요. 상점 칸에 들어가면 주인이 서비스 톱니를 줘요.",
-                Task = () => "상점 칸의 [출발]을 누르세요",
+                Task = () => DepartTask(tutPath[1], "상점"),
                 Target = () => ChoiceRect(tutPath[1]),
                 Depart = n => n == tutPath[1],
                 Done = () => map.Current == tutPath[1], After = 0.3f,
@@ -118,7 +127,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "정비소로",
                 Body = () => "정비소는 체력을 고치거나 카드를 강화하거나 장비를 만드는 곳이에요.",
-                Task = () => "정비소 칸의 [출발]을 누르세요",
+                Task = () => DepartTask(tutPath[2], "정비소"),
                 Target = () => ChoiceRect(tutPath[2]),
                 Depart = n => n == tutPath[2],
                 Done = () => map.Current == tutPath[2], After = 0.3f,
@@ -168,11 +177,11 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "전투 칸",
-                Body = () => "전투 칸의 [출발 · 전투]를 누르면 전투가 시작돼요. 한 판에 웨이브가 2~3개 이어지고, 층이 깊을수록 적이 세져요.\n" +
+                Body = () => "전투 칸을 고르고 [출발 · 전투]를 누르면 전투가 시작돼요. 한 판에 웨이브가 2~3개 이어지고, 층이 깊을수록 적이 세져요.\n" +
                              $"이기면 톱니를 받고 지도로 돌아와요 (정예는 장비도). 파티가 전멸하면 여정이 끝나요.\n" +
                              $"15층 보스를 쓰러뜨리면 2막으로 (체력 {RunState.ActHealPct * 100:0}% 회복), 2막 보스까지 이기면 여정 클리어.\n" +
                              "여정이 끝나면 세이브 데이터로 남길 전투원을 골라요. 전투하는 법은 [기본 전투] 튜토리얼에서 배워요.",
-                Target = NextRect, Dim = true,
+                Target = SheetRect, Dim = true,
                 Enter = () => { if (partySheetOpen) ClosePartySheet(); },
             });
             s.Add(new GuideStep
@@ -189,8 +198,8 @@ namespace SteamPunkCard.Battle.View
         {
             var gains = Tutorials.MarkDone(Tutorials.Journey);
             CloseModal();
-            if (gains != null && gains.Count > 0) Toast("튜토리얼 첫 완료 · " + ProficiencyStore.GainLine(gains), UIKit.Hex(0xFFE08A)); // 숙련도 (2026-12-09)
-            var panel = ModalPanel("튜토리얼 완료! · 여정", new Vector2(1100, 480), out modal);
+            if (gains != null && gains.Count > 0) Toast("튜토리얼 첫 완료 · " + ProficiencyStore.GainLine(gains), SteamKit.BrassHi); // 숙련도 (2026-12-09)
+            var panel = ModalPanel("튜토리얼 완료! · 여정", new Vector2(1100, 480), out modal, "튜토리얼 완료");
             var text = UIKit.Label("Recap", panel,
                 "배운 것 정리\n" +
                 $"• {Key("지도")}: 2막 × 15층. 선으로 이어진 다음 칸으로만 이동\n" +

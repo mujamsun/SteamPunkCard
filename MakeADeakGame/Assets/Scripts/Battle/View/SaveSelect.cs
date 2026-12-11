@@ -37,8 +37,11 @@ namespace SteamPunkCard.Battle.View
                 dim.raycastTarget = true;
                 root = dim.gameObject;
                 openRoot = root;
-                const float W = 1240f, H = 640f;
-                var panel = UIKit.Img("Panel", dim.transform, UIKit.RoundRect, UIKit.Neutral(0x181B24), true).rectTransform;
+                const float W = 1240f;
+                float bh = MenuKit.H(64), H = 576f + bh;
+                var panelImg = SteamKit.Frame("Panel", dim.transform, MenuKit.PanelLook("세이브 고르기"), MenuKit.Surface, SteamKit.Brass);
+                panelImg.raycastTarget = true;
+                var panel = panelImg.rectTransform;
                 UIKit.Place(panel, new Vector2(960, 540), new Vector2(W, H));
                 MenuKit.Label(panel, "여정 끝 · 세이브 데이터", MenuKit.Title, MenuKit.Text, new Vector2(W / 2, H - 50), new Vector2(W - 60, 44), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
                 int stones = picked.Count(p => !p);
@@ -57,17 +60,21 @@ namespace SteamPunkCard.Battle.View
                     int idx = i;
                     var ch = run.Party[i];
                     bool on = picked[i];
-                    var tile = MenuKit.Tile(panel, new Vector2(x0 + i * (tileW + gap), 130), new Vector2(tileW, tileH), on ? MenuKit.Surface3 : MenuKit.Surface,
-                        () => { picked[idx] = !picked[idx]; Build(); });
-                    UIKit.Place(CharacterArt.Portrait(tile, ch, 110), new Vector2(tileW / 2, tileH - 80), new Vector2(110, 110));
-                    MenuKit.Label(tile, (on ? $"<color=#7CFF9B>■</color> " : "□ ") + ch.Name, MenuKit.Headline, on ? MenuKit.Text : MenuKit.Text3,
-                        new Vector2(tileW / 2, tileH - 160), new Vector2(tileW - 20, 32), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
+                    var tile = MenuKit.Tile(panel, new Vector2(x0 + i * (tileW + gap), 66 + bh), new Vector2(tileW, tileH), on ? MenuKit.Surface3 : MenuKit.Surface2,
+                        () => { picked[idx] = !picked[idx]; Build(); }, on, "남길 전투원");
+                    var face = MenuKit.Face(tile, ch, 100, new Vector2(tileW / 2, tileH - 86), on ? MenuKit.Accent : SteamKit.BrassDark);
+                    if (!on) foreach (var g in face.GetComponentsInChildren<Graphic>()) g.color *= new Color(0.5f, 0.5f, 0.5f, 1f);
+                    // 고름 표시: 색만이 아니라 표시 칸으로도 (✓)
+                    var box = MenuKit.Plate(tile, "Check", new Vector2(tileW - 20, tileH - 20), new Vector2(34, 34), "고름 표시", on ? SteamKit.Brass : new Color(0, 0, 0, 0.3f), on ? SteamKit.BrassHi : MenuKit.LineSoft, new Vector2(1, 1));
+                    if (on) MenuKit.Icon(box.transform, Glyph.Check, 22, SteamKit.OnBrass, new Vector2(17, 17));
+                    MenuKit.Fit(MenuKit.Label(tile, ch.Name, MenuKit.Headline, on ? MenuKit.Text : MenuKit.Text3,
+                        new Vector2(tileW / 2, tileH - 172), new Vector2(tileW - 20, 32), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f)));
                     var s = saves[i];
                     MenuKit.Label(tile, on ? $"카드 {s.CardCount}장 · 장비 {s.equips.Count}개\n강화 {s.epiphanies.Count(e => e.epiphany)}종 · 공용 {s.commons.Count}장" : stonesAllowed ? $"<color={MenuKit.AccentHex}>영혼석 1개로</color>" : $"<color={MenuKit.Text3Hex}>남기지 않음</color>",
                         MenuKit.Caption, MenuKit.Text2, new Vector2(tileW / 2, 60), new Vector2(tileW - 20, 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                 }
 
-                MenuKit.Button(panel, "저장하고 끝내기", MenuKit.Kind.Primary, new Vector2(W - 40, 62), new Vector2(320, 64), () =>
+                MenuKit.IconButton(panel, Glyph.Check, "저장하고 끝내기", MenuKit.Kind.Primary, new Vector2(W - 40, 36 + bh / 2), new Vector2(340, bh), () =>
                 {
                     if (run.SaveSettled) return; // 같은 여정을 두 번 정산하지 않음 (영혼석으로 바꾼 전투원이 저장까지 되던 버그)
                     run.SaveSettled = true;

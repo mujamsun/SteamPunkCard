@@ -26,29 +26,26 @@ namespace SteamPunkCard.Battle.View
             var ch = roster.FirstOrDefault(r => r.Id == codexChar) ?? roster[0];
             var p = Sel;
 
-            // 왼쪽: 전투원 목록
-            const float lw = 340f, rowH = 84f, rowGap = 6f;
-            MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880));
-            var list = MenuKit.Scroll("CharacterList", root, new Vector2(68, 68), new Vector2(lw - 16, 864), out var lbody);
+            // 왼쪽: 전투원 목록 (얼굴마다 그 캐릭터의 고리)
+            const float lw = 340f, rowGap = 6f;
+            float bot = Bot, rowH = MenuKit.H(84);
+            MenuKit.Panel(root, new Vector2(60, bot), new Vector2(lw, 940 - bot), null, "전투원 명부");
+            var list = MenuKit.Scroll("CharacterList", root, new Vector2(68, bot + 8), new Vector2(lw - 16, 940 - bot - 16), out var lbody);
             for (int i = 0; i < roster.Count; i++)
             {
                 var c = roster[i];
                 string id = c.Id;
                 bool on = c == ch;
-                var row = UIKit.Img("Row_" + id, lbody, UIKit.RoundRectSmall, on ? MenuKit.Surface3 : new Color(0, 0, 0, 0), true);
-                MenuKit.Top(row.rectTransform, 0, i * (rowH + rowGap), new Vector2(lw - 30, rowH));
-                MenuKit.Clickable(row, () => { codexChar = id; codexCard = null; Rebuild(); });
-                if (on) MenuKit.SelectionBar(row.transform);
-                bool rowLocked = CharLocked(id); // 잠긴 전투원 (2026-12-01): 초상을 어둡게 + "잠김" 표시. 소개 · 카드는 그대로 볼 수 있음
-                var rowPortrait = CharacterArt.Portrait(row.transform, c, 60);
-                UIKit.Place(rowPortrait, new Vector2(54, rowH / 2), new Vector2(60, 60));
-                if (rowLocked) DimPortrait(rowPortrait);
-                MenuKit.Label(row.transform, c.Name, MenuKit.Body, rowLocked ? MenuKit.Text2 : MenuKit.Text, new Vector2(98, rowH / 2 + 13), new Vector2(lw - 140, 28), TextAnchor.MiddleLeft, FontStyle.Bold);
+                var row = MenuKit.Row(lbody, "Row_" + id, 0, i * (rowH + rowGap), new Vector2(lw - 30, rowH), on, () => { codexChar = id; codexCard = null; Rebuild(); }, "전투원 줄", new Color(0, 0, 0, 0));
+                bool rowLocked = CharLocked(id); // 잠긴 전투원 (2026-12-01): 초상을 어둡게 + 자물쇠. 소개 · 카드는 그대로 볼 수 있음
+                var rowPortrait = MenuKit.Face(row, c, 54, new Vector2(56, rowH / 2), on ? MenuKit.Accent : SteamKit.Brass);
+                if (rowLocked) { DimPortrait(rowPortrait); MenuKit.Icon(row, Glyph.Lock, 24, MenuKit.Text, new Vector2(56, rowH / 2)); }
+                MenuKit.Label(row, c.Name, MenuKit.Body, rowLocked ? MenuKit.Text2 : MenuKit.Text, new Vector2(104, rowH / 2 + 13), new Vector2(lw - 146, 28), TextAnchor.MiddleLeft, FontStyle.Bold);
                 string role = c.Title.Split('·')[0].Trim();
                 if (rowLocked) role = LockTag(id);
                 else if (p.members.Contains(id)) role += id == p.leader ? " · ★ 리더" : " · 파티";
                 if (!rowLocked) role = $"{ProficiencyStore.LevelOf(id)}단계 · " + role; // 숙련도 (2026-12-09)
-                MenuKit.Label(row.transform, role, MenuKit.Caption, rowLocked ? MenuKit.Text3 : MenuKit.Text2, new Vector2(98, rowH / 2 - 15), new Vector2(lw - 140, 22));
+                MenuKit.Fit(MenuKit.Label(row, role, MenuKit.Caption, rowLocked ? MenuKit.Text3 : MenuKit.Text2, new Vector2(104, rowH / 2 - 15), new Vector2(lw - 146, 22)));
             }
             MenuKit.FinishScroll(list, roster.Count * (rowH + rowGap), codexListScroll);
             list.onValueChanged.AddListener(_ => codexListScroll = lbody.anchoredPosition.y);
@@ -63,13 +60,20 @@ namespace SteamPunkCard.Battle.View
             string how = !locked ? "" : SoulLocked(ch.Id) ? $"   <color={MenuKit.WarnHex}>영혼석 {SoulUnlock.NextCost(soulBook)}개로 해금</color>"
                 : $"   <color={MenuKit.WarnHex}>최종 보스를 쓰러뜨리면 합류</color>";
             int lv = ProficiencyStore.LevelOf(ch.Id);
-            MenuKit.Label(root, $"{ch.Title} · 체력 {(int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(lv))}{how}", MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(860, 30));
+            MenuKit.Label(root, $"{ch.Title} · 체력 {(int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(lv))}{how}", MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(790, 30));
             BuildProficiencyBar(root, ch.Id, new Vector2(rx + 4, 816));
             BuildUnlockBar(root, ch);
             // 2026-11-30: [세이브 데이터] 탭 추가 (따로 있던 세이브 화면을 여기로)
-            MenuKit.Segmented(root, new Vector2(1324, 880), 176, new[] { "소개", "카드", "세이브 데이터" }, codexTab, i => { codexTab = i; Rebuild(); });
+            // 2026-12-08: [상호작용] 탭 추가 (MainMenuView.Guide). 탭 번호(codexTab)는 예전 것을 그대로 두고 보이는 순서만 소개 다음에
+            bool hasGuide = CharacterGuides.Has(ch.Id);
+            if (codexTab == GuideTab && !hasGuide) codexTab = 0; // 나유시우스는 안내 없음
+            int[] order = hasGuide ? new[] { 0, GuideTab, 1, 2 } : new[] { 0, 1, 2 };
+            string[] names = order.Select(t => t == 0 ? "소개" : t == GuideTab ? "상호작용" : t == 1 ? "카드" : "세이브 데이터").ToArray();
+            float segW = hasGuide ? 150f : 176f;
+            MenuKit.Segmented(root, new Vector2(1860 - segW * order.Length - 8, 880), segW, names, System.Array.IndexOf(order, codexTab), i => { codexTab = order[i]; codexGuideCard = null; Rebuild(); });
 
             if (codexTab == 0) BuildCharacterIntro(root, ch, rx);
+            else if (codexTab == GuideTab) BuildCharacterGuide(root, ch, rx);
             else if (codexTab == 1) BuildCharacterCards(root, ch, rx);
             else BuildCharacterSaves(root, ch, rx);
         }
@@ -83,13 +87,15 @@ namespace SteamPunkCard.Battle.View
             long from = Proficiency.LevelExp[lv], to = max ? from : Proficiency.LevelExp[lv + 1];
             float ratio = max ? 1f : Mathf.Clamp01((float)(exp - from) / Mathf.Max(1f, to - from));
             const float barW = 360f;
-            var bg = UIKit.Img("ProfBg", root, UIKit.RoundRectSmall, MenuKit.Surface3, true);
-            UIKit.Place(bg.rectTransform, left + new Vector2(150, 0), new Vector2(barW, 12), new Vector2(0, 0.5f));
+            var barSprite = SteamKit.Sprites(FrameLook.All(Corner.Chamfer, 4f, 0f)).Fill;
+            var bg = UIKit.Img("ProfBg", root, barSprite, SteamKit.Track, true);
+            UIKit.Place(bg.rectTransform, left + new Vector2(150, 0), new Vector2(barW, 14), new Vector2(0, 0.5f));
             if (ratio > 0f)
             {
-                var fill = UIKit.Img("ProfFill", root, UIKit.RoundRectSmall, MenuKit.Accent, true);
-                UIKit.Place(fill.rectTransform, left + new Vector2(150, 0), new Vector2(Mathf.Max(12f, barW * ratio), 12), new Vector2(0, 0.5f));
+                var fill = UIKit.Img("ProfFill", root, barSprite, MenuKit.Accent, true);
+                UIKit.Place(fill.rectTransform, left + new Vector2(150, 0), new Vector2(Mathf.Max(14f, barW * ratio), 14), new Vector2(0, 0.5f));
             }
+            UIKit.GaugeTicks(bg.rectTransform, 10, 0.4f, 2f); // 계기 눈금
             MenuKit.Label(root, $"<b>숙련도 {lv}단계</b>", MenuKit.Body, MenuKit.Accent, left, new Vector2(150, 28), TextAnchor.MiddleLeft);
             string next = max ? "최대 단계" : $"{Proficiency.Format(exp)} / {Proficiency.Format(to)}";
             MenuKit.Label(root, next + (lv < Proficiency.BaseLevel ? $"   <color={MenuKit.Text3Hex}>(5단계 = 기본 수치)</color>" : ""),
@@ -101,21 +107,22 @@ namespace SteamPunkCard.Battle.View
             // 소개 원화: 있는 전투원만 오른쪽에 (왼쪽의 글 쪽을 보게 좌우 반전)
             float textW = 1380f;
             var profile = CharacterArt.Profile(ch.Id);
+            float bot = Bot, viewH = 790f - bot;
             if (profile != null)
             {
-                const float artH = 700f;
+                float artH = viewH + 4f;
                 float artW = artH * profile.rect.width / profile.rect.height;
                 var rgb = UIKit.Hex(ch.Rgb);
                 var glow = UIKit.Img("ProfileGlow", root, UIKit.Glow, new Color(rgb.r, rgb.g, rgb.b, 0.2f));
-                UIKit.Place(glow.rectTransform, new Vector2(1860 - artW / 2, 60 + artH / 2), new Vector2(artW * 1.7f, artH));
+                UIKit.Place(glow.rectTransform, new Vector2(1860 - artW / 2, bot + artH / 2), new Vector2(artW * 1.7f, artH));
                 var pic = UIKit.Img("Profile", root, profile, Color.white);
                 pic.preserveAspect = true;
-                UIKit.Place(pic.rectTransform, new Vector2(1860 - artW / 2, 60 + artH / 2), new Vector2(artW, artH));
+                UIKit.Place(pic.rectTransform, new Vector2(1860 - artW / 2, bot + artH / 2), new Vector2(artW, artH));
                 pic.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
                 textW = 1380f - artW - 40f;
             }
 
-            var scroll = MenuKit.Scroll("Intro", root, new Vector2(rx, 60), new Vector2(textW + 30, 740), out var body);
+            var scroll = MenuKit.Scroll("Intro", root, new Vector2(rx, bot), new Vector2(textW + 30, viewH), out var body);
             float y = 0f;
             y += MenuKit.Block(body, $"“{ch.Quote}”", MenuKit.Body, MenuKit.Text2, 4, y, textW, FontStyle.Italic) + 36;
 
@@ -157,11 +164,12 @@ namespace SteamPunkCard.Battle.View
 
             // 카드들 (설명 없이)
             const int cols = 4;
-            const float scale = 0.95f, gap = 26f, viewW = 780f, viewH = 740f;
+            const float scale = 0.95f, gap = 26f, viewW = 780f;
+            float bot = Bot, viewH = 790f - bot;
             Vector2 size = CardView.Size * scale;
             int rows = (cards.Count + cols - 1) / cols;
             float contentH = 16 + rows * size.y + (rows - 1) * gap + 16;
-            var grid = MenuKit.Scroll("Cards", root, new Vector2(rx, 60), new Vector2(viewW, viewH), out var gbody);
+            var grid = MenuKit.Scroll("Cards", root, new Vector2(rx, bot), new Vector2(viewW, viewH), out var gbody);
             MenuKit.FinishScroll(grid, contentH);
             for (int i = 0; i < cards.Count; i++)
             {
@@ -171,8 +179,9 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 누른 카드의 설명
-            const float px = 1260f, pw = 600f, ph = 740f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
+            const float px = 1260f, pw = 600f;
+            float ph = viewH;
+            var panel = MenuKit.Panel(root, new Vector2(px, bot), new Vector2(pw, ph), null, "카드 설명");
             string tag;
             if (sel.IsDerivative) tag = $"<color={MenuKit.Text2Hex}>카드 효과로 만들어지는 카드 · 전투가 끝나면 사라져요</color>";
             else if (sel.Id == ch.BasicCardId) tag = $"<color={MenuKit.AccentHex}>기본 카드 · 처음부터 {sel.Copies}장을 들고 시작</color>";
@@ -190,27 +199,24 @@ namespace SteamPunkCard.Battle.View
             var roles = (EquipRole[])System.Enum.GetValues(typeof(EquipRole));
             var labels = new List<string> { $"전체 {all.Count}" };
             labels.AddRange(roles.Select(r => $"{MenuKit.RoleName(r)} {all.Count(e => e.Role == r)}"));
-            MenuKit.Segmented(root, new Vector2(60, 890), 170, labels.ToArray(), equipRole + 1, i => { equipRole = i - 1; equipScroll = 0f; Rebuild(); });
+            MenuKit.Segmented(root, new Vector2(60, 888), 170, labels.ToArray(), equipRole + 1, i => { equipRole = i - 1; equipScroll = 0f; Rebuild(); });
 
             var list = equipRole < 0 ? all : all.Where(e => (int)e.Role == equipRole).ToList();
             var sel = list.FirstOrDefault(e => e.Id == equipId) ?? list.FirstOrDefault();
 
             // 장비 목록: 이름 + 한 줄 요약
             const int cols = 3;
-            const float viewW = 1180f, viewH = 780f, gap = 14f, tileH = 96f;
+            const float viewW = 1180f, gap = 14f;
+            float bot = Bot, tileH = MenuKit.H(96), viewH = 888f - (MenuKit.SegH + 8f) / 2f - 16f - bot;
             float tileW = (viewW - 18f - (cols - 1) * gap) / cols;
-            var scroll = MenuKit.Scroll("Equipment", root, new Vector2(60, 60), new Vector2(viewW, viewH), out var body);
+            var scroll = MenuKit.Scroll("Equipment", root, new Vector2(60, bot), new Vector2(viewW, viewH), out var body);
             for (int i = 0; i < list.Count; i++)
             {
                 var e = list[i];
                 bool on = e == sel;
-                var tile = UIKit.Img("Equip_" + e.Id, body, UIKit.RoundRectSmall, on ? MenuKit.Surface3 : MenuKit.Surface, true);
-                MenuKit.Top(tile.rectTransform, (i % cols) * (tileW + gap), (i / cols) * (tileH + gap), new Vector2(tileW, tileH));
-                MenuKit.Clickable(tile, () => { equipId = e.Id; Rebuild(); });
-                if (on) MenuKit.SelectionBar(tile.transform);
-                MenuKit.Label(tile.transform, e.Name, 22, MenuKit.Text, new Vector2(28, tileH / 2 + 16), new Vector2(tileW - 44, 30), TextAnchor.MiddleLeft, FontStyle.Bold);
-                var s = MenuKit.Label(tile.transform, e.Short, MenuKit.Caption, MenuKit.Text2, new Vector2(28, tileH / 2 - 18), new Vector2(tileW - 44, 24));
-                s.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var tile = MenuKit.Row(body, "Equip_" + e.Id, (i % cols) * (tileW + gap), (i / cols) * (tileH + gap), new Vector2(tileW, tileH), on, () => { equipId = e.Id; Rebuild(); }, "장비 줄", MenuKit.Surface);
+                MenuKit.Fit(MenuKit.Label(tile, e.Name, 22, MenuKit.Text, new Vector2(28, tileH / 2 + 16), new Vector2(tileW - 44, 30), TextAnchor.MiddleLeft, FontStyle.Bold));
+                MenuKit.Fit(MenuKit.Label(tile, e.Short, MenuKit.Caption, MenuKit.Text2, new Vector2(28, tileH / 2 - 18), new Vector2(tileW - 44, 24)));
             }
             int rows = (list.Count + cols - 1) / cols;
             MenuKit.FinishScroll(scroll, rows * (tileH + gap), equipScroll);
@@ -218,7 +224,7 @@ namespace SteamPunkCard.Battle.View
 
             // 누른 장비의 설명
             const float px = 1280f, pw = 580f;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, viewH));
+            var panel = MenuKit.Panel(root, new Vector2(px, bot), new Vector2(pw, viewH), null, "장비 설명");
             if (sel == null) return;
             var info = UIKit.Rect("Info", panel);
             UIKit.Stretch(info);

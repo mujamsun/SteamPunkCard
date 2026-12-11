@@ -77,7 +77,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>황동 실선: 명판 테두리 · 리벳 · 눈금. 강조색(MenuKit.Accent)보다 어두워서 "누를 수 있음"으로 읽히지 않음</summary>
         public static readonly Color Line = Hex(0x6B5430);
         /// <summary>녹청: 정보 · 계기의 보조색 (강조색과 겹치지 않게 차가운 쪽)</summary>
-        public static readonly Color Patina = Hex(0x5FB3A1);
+        public static readonly Color Patina = Hex(0x4FA39A);
 
         /// <summary>명판 테두리: 그림 바깥으로 1px 황동 실선 (Outline 효과라 자식을 만들지 않음, 깎은 모서리를 그대로 따라감)</summary>
         public static void Hairline(Graphic g, float alpha = 1f)
@@ -231,6 +231,8 @@ namespace SteamPunkCard.Battle.View
             var t = Label("Text", img.transform, MobileUI.StripKeys(text), fontSize, fg); // 터치면 "(Space)" 같은 단축키 안내를 뺌
             Stretch(t.rectTransform, 4);
             MobileUI.ExpandHit(img); // 터치면 누르는 범위를 둘레로 조금 넓힘
+            // 증기 계기판 키트 (2026-12-09): 버튼마다 (글자마다) 다른 테두리. 바탕이 투명한 버튼(탭의 안 고른 칸 등)은 그대로
+            if (bg.a > 0.02f) SteamKit.SkinButton(img, string.IsNullOrEmpty(text) ? name : text, bg, fg);
             if (MobileUI.Active) img.gameObject.AddComponent<TouchGrow>(); // 터치면 버튼 높이 · 글자를 키움 (자리를 잡은 뒤 첫 프레임에)
             return b;
         }

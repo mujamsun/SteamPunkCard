@@ -114,6 +114,7 @@ namespace SteamPunkCard.Battle.View
             if (tutorialId == Tutorials.Basics) Battle.LeaderCooldown = 30f;
             if (order != null) Battle.DeckInsertOverride = TutorialInsertIndex; // 대본이 있는 튜토리얼 (기본 전투 · 발현)만. 오토 튜토리얼은 실전과 같이 무작위
             Battle.EnemiesHold = true;
+            if (IsTrial) TrialPrepare(); // 전투원 체험 (BattleView.Trial)
             tutDrone = Battle.Enemies.FirstOrDefault(e => e.Id == "t_drone");
             tutGolem = Battle.Enemies.FirstOrDefault(e => e.Id == "t_golem");
         }
@@ -142,6 +143,7 @@ namespace SteamPunkCard.Battle.View
                 steps = GrowthSteps();
             }
             else if (tutorialId == Tutorials.Auto) steps = AutoSteps();
+            else if (IsTrial && trialGuide != null) steps = TrialSteps();
             else steps = BasicsSteps();
             tutorial = new TutorialGuide(this, stage, Tutorials.Short(tutorialId), steps, TutorialQuit, TutorialFinished, Toast);
             tutorial.Begin();
@@ -159,12 +161,13 @@ namespace SteamPunkCard.Battle.View
         }
 
         // ───────────────────────────── 강조할 곳 (stage 좌표) ─────────────────────────────
-        static Rect? CostRect() => Rect.MinMaxRect(336, 6, 1644, 86);
-        static Rect? DeckRect() => Rect.MinMaxRect(8, 60, 244, 324);
-        static Rect? LeaderRect() => Rect.MinMaxRect(1722, 56, 1900, 248);
-        static Rect? DiscardRect() => Rect.MinMaxRect(1584, 60, 1726, 238);
-        Rect? TopLeftRect() => touch ? Rect.MinMaxRect(10 - marginL, 928, 298 - marginL, 1072) : Rect.MinMaxRect(22, 990, 296, 1070); // 터치: 커지고 왼쪽 끝으로 간 일시정지 · AUTO
-        static Rect? AutoButtonRect() => Rect.MinMaxRect(106, 992, 294, 1068);
+        // 2026-12-09 증기 계기판 UI: HUD 자리가 바뀌어서 (압력계 · 덱 다이얼 왼쪽 아래, 일시정지 왼쪽 위, 오토 오른쪽 위) 고정 좌표 대신 BattleView의 배치 값에서 계산
+        Rect? CostRect() => Rect.MinMaxRect(GaugePos.x - gaugeD / 2f - 12f, GaugePos.y - gaugeD / 2f - gaugeD * 0.18f, GaugePos.x + gaugeD / 2f + 12f, GaugePos.y + gaugeD / 2f + 12f);
+        Rect? DeckRect() => Rect.MinMaxRect(DeckPos.x - deckD / 2f - 34f, DeckPos.y - deckD / 2f - 50f, DeckPos.x + deckD / 2f + 34f, DeckPos.y + deckD / 2f + 12f);
+        Rect? LeaderRect() { float r = LeaderDialR * leaderK; return Rect.MinMaxRect(LeaderPos.x - r - 10f, LeaderPos.y - r - 34f, LeaderPos.x + r + 10f, LeaderPos.y + r + 10f); }
+        Rect? DiscardRect() => Rect.MinMaxRect(DiscardPos.x - discardR - 14f, DiscardPos.y - discardR - 34f, DiscardPos.x + discardR + 14f, DiscardPos.y + discardR + 30f);
+        Rect? PauseRect() => Rect.MinMaxRect(pausePos.x - pauseD / 2f - 8f, pausePos.y - pauseD / 2f - 8f, pausePos.x + pauseD / 2f + 8f, pausePos.y + pauseD / 2f + 8f);
+        Rect? AutoButtonRect() => Rect.MinMaxRect(autoPos.x - autoSize.x / 2f - 8f, autoPos.y - autoSize.y / 2f - 8f, autoPos.x + autoSize.x / 2f + 8f, autoPos.y + autoSize.y / 2f + 8f);
 
         Unit AllyUnit(string id) => Battle.Allies.FirstOrDefault(a => a.Id == id);
         CardInstance HandCard(string id) => Battle.Hand.FirstOrDefault(c => c.Def.Id == id);
@@ -272,7 +275,7 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "코스트",
-                Body = () => $"아래 막대가 {Key("코스트")}예요. 3에서 시작해서 장전 사격에 2를 써서 지금 {Battle.Cost:0}이에요.\n" +
+                Body = () => $"왼쪽 아래 압력계가 {Key("코스트")}예요. 칸 하나가 코스트 1이고 바늘이 지금 값을 가리켜요. 3에서 시작해서 장전 사격에 2를 써서 지금 {Battle.Cost:0}이에요.\n" +
                              "코스트는 시간이 흐르면 저절로 조금씩 차오르고, 15에서 멈춰요.\n" +
                              "코스트가 모자란 카드는 낼 수 없어요. 그래서 코스트를 돌려주는 카드가 중요해요.",
                 Target = CostRect, Dim = true,
@@ -336,7 +339,7 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "자연 드로우 지켜보기",
-                Body = () => "지금은 시간이 흐르고 있어요. 덱 아래 타이머가 줄어들고, 코스트 막대도 차오르는 걸 보세요.",
+                Body = () => "지금은 시간이 흐르고 있어요. 덱 둘레의 고리가 차오르면 1장을 뽑고, 압력계의 코스트도 한 칸씩 차오르는 걸 보세요.",
                 Task = () => $"자연 드로우를 기다리세요 · 다음 드로우 {Battle.SecondsToNextDraw:0.0}초",
                 Target = DeckRect, Who = CardLibrary.Rose,
                 RunTime = () => true,
@@ -453,7 +456,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "버리기",
                 Body = () => $"손패가 마음에 들지 않으면 {Key("버리기")}: 손패를 전부 버리고, 버린 장수의 절반(올림)만큼 새로 뽑아요. 한 번 쓰면 30초 기다려야 해요.\n" +
-                             "쓴 카드와 버린 카드는 버린 패(오른쪽 아래 숫자)에 모이고, 덱이 비면 버린 패를 섞어 다시 덱이 돼요.",
+                             "쓴 카드와 버린 카드는 버린 패(버리기 버튼 귀퉁이의 숫자)에 모이고, 덱이 비면 버린 패를 섞어 다시 덱이 돼요.",
                 Task = () => "버리기 버튼을 누르세요 (단축키 D)",
                 Target = DiscardRect,
                 Discard = true,
@@ -463,10 +466,10 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "일시정지와 정보",
-                Body = () => (touch ? $"왼쪽 위 {Key("||")}" : $"{Key("Space")}(또는 왼쪽 위 ||)") + "로 일시정지해요. 멈춘 동안 손패를 끌어 순서를 바꾸거나, 카드를 눌러 정보를 볼 수 있어요.\n" +
+                Body = () => (touch ? $"왼쪽 위 {Key("일시정지")} 버튼으" : $"{Key("Space")}(또는 왼쪽 위 일시정지 버튼)") + "로 일시정지해요. 멈춘 동안 손패를 끌어 순서를 바꾸거나, 카드를 눌러 정보를 볼 수 있어요.\n" +
                              $"일시정지 화면의 [전체 카드]{(touch ? "" : "(C)")}에서 전투원 특성 · 리더 스킬 · 모든 카드를 다시 볼 수 있어요.\n" +
-                             $"{Key("AUTO")}{(touch ? "" : "(A)")}를 켜면 오토가 대신 싸워요. 자세한 건 [오토 전투] 튜토리얼에서 배워요.",
-                Target = TopLeftRect, Dim = true,
+                             $"오른쪽 위 {Key("오토")} 스위치{(touch ? "" : "(A)")}를 켜면 오토가 대신 싸워요. 자세한 건 [오토 전투] 튜토리얼에서 배워요.",
+                Target = PauseRect, Dim = true,
             });
             s.Add(new GuideStep
             {
@@ -591,16 +594,16 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "오토 전투",
-                Body = () => $"{Key("AUTO")}를 켜면 오토가 카드 · 리더 스킬 · 버리기를 대신 써요. 끄면 바로 직접 조작으로 돌아와요.\n" +
+                Body = () => $"오른쪽 위 {Key("오토")} 스위치를 켜면 오토가 카드 · 리더 스킬 · 버리기를 대신 써요. 끄면 바로 직접 조작으로 돌아와요.\n" +
                              "오토는 파티마다 따로 저장되고, 기본 오토 말고도 규칙을 직접 짠 오토를 3개까지 만들 수 있어요.\n" +
                              "오토를 켜 두면 다음 전투도 오토로 시작해요.",
-                Target = TopLeftRect, Dim = true,
+                Target = AutoButtonRect, Dim = true,
             });
             s.Add(new GuideStep
             {
-                Title = "AUTO 켜기",
-                Body = () => "왼쪽 위 [AUTO] 버튼을 누르거나 A 키를 누르세요.",
-                Task = () => "AUTO를 켜세요 (A)",
+                Title = "오토 켜기",
+                Body = () => touch ? "오른쪽 위 [오토] 스위치를 누르세요." : "오른쪽 위 [오토] 스위치를 누르거나 A 키를 누르세요.",
+                Task = () => touch ? "오토를 켜세요" : "오토를 켜세요 (A)",
                 Target = AutoButtonRect, Auto = true,
                 Done = () => autoOn, After = 0.5f,
             });
@@ -616,9 +619,9 @@ namespace SteamPunkCard.Battle.View
             });
             s.Add(new GuideStep
             {
-                Title = "AUTO 끄기",
+                Title = "오토 끄기",
                 Body = () => "이번엔 오토 규칙을 직접 짜 볼 거예요. 먼저 오토를 끄세요.",
-                Task = () => "AUTO를 끄세요 (A)",
+                Task = () => touch ? "오토를 끄세요" : "오토를 끄세요 (A)",
                 Target = AutoButtonRect, Auto = true,
                 Skip = () => !autoOn,
                 Done = () => !autoOn, After = 0.4f,
@@ -707,11 +710,11 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "내가 만든 오토로 싸우기",
-                Body = () => "이제 AUTO를 켜면 방금 짠 규칙(장전 사격만 냄)대로 싸워요. 리더 스킬은 공통 설정대로 준비되면 써요.\n" +
+                Body = () => "이제 오토를 켜면 방금 짠 규칙(장전 사격만 냄)대로 싸워요. 리더 스킬은 공통 설정대로 준비되면 써요.\n" +
                              "직접 조작해도 되고, 오토에 맡겨도 돼요. 남은 적을 쓰러뜨리면 튜토리얼 완료예요.",
                 NextLabel = "실전 시작",
             });
-            s.Add(new GuideStep { Title = "실전", Body = () => "AUTO(A)를 켜서 내 오토로 싸워 보세요. 직접 조작해도 돼요.", Free = true, Compact = true });
+            s.Add(new GuideStep { Title = "실전", Body = () => "오토(A)를 켜서 내 오토로 싸워 보세요. 직접 조작해도 돼요.", Free = true, Compact = true });
             return s;
         }
 
@@ -761,6 +764,7 @@ namespace SteamPunkCard.Battle.View
 
         string TutorialRecap()
         {
+            if (IsTrial) return TrialRecap();
             switch (tutorialId)
             {
                 case Tutorials.Growth:
@@ -771,7 +775,7 @@ namespace SteamPunkCard.Battle.View
                            "• 반짝임은 그 전투에서만. 이벤트 · 정비소 [개조] · 상점으로도 카드와 강화를 얻어요";
                 case Tutorials.Auto:
                     return "배운 것 정리\n" +
-                           $"• {Key("AUTO")} (A): 오토가 대신 싸움. 켜 두면 다음 전투도 오토\n" +
+                           $"• {Key("오토")} (A): 오토가 대신 싸움. 켜 두면 다음 전투도 오토\n" +
                            $"• {Key("오토 설정")} (O · 일시정지 화면): 기본 오토 + 직접 짜는 슬롯 3개, 파티마다 따로 저장\n" +
                            $"• {Key("규칙")}: 카드 + 조건. 위에서부터 확인해서 조건이 맞고 낼 수 있는 첫 카드를 냄\n" +
                            "• 오른쪽 공통 설정: 리더 스킬 · 조커 · 초강화 · 대상 적 · 버리기 명령. [이 오토 사용하기]로 고름";
@@ -799,7 +803,7 @@ namespace SteamPunkCard.Battle.View
             var body = UIKit.Label("Recap", panel, recap, 21, MenuKit.Text, TextAnchor.UpperLeft);
             body.lineSpacing = 1.25f;
             UIKit.Place(body.rectTransform, new Vector2(60, H - 90), new Vector2(W - 120, H - 210), new Vector2(0, 1));
-            MenuKit.Button(panel, "튜토리얼 목록", MenuKit.Kind.Secondary, new Vector2(50, 60), new Vector2(240, 64), () => TutorialQuit(true));
+            MenuKit.Button(panel, IsTrial ? "전투원 보기" : "튜토리얼 목록", MenuKit.Kind.Secondary, new Vector2(50, 60), new Vector2(240, 64), () => TutorialQuit(true));
             if (win)
                 MenuKit.Button(panel, "메인 화면으로", MenuKit.Kind.Primary, new Vector2(W - 50, 60), new Vector2(280, 64), () => TutorialQuit(false), new Vector2(1, 0.5f), 22);
             else
@@ -818,7 +822,10 @@ namespace SteamPunkCard.Battle.View
         {
             StopAllCoroutines();
             if (autoEditor != null) autoEditor.Close();
-            MainMenuView.Open(BattleBootstrap.IsPrototypeScene, toList ? MainMenuView.Page.Tutorials : MainMenuView.Page.Hub);
+            if (IsTrial && toList) // 전투원 체험은 그 전투원의 [상호작용] 탭으로 돌아감
+                MainMenuView.OpenGuide(BattleBootstrap.IsPrototypeScene, Tutorials.TrialChar(tutorialId));
+            else
+                MainMenuView.Open(BattleBootstrap.IsPrototypeScene, toList ? MainMenuView.Page.Tutorials : MainMenuView.Page.Hub);
             Destroy(gameObject);
         }
     }

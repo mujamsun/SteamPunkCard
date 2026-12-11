@@ -153,8 +153,7 @@ namespace SteamPunkCard.Battle.View
             task = null;
             bool compact = s.Compact;
             float W = compact ? 760f : 1020f;
-            var bg = UIKit.Img("TutBubble", layer, UIKit.RoundRect, new Color(0.11f, 0.092f, 0.072f, 0.97f), true);
-            UIKit.Hairline(bg);
+            var bg = SteamKit.Frame("TutBubble", layer, MenuKit.PanelLook("말풍선"), new Color(0.11f, 0.092f, 0.072f, 0.97f), SteamKit.Brass);
             bg.raycastTarget = true; // 말풍선 아래는 누르지 않게
             bubble = bg.rectTransform;
             UIKit.Place(bubble, new Vector2(960, 984), new Vector2(W, 100), new Vector2(0.5f, 1f));
@@ -172,8 +171,9 @@ namespace SteamPunkCard.Battle.View
                 var ch = CardLibrary.Character(s.Who);
                 if (ch != null)
                 {
-                    MenuKit.Top(CharacterArt.Portrait(bubble, ch, 92), 28, 22, new Vector2(92, 92));
-                    x = 140f;
+                    var who = MenuKit.Top(CharacterArt.Portrait(bubble, ch, 84), 34, 28, new Vector2(84, 84));
+                    SteamKit.PortraitRing(who, ch.Id); // 그 캐릭터의 고리
+                    x = 146f;
                 }
             }
             float tw = W - x - 30f;
@@ -192,13 +192,13 @@ namespace SteamPunkCard.Battle.View
             const float btnH = 52f;
             bool next = s.Task == null && !compact;
             bool action = s.ActionLabel != null && s.Action != null;
-            float h = Mathf.Max(y + (next || action ? btnH + 18f : 8f) + 12f, face ? 136f : 0f);
+            float h = Mathf.Max(y + (next || action ? btnH + 18f : 8f) + 12f, face ? 142f : 0f);
             bubble.sizeDelta = new Vector2(W, h);
             bubbleH = h;
 
             MenuKit.Button(bubble, "튜토리얼 나가기", MenuKit.Kind.Plain, new Vector2(W - 20f, h - 34f), new Vector2(180, 40), () => onQuit?.Invoke(), new Vector2(1, 0.5f), MenuKit.Caption);
             if (next)
-                MenuKit.Button(bubble, s.NextLabel + "  ▶", MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(240, btnH), Next, new Vector2(1, 0.5f), 22);
+                MenuKit.IconButton(bubble, Glyph.Play, s.NextLabel, MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(240, btnH), Next, new Vector2(1, 0.5f), 22);
             else if (action)
                 MenuKit.Button(bubble, s.ActionLabel, MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(260, btnH), () => { if (!Busy) s.Action(); }, new Vector2(1, 0.5f), 20);
         }
