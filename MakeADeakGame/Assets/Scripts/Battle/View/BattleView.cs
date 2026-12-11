@@ -1049,7 +1049,8 @@ namespace SteamPunkCard.Battle.View
             if (b.EchoTimer > 0) buffs.Add($"<color=#8FB4FF>잔향 산란{X2(PartyBuff.Echo)} {b.EchoTimer:0.0}s (카드 효과 {b.EchoPct * 100f:0}%로 {b.EchoTimes}번 더)</color>");
             if (b.CriticalTimer > 0) buffs.Add($"<color=#8FB4FF>임계 가압{X2(PartyBuff.Critical)} {b.CriticalTimer:0.0}s (아군 피해 +{b.CriticalDamagePct * 100f:0}%)</color>");
             if (b.IsAmplified(PartyBuff.FullRepair)) buffs.Add($"<color=#7FE3F0>완전 수복 ×2 {b.BuffRemaining(PartyBuff.FullRepair):0.0}s (지속 회복 2배)</color>");
-            if (b.Overcharge > 0) buffs.Add($"<color=#FF7A7A>탄약 응집 {b.Overcharge}{(b.Overcharge >= 5 ? " (포신 예열 +35%)" : "")}</color>");
+            string castil = b.CastilStatusText(); // 탄약 응집 · 포신 예열 단 수 · 각인 · 관통탄 (카스틸 숙련도, 2026-12-11)
+            if (castil.Length > 0) buffs.Add($"<color=#FF7A7A>{castil}</color>");
             if (b.RecycleBonus > 0) buffs.Add($"<color=#B9A8FF>리사이클 보너스 +{b.RecycleBonus}</color>");
             if (b.Run.Party.Any(ch => ch.Id == CardLibrary.Beast))
             {
@@ -1077,7 +1078,7 @@ namespace SteamPunkCard.Battle.View
                 if (u.Char == null) continue;
                 var extra = new List<string>();
                 if (u.Char.Id == b.Leader.Id) extra.Add("★ 리더");
-                if (u.Char.Id == CardLibrary.Cast && b.Overcharge > 0) extra.Add($"탄약 응집 {b.Overcharge}");
+                if (u.Char.Id == CardLibrary.Cast && b.Overcharge > 0) extra.Add($"탄약 응집 {b.Overcharge}" + (b.PreheatTiersNow > 1 ? $" · 예열 {b.PreheatTiersNow}단" : ""));
                 if (u.Char.Id == CardLibrary.Beast) extra.Add($"연료 {b.Fuel} · 접목 {b.Graft}");
                 if (u.Char.Id == CardLibrary.Luci && b.Inversion > 0) extra.Add($"<color=#F09AD8>반전 ×{b.Inversion}</color>");
                 if (u.Alive && u.Barrier > 0) extra.Add($"<color=#9FD0FF>차폐 ×{u.Barrier} (다음 피해 1)</color>");

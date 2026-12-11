@@ -689,80 +689,117 @@ namespace SteamPunkCard.Battle
         });
 
         // ───────────────────────────── 카스틸: 강화 중첩 메인 딜러 ─────────────────────────────
-        static CharacterDef Castil()
+        static CharacterDef Castil() => Castil(DescLevel(Cast));
+
+        /// <summary>
+        /// 카스틸. 2026-12-11 숙련도: 수치는 CastilProf (단계표 Docs/Characters/Castil_숙련도.md), 효과는 Battle (BattleCastil.cs).
+        /// 효과는 전투 중 Run의 카스틸 단계로 계산하고, 설명 문구는 만들 때의 단계(lv, 보통 내 숙련도)로 씀
+        /// </summary>
+        static CharacterDef Castil(int lv)
         {
+            string Pct(float v) => CastilProf.Pct(v);
+            int th = CastilProf.PreheatThreshold(lv);
             var ch = new CharacterDef
             {
                 Id = Cast, Name = "카스틸", Title = "사수 · 메인 딜러", BasicCardId = "c_load", // 2026-11-29: 직함 중포병 → 사수
                 Quote = "장전 완료. 귀 막아.", // 2026-11-29: "압력 충전 완료. 귀 막아." → 일반 사수에 맞게
                 Rgb = 0xD8454A, MaxHp = 230,
                 PassiveName = "포신 예열",
-                PassiveDesc = "[탄약 응집] 5 이상이면 카스틸 카드의 피해 +35%", // 2026-11-21: 20 → 35%
+                // 2026-11-21: 20 → 35%. 2026-12-11 숙련도: 0~4단계는 장전 사격에만, 30단계 문턱 3 · 단 수 상한 없음
+                PassiveDesc = $"[탄약 응집] {th} 이상이면 카스틸 {(CastilProf.PreheatAllCards(lv) ? "카드" : "기본 카드(장전 사격)")}의 피해 +{Pct(CastilProf.PreheatPct(lv))}" +
+                              (lv >= 30 ? $"\n응집이 {th}의 몇 배인지만큼 예열이 겹침 (단마다 +{Pct(CastilProf.PreheatPct(lv))}, 상한 없음)" : "") +
+                              (CastilProf.UltDensity(lv) > 0 ? "\n아군이 필살기나 리더 스킬을 쓰면 [밀도 증가] 1장을 뽑을 패에 넣음" : "") +
+                              (CastilProf.CardDensity(lv) > 0 ? "\n아군이 파생 카드가 아닌 카드를 쓸 때마다 [밀도 증가] 1장을 뽑을 패에 넣음" : "") +
+                              (CastilProf.ExhaustPerDensity(lv) > 0 ? $"\n아군의 파생 카드가 {CastilProf.ExhaustPerDensity(lv)}장 소멸할 때마다 [밀도 증가] 1장을 뽑을 패에 넣음" : "") +
+                              (CastilProf.DoubleFire(lv) ? "\n두 번 쏘기: 카스틸의 카드를 쓸 때 코스트를 2배 낼 수 있으면 2배를 내고 효과를 한 번 더 (전탄 발사는 첫 발에 응집을 소모하지 않음). 리더 스킬은 언제나 2번" : ""),
                 LeaderCooldown = 60f, LeaderReducePerOvercharge = 3f, // 2026-11-21: 탄약 응집 1당 5 → 3초
                 LeaderConditionDesc = "재사용 대기시간 60초, [탄약 응집]이 1 쌓일 때마다 3초 감소",
             };
             ch.Derivatives.Add(DensityCard);
+            DensityCard.Desc = "뽑히면 손에 들어오지 않고 바로 발동: [탄약 응집] " +
+                               (lv >= 30 ? "+ 지금 응집의 10% (올림, 최소 2)" : "+1") + "." +
+                               (CastilProf.PierceSeconds(lv) > 0f ? $" {CastilProf.PierceSeconds(lv):0}초 동안 카스틸의 피해가 적의 피해 타입 내성을 받지 않음 (남아 있으면 연장)." : "") +
+                               (CastilProf.BarrelEngrave(lv) > 0 ? " 이번 전투의 전탄 발사 기본 피해 +1." : "") +
+                               (CastilProf.ScopeMul(lv) > 1f ? $" 체력이 가장 적은 적에게 조준 표식 (카스틸의 피해 +{Pct(CastilProf.ScopeMul(lv) - 1f)}, 한 번에 한 명)." : "") +
+                               (CastilProf.CaseEngrave(lv) > 0 ? " 이번 전투의 카스틸 카드 피해 +1." : "") +
+                               " 소멸하고 1장 드로우";
+
             // 2026-12-05 기본덱 개편 (사용자 요청): 카드가 주던 [탄약 응집]을 전부 빼고, 그 수만큼 파생 카드 [밀도 증가]를 뽑을 패에 넣음
             // (밀도 증가는 뽑히면 바로 발동: 탄약 응집 +1, 1장 드로우 → 탄약 응집이 덱을 돌리는 만큼 쌓임)
+            // 장전 사격. 2026-11-21: 1 → 2코스트, 피해 30 → 45 / 60. 2026-12-11 숙련도: 10단계~ 추가 사격, 25단계 연속 장전, 30단계 자동 장전
+            string LoadText(bool epi)
+            {
+                int extra = CastilProf.LoadExtraShots(lv, epi), stack = CastilProf.LoadStack(lv, epi);
+                return $"대상에게 관통 피해 {CastilProf.LoadDamage(lv, epi)}" +
+                       (extra > 0 ? $", 같은 피해로 {extra}발 더 (대상이 쓰러지면 다음 적에게)" : "") +
+                       $", [밀도 증가] {CastilProf.LoadDensity(lv, epi)}장을 뽑을 패에 넣음." +
+                       (stack > 0 ? $" 쓸 때마다 이번 전투의 장전 사격 피해 +{stack}." : "") +
+                       (CastilProf.AutoLoad(lv) ? $" [밀도 증가]가 {CastilProf.AutoLoadEvery}장 발동할 때마다 장전 사격 1장을 손으로 가져옴" + (epi ? " (손에 넣지 않고 코스트 없이 바로 발동)." : ".") : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                Id = "c_load", Name = "장전 사격", Owner = Cast, Color = CardColor.Red, Cost = 2, Copies = 2, // 2026-11-21: 1 → 2코스트
+                Id = "c_load", Name = "장전 사격", Owner = Cast, Color = CardColor.Red, Cost = 2, Copies = 2,
                 DamageType = DamageType.Pierce,
-                Desc = "대상에게 관통 피해 45, [밀도 증가] 4장을 뽑을 패에 넣음", DescEpiphany = "대상에게 관통 피해 60, [밀도 증가] 6장을 뽑을 패에 넣음", // 2026-11-21: 탄약 응집 2배, 다시 +2 (코스트 +1과 함께), 피해 30 → 45 / 60
-                OnPlay = (b, c) =>
-                {
-                    b.DealDamage(b.CurrentTarget(), b.IsEpiphany(c.Def) ? 60 : 45, DamageType.Pierce, c);
-                    b.AddToDeck(DensityCard, b.IsEpiphany(c.Def) ? 6 : 4);
-                },
+                Desc = LoadText(false), DescEpiphany = LoadText(true),
+                OnPlay = (b, c) => b.FireLoad(c, b.IsEpiphany(c.Def)),
             });
+            // 화약 증량. 2026-11-21: 2 → 3코스트. 2026-12-02 사용자 요청: 강화의 1장 드로우 제거 (카스틸은 드로우 없음)
+            // 2026-12-11 숙련도 (A안 화약고): 10단계 화약 배분, 20단계 도화선, 25단계 예비 장약, 30단계 최종 장약
+            string PowderText(bool epi)
+            {
+                float fuse = CastilProf.PowderFuse(lv, epi);
+                return $"[밀도 증가] {CastilProf.PowderDensity(lv, epi)}장을 뽑을 패에 넣음. 다음 전탄 발사의 피해 +{Pct(CastilProf.PowderBonus(lv, epi))} (여러 장 쓰면 더해짐)." +
+                       (CastilProf.PowderShare(lv) > 0f ? " 보너스가 걸려 있는 동안 장전 사격 · 약점 저격 피해도 보너스의 절반만큼 증가." : "") +
+                       (fuse > 0f ? $" 보너스가 걸려 있는 동안 [밀도 증가]가 발동할 때마다 보너스 +{Pct(fuse)}." : "") +
+                       (CastilProf.PowderKeep(lv) > 0f ? " 전탄 발사가 보너스의 절반을 남김." : "") +
+                       (CastilProf.PowderFinal(lv) ? " 보너스는 최종 피해에 따로 곱해짐." : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                Id = "c_compress", Name = "화약 증량", Owner = Cast, Color = CardColor.Purple, Cost = 3, Copies = 2, // 2026-11-21: 2 → 3코스트
-                Desc = "[밀도 증가] 6장을 뽑을 패에 넣음. 다음 전탄 발사의 피해 +75%", DescEpiphany = "[밀도 증가] 8장을 뽑을 패에 넣음. 다음 전탄 발사의 피해 +100%", // 2026-12-02 사용자 요청: 강화의 1장 드로우 제거 (카스틸은 드로우 없음) // 2026-11-21: +3 / +4 → +4 / +6, 전탄 발사 피해 추가 (75% / 100% → 25% / 35% → 다시 75% / 100%), 탄약 응집 +4 / +6 → +6 / +8
-                OnPlay = (b, c) =>
-                {
-                    bool epi = b.IsEpiphany(c.Def);
-                    b.AddToDeck(DensityCard, epi ? 8 : 6);
-                    b.CannonBoost += epi ? 1f : 0.75f; // 여러 장 쓰면 더해짐
-                },
+                Id = "c_compress", Name = "화약 증량", Owner = Cast, Color = CardColor.Purple, Cost = 3, Copies = 2,
+                Desc = PowderText(false), DescEpiphany = PowderText(true),
+                OnPlay = (b, c) => b.FirePowder(b.IsEpiphany(c.Def)),
             });
             // 약점 저격: 체력이 가장 적은 적에게 피해를 주고 나서 감전 → 이어지는 관통 피해(장전 사격, 콜스틴 방전 회로)가 약점
-            // 2026-12-05: 피해 100 / 135 → 50 + 소멸한 파생 카드 수 × 5 / 75 + × 10 (전투가 길어지고 파생 카드를 많이 터뜨릴수록 강해짐)
+            // 2026-12-05: 피해 100 / 135 → 50 + 소멸한 파생 카드 수 × 5 / 75 + × 10. 2026-11-21: 2 → 3코스트
+            // 2026-12-11 숙련도: 0~4단계 감전 없음, 10 · 20단계 배수, 15단계 되돌이, 25단계 밀도 증가, 30단계 뽑히면 감전
+            string ShockText(bool epi)
+            {
+                float sec = CastilProf.ShockSeconds(lv, epi), onDraw = CastilProf.ShockOnDraw(lv, epi);
+                return $"현재 체력이 가장 적은 적에게 관통 피해 {CastilProf.ShockBase(lv, epi)} + (이번 전투에서 소멸한 파생 카드 수 × {CastilProf.ShockPerExhaust(lv, epi)})" +
+                       (sec > 0f ? $", 감전 부여 ({sec:0}초)" : "") +
+                       $", [밀도 증가] {CastilProf.ShockDensity(lv, epi)}장을 뽑을 패에 넣음." +
+                       (CastilProf.ShockReturn(lv) ? $" 약점을 찌르거나 감전된 적을 맞히면 {CastilProf.ShockReturnDelay:0}초 뒤 이 카드가 손으로 돌아옴 (드로우 취급, 손에 있는 동안 감전 없음" + (epi ? ", 피해 2배)." : ").") : "") +
+                       (onDraw > 0f ? $" 이 카드가 뽑혀 손에 들어오면 체력이 가장 적은 적에게 감전 {onDraw:0}초." : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                Id = "c_shock", Name = "약점 저격", Owner = Cast, Color = CardColor.Red, Cost = 3, Copies = 1, // 2026-11-21: 2 → 3코스트
+                Id = "c_shock", Name = "약점 저격", Owner = Cast, Color = CardColor.Red, Cost = 3, Copies = 1,
                 DamageType = DamageType.Pierce,
-                Desc = $"현재 체력이 가장 적은 적에게 관통 피해 {ShockBase} + (이번 전투에서 소멸한 파생 카드 수 × {ShockPerExhaust}), 감전 부여 (5초), [밀도 증가] 6장을 뽑을 패에 넣음",
-                DescEpiphany = $"현재 체력이 가장 적은 적에게 관통 피해 {ShockBaseEpi} + (이번 전투에서 소멸한 파생 카드 수 × {ShockPerExhaustEpi}), 감전 부여 (10초), [밀도 증가] 8장을 뽑을 패에 넣음",
-                OnPlay = (b, c) =>
-                {
-                    bool epi = b.IsEpiphany(c.Def);
-                    var t = b.LowestHpEnemy();
-                    b.DealDamage(t, ShockDamage(b, epi), DamageType.Pierce, c);
-                    b.ApplyStatus(t, Status.Shock, epi ? 10f : BattleConfig.StatusDuration);
-                    b.AddToDeck(DensityCard, epi ? 8 : 6);
-                },
+                Desc = ShockText(false), DescEpiphany = ShockText(true),
+                OnPlay = (b, c) => b.FireShock(c, b.IsEpiphany(c.Def)),
             });
+            // 전탄 발사. 2026-11-21: 9 → 5 → 7 → 9코스트, 기본 피해 100 → 200, 소각 → 관통 (약점 저격의 감전이 약점)
+            // 2026-12-11 숙련도: 0~4단계 단일, 10 · 20단계 응집당 %, 15단계 탄피, 25단계 재장전, 30단계 초과 피해 이월
+            float casing = CastilProf.CannonCasing(lv), reload = CastilProf.CannonReload(lv);
             ch.LeaderCard = new CardDef
             {
-                Id = "c_cannon", Name = "전탄 발사", Owner = Cast, Color = CardColor.Red, Cost = 9, Copies = 1, // 2026-11-21: 9 → 5 → 7 → 9코스트
-                IsLeaderCard = true, DamageType = DamageType.Pierce, // 2026-11-21: 소각 → 관통 (약점 저격의 감전이 약점)
-                Desc = "모든 적에게 관통 피해 200. [탄약 응집] 1당 피해 +35%, 화약 증량의 추가 피해가 더해짐. 사용 후 [탄약 응집]과 화약 증량 효과 전부 소모",
-                OnPlay = (b, c) =>
-                {
-                    int dmg = (int)System.Math.Round(200 * (1f + 0.35f * b.Overcharge + b.CannonBoost)); // 2026-11-21: 기본 피해 100 → 200 // 화약 증량 보너스는 탄약 응집 배율에 더함 (2026-11-21: 탄약 응집 1당 35 → 25 → 다시 35%)
-                    foreach (var e in b.AliveEnemies()) b.DealDamage(e, dmg, DamageType.Pierce, c);
-                    b.ConsumeOvercharge();
-                    b.CannonBoost = 0f;
-                },
+                Id = "c_cannon", Name = "전탄 발사", Owner = Cast, Color = CardColor.Red, Cost = 9, Copies = 1,
+                IsLeaderCard = true, DamageType = DamageType.Pierce,
+                Desc = $"{(CastilProf.CannonAllEnemies(lv) ? "모든 적" : "대상")}에게 관통 피해 {CastilProf.CannonBase(lv)}. [탄약 응집] 1당 피해 +{Pct(CastilProf.CannonPerOvercharge(lv))}, 화약 증량의 추가 피해가 " +
+                       (CastilProf.PowderFinal(lv) ? "최종 피해에 곱해짐" : "더해짐") + ". 사용 후 [탄약 응집]과 화약 증량 효과 전부 소모" +
+                       (CastilProf.PowderKeep(lv) > 0f ? " (화약 증량 효과는 절반 남음)" : "") + "." +
+                       (casing > 0f ? $" 소모한 응집 1당 다음 전탄 발사 피해 +{Pct(casing)}." : "") +
+                       (reload > 0f ? $" 소모한 응집의 {Pct(reload)}(올림)만큼 [밀도 증가]를 뽑을 패에 넣음." : "") +
+                       (CastilProf.CannonOverkill(lv) ? " 쓰러진 적에게 넘친 피해는 살아 있는 적에게 똑같이 나눠 줌 (남은 적이 없으면 다음 웨이브 적에게)." : ""),
+                OnPlay = (b, c) => b.FireCannon(c),
             };
             ch.Cards.Add(ch.LeaderCard);
             return ch;
         }
 
-        /// <summary>약점 저격이 지금 주는 기본 피해 (배율 전): 50 + 소멸한 파생 카드 수 × 5, 강화 75 + × 10. 화면 표시 · 오토 판단에도 씀</summary>
-        public static int ShockDamage(Battle b, bool epi) =>
-            (epi ? ShockBaseEpi : ShockBase) + b.DerivativesExhausted * (epi ? ShockPerExhaustEpi : ShockPerExhaust);
+        /// <summary>약점 저격이 지금 주는 기본 피해 (배율 전). 카스틸 단계 · 화약 배분 · 탄피 각인 포함 (BattleCastil.ShockShotDamage). 화면 표시 · 오토 판단에도 씀</summary>
+        public static int ShockDamage(Battle b, bool epi) => b.ShockShotDamage(null, epi);
 
         public const string DensityId = "d_density";
 
@@ -775,7 +812,7 @@ namespace SteamPunkCard.Battle
             Id = DensityId, Name = "밀도 증가", Owner = Cast, Color = CardColor.Red, Cost = 0,
             IsDerivative = true, ExhaustOnPlay = true,
             Desc = "뽑히면 손에 들어오지 않고 바로 발동: [탄약 응집] +1. 소멸하고 1장 드로우",
-            OnDrawn = (b, c) => b.AddOvercharge(1),
+            OnDrawn = (b, c) => b.DensityBurst(), // 2026-12-11 숙련도: 응집 · 관통탄 · 각인 · 조준경 · 자동 장전 (BattleCastil)
         };
 
         // ───────── 콜스틴의 파생 카드 [색 진공관] 5종 (2026-12-05) ─────────
