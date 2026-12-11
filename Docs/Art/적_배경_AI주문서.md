@@ -4,6 +4,12 @@
 뽑은 원본은 `Art/Enemies/raw/` · `Art/Backgrounds/raw/`, 게임에 넣는 파일은 `MakeADeakGame/Assets/Resources/Enemies/` · `Resources/Backgrounds/`.
 진행 표시: `[ ]` 아직 · `[x]` 뽑아서 넣음.
 
+## 진행 (2026-12-07)
+
+- 이벤트 삽화 5장 더 완료 (`event_broker` · `event_overload` · `event_archive` · `event_crusher` · `event_printer`). 계정 B가 다시 5장에서 한도 → **2026-12-08 오후 10:02 이후**.
+- **남은 것은 `event_deal` (수상한 거래) 1장.** 38장 중 37장 완료.
+- 이어서 뽑을 대화는 그대로: `https://chatgpt.com/c/6b12918d-7610-83ee-a9f2-e0e347359d21`
+
 ## 진행 (2026-12-06)
 
 - 이벤트 삽화 5장 완료 (`event_engineer` · `event_freight` · `event_shop` · `event_spring` · `event_workshop`). 팀원 계정 B가 또 5장에서 한도 → **2026-12-07 오후 6:47 이후**.
@@ -108,10 +114,10 @@ No characters, no people, no text, no UI, no frame.
 | [x] | `event_engineer` | 떠돌이 기술자 | a wandering engineer's hand cart loaded with tools and spare parts under a lantern |
 | [x] | `event_freight` | 버려진 화물칸 | an abandoned freight car on a siding with its door half open and crates inside |
 | [x] | `event_spring` | 증기 온천 | a steaming hot spring pool between rusty pipes and rocks |
-| [ ] | `event_broker` | 암시장 중개상 | a back-alley black market stall with a curtain, a lantern and goods under a cloth |
-| [ ] | `event_overload` | 과부하 실험 장치 | an overloaded experimental machine with sparking coils and a needle in the red zone |
-| [ ] | `event_archive` | 설계 도면 보관소 | a blueprint archive room with rolled drawings in shelves and a drafting table |
-| [ ] | `event_crusher` | 고철 분쇄기 | a giant scrap crusher with toothed rollers and a pile of scrap |
-| [ ] | `event_printer` | 복제 인쇄기 | an old duplicating printing press with a card coming out of its rollers |
+| [x] | `event_broker` | 암시장 중개상 | a back-alley black market stall with a curtain, a lantern and goods under a cloth |
+| [x] | `event_overload` | 과부하 실험 장치 | an overloaded experimental machine with sparking coils and a needle in the red zone |
+| [x] | `event_archive` | 설계 도면 보관소 | a blueprint archive room with rolled drawings in shelves and a drafting table |
+| [x] | `event_crusher` | 고철 분쇄기 | a giant scrap crusher with toothed rollers and a pile of scrap |
+| [x] | `event_printer` | 복제 인쇄기 | an old duplicating printing press with a card coming out of its rollers |
 | [ ] | `event_deal` | 수상한 거래 | a briefcase left under a single street lamp in the fog |
 | [x] | `event_shop` | 상점 | a small trackside shop counter with shelves of gears and gadgets and a hanging sign with no letters |
