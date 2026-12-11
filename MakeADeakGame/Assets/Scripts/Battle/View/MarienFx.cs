@@ -11,7 +11,7 @@ namespace SteamPunkCard.Battle.View
     /// 그림은 Resources/Characters/Marien/fx_*.png (원본 Art/Characters/Marien/export/vfx/, 만드는 스크립트 Art/_tools/make_marien_vfx.jsx). 그림이 없으면 그 이펙트만 건너뜀.
     ///   구급 캡슐   뽑을 패에서 캡슐이 튀어나와 회복받을 아군에게 포물선으로 날아가 "퐁" 두 조각으로 갈라짐 + 초록 증기 · 십자.
     ///              모두 체력이 가득이라 보호막이면 하늘색 캡슐 + 육각 막. 한꺼번에 여러 개면 0.07초 간격, 3번째부터는 가볍게
-    ///   응급 준비   마리엔 머리 위에 캡슐 2개(강화 4개)가 부채꼴로 생겨 뽑을 패로 날아 들어감
+    ///   응급 준비   마리엔 머리 위에 캡슐 4개(강화 6개)가 부채꼴로 생겨 뽑을 패로 날아 들어감
     ///   방열 커튼   파티 앞에 증기 커튼이 위에서 내려오고 아군마다 육각 막 → 캡슐이 뽑을 패 맨 위로
     ///   방호 강화   파티 위에 큰 육각 막이 펼쳐지고, 마리엔 발밑에 남은 횟수만큼 캡슐 탄창. 파생 카드가 소멸할 때마다 한 칸씩 빠지며 아군마다 얇은 막
     ///   긴급 의료보급 (필살기 · 리더 스킬)  캡슐이 연발로 터진 뒤 파티 위에 큰 십자 빛기둥 + 바닥 문양. 캡슐이 없으면 보급 상자가 내려와 터지며 초록 반짝이 비
@@ -116,7 +116,7 @@ namespace SteamPunkCard.Battle.View
             var v = marien?.Invoke();
             switch (def.Id)
             {
-                case "m_aid": if (v != null) StartCoroutine(Prepare(Above(v), b.IsEpiphany(def) ? 4 : 2)); break;
+                case "m_aid": if (v != null) StartCoroutine(Prepare(Above(v), b.IsEpiphany(def) ? 6 : 4)); break; // 2026-12-07: 카드 효과(캡슐 4 / 6장)에 맞춤 (예전 2 / 4개)
                 case "m_curtain": StartCoroutine(Curtain(b.IsEpiphany(def) ? 2 : 1, Gate?.Claim())); break;
                 case "m_guard": StartCoroutine(Guard()); break;
                 case "m_kit": StartCoroutine(Supply(Time.frameCount, Gate?.Claim())); break;
