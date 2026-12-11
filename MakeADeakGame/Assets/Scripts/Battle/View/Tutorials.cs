@@ -17,8 +17,19 @@ namespace SteamPunkCard.Battle.View
         public const string Basics = "basics", Growth = "growth", Auto = "auto", Journey = "journey";
         public static readonly string[] All = { Basics, Growth, Auto, Journey };
 
+        // ───────── 전투원 체험 (2026-12-08 사용자 요청) ─────────
+        // id = "trial_" + 전투원 id. 그 전투원(리더)과 그 전투원의 카드 전부로 훈련장에서 상호작용 안내(CharacterGuides)를 하나씩 써 봄.
+        // 위의 All(튜토리얼 목록 · 완료 수)에는 넣지 않음: 전투원 보기의 [상호작용] 탭에서 시작 (튜토리얼 목록 오른쪽 위 [전투원별 체험]으로도 감)
+        const string TrialPrefix = "trial_";
+        public static string TrialId(string charId) => TrialPrefix + charId;
+        public static bool IsTrial(string id) => id != null && id.StartsWith(TrialPrefix);
+        public static string TrialChar(string id) => IsTrial(id) ? id.Substring(TrialPrefix.Length) : null;
+
+        static string TrialName(string id) => CardLibrary.Character(TrialChar(id))?.Name ?? "전투원";
+
         public static string Title(string id)
         {
+            if (IsTrial(id)) return $"{TrialName(id)} 체험";
             switch (id)
             {
                 case Growth: return "발현 · 강화 · 초강화";
@@ -30,6 +41,7 @@ namespace SteamPunkCard.Battle.View
 
         public static string Desc(string id)
         {
+            if (IsTrial(id)) return CharacterGuides.Of(TrialChar(id))?.Summary ?? "";
             switch (id)
             {
                 case Growth: return "여정에서 카드를 1장씩 모으는 발현, 카드를 키우는 강화 · 초강화";
@@ -42,6 +54,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>말풍선 위에 붙는 짧은 이름</summary>
         public static string Short(string id)
         {
+            if (IsTrial(id)) return $"{TrialName(id)} 체험";
             switch (id)
             {
                 case Growth: return "발현 · 강화";
@@ -82,6 +95,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>기본 덱 파티 + 기본덱 시작 카드 (전파 증폭 · 방열 커튼 · 압력 조절 · 약점 저격)</summary>
         public static RunState CreateRun(string id)
         {
+            if (IsTrial(id)) return CreateTrialRun(id);
             var picks = new Dictionary<string, string>
             {
                 { CardLibrary.Cols, "k_amp" }, { CardLibrary.Mari, "m_curtain" },
@@ -92,6 +106,29 @@ namespace SteamPunkCard.Battle.View
             run.UseFixedLevels(); // 튜토리얼은 숙련도와 상관없이 기준 단계(지금 수치)로 (2026-12-09)
             if (id == Journey) { run.Map = JourneyTutorialMap(); run.Cogs = 150; }
             else run.FixedEncounter = Encounters.Tutorial(id == Auto ? 900 : 2400);
+            return run;
+        }
+
+        /// <summary>
+        /// 전투원 체험: 그 전투원이 리더, 그 전투원의 카드(필살기는 리더 스킬이라 빠짐)를 원래 장수대로 전부. 안내에 같이 나오는 전투원은 정해 둔 카드만.
+        /// 적은 기본 전투 튜토리얼의 훈련장 (체험이 끝날 때까지 정해진 단계에서만 움직임)
+        /// </summary>
+        static RunState CreateTrialRun(string id)
+        {
+            string charId = TrialChar(id);
+            var guide = CharacterGuides.Of(charId);
+            var ids = new List<string> { charId };
+            if (guide != null) ids.AddRange(guide.Partners.Keys);
+            var run = RunState.FromIds(ids, charId);
+            run.Owned = new Dictionary<string, int>();
+            var me = run.Party.First(ch => ch.Id == charId);
+            foreach (var d in me.Cards)
+                if (run.InCardPool(me, d)) run.Owned[d.Id] = d.Copies;
+            if (guide != null)
+                foreach (var p in guide.Partners)
+                    foreach (var kv in p.Value) run.Owned[kv.Key] = kv.Value;
+            run.TutorialId = id;
+            run.FixedEncounter = Encounters.Tutorial(3000, 600);
             return run;
         }
 
