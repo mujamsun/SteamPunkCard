@@ -18,13 +18,14 @@ new = [f for f in glob.glob("Assets/Scripts/**/*.cs", recursive=True)
 extra = "".join('<Compile Include="%s" />' % f.replace("/", "\\") for f in new)
 i = s.index("<Compile Include=")
 s = s[:i] + extra + "</ItemGroup><ItemGroup>" + refs + "</ItemGroup><ItemGroup>" + s[i:]
-io.open("_viewcheck.csproj", "w", encoding="utf-8").write(s)
+PROJ = "_viewcheck_%d.csproj" % os.getpid()  # 여러 세션이 동시에 돌려도 서로 지우지 않게 (2026-12-09)
+io.open(PROJ, "w", encoding="utf-8").write(s)
 tmp = tempfile.mkdtemp(prefix="spc_viewcheck_")
 try:
-    r = subprocess.run(["dotnet", "build", "_viewcheck.csproj", "-o", tmp + "/out", "-p:BaseIntermediateOutputPath=" + tmp + "/obj/", "--nologo", "-v", "q"],
+    r = subprocess.run(["dotnet", "build", PROJ, "-o", tmp + "/out", "-p:BaseIntermediateOutputPath=" + tmp + "/obj/", "--nologo", "-v", "q"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
 finally:
-    os.remove("_viewcheck.csproj")
+    os.remove(PROJ)
 sys.stdout.reconfigure(encoding="utf-8")
 errs = sorted(set(re.sub(r"\s*\[.*?\]\s*$", "", l) for l in r.stdout.splitlines() if "error" in l))
 print("새 파일:", [os.path.basename(f) for f in new])
