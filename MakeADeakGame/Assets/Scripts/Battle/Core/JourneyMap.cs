@@ -314,6 +314,8 @@ namespace SteamPunkCard.Battle
     {
         public string Label;
         public string Desc;
+        /// <summary>카드가 전부 강화돼서 강화가 초강화로 바뀌었을 때의 설명 (JourneyEvents.EpiCardDivine). 없으면 바뀌지 않는 선택지</summary>
+        public string DivineDesc;
         public int Cost;                 // 톱니
         public EventPick Pick;
         /// <summary>(여정, 난수, 고른 것: CardDef 또는 CharacterDef) → 결과 문구</summary>
@@ -330,7 +332,10 @@ namespace SteamPunkCard.Battle
             if (run.Cogs < Cost) return $"톱니 부족 ({run.Cogs}/{Cost})";
             if (Pick == EventPick.EpiphanyCard || Pick == EventPick.EpiphanyMember)
             {
-                if (JourneyEvents.Candidates(run, Pick).Count == 0) return "강화할 수 있는 카드가 없음 (다 모은 카드만 강화)";
+                if (JourneyEvents.Candidates(run, Pick).Count == 0)
+                    return Pick == EventPick.EpiphanyCard && JourneyEvents.EpiCardDivine(run)
+                        ? "강화 · 초강화할 수 있는 카드가 없음 (다 모은 카드만)"
+                        : "강화할 수 있는 카드가 없음 (다 모은 카드만 강화)";
             }
             else if (Pick == EventPick.CollectCard)
             {
@@ -412,10 +417,14 @@ namespace SteamPunkCard.Battle
             switch (pick)
             {
                 case EventPick.EpiphanyCard:
-                    return run.EpiphanyCandidates().Where(d => !run.IsExcluded(run.OwnerOf(d))).Cast<object>().ToList();
+                    // 강화할 카드가 다 강화돼 있으면 초강화할 카드 (2026-12-08 사용자 요청)
+                    return (EpiCardDivine(run) ? run.DivineCandidates() : run.EpiphanyCandidates())
+                        .Where(d => !run.IsExcluded(run.OwnerOf(d))).Cast<object>().ToList();
                 case EventPick.CollectCard:
                     return run.ActiveParty().SelectMany(ch => run.IncompleteCards(ch.Id)).Cast<object>().ToList();
                 case EventPick.EpiphanyMember:
+                    if (EpiCardDivine(run)) // 전부 강화됨 → 그 전투원의 카드 무작위 초강화
+                        return run.ActiveParty().Where(ch => ActiveDivineCandidates(run, ch.Id).Count > 0).Cast<object>().ToList();
                     return run.ActiveParty().Where(ch => run.EpiphanyCandidates(ch.Id).Count > 0).Cast<object>().ToList();
                 case EventPick.ReviveMember:
                     return run.ExcludedParty().Cast<object>().ToList();
@@ -443,9 +452,48 @@ namespace SteamPunkCard.Battle
         }
 
         // ───────── 공용 효과 ─────────
+        /// <summary>
+        /// "카드 1종을 골라 강화" 선택지가 초강화로 바뀌었는지 (2026-12-08 사용자 요청):
+        /// 참전 중인 전투원의 다 모은 카드가 전부 강화돼 있으면, 그 선택지는 고른 카드를 초강화 (종류는 다음 전투 시작 때 고름)
+        /// </summary>
+        public static bool EpiCardDivine(RunState run) =>
+            !run.EpiphanyCandidates().Any(d => !run.IsExcluded(run.OwnerOf(d)));
+
+        /// <summary>강화 선택지가 지금 초강화로 바뀌어 있는지 (화면에서 설명 색을 바꿀 때)</summary>
+        public static bool IsDivineNow(RunState run, EventOption opt) =>
+            (opt.Pick == EventPick.EpiphanyCard || opt.DivineDesc != null) && EpiCardDivine(run);
+
+        /// <summary>선택지 설명 (화면용). 강화 선택지가 초강화로 바뀌었으면 그 설명</summary>
+        public static string DescOf(RunState run, EventOption opt) =>
+            !IsDivineNow(run, opt) ? opt.Desc
+            : opt.DivineDesc ?? "카드가 전부 강화돼 있음 → 다 모은 카드 1종을 골라 초강화 (초강화 종류는 다음 전투 시작 때 고름)";
+
+        /// <summary>초강화를 받을 수 있는 참전 전투원 카드 (ownerId를 주면 그 전투원 카드만)</summary>
+        public static List<CardDef> ActiveDivineCandidates(RunState run, string ownerId = null) =>
+            run.DivineCandidates().Where(d => (ownerId == null || d.Owner == ownerId) && !run.IsExcluded(run.OwnerOf(d))).ToList();
+
+        /// <summary>
+        /// 무작위 강화 1종. 참전 전투원 카드가 전부 강화돼 있으면 무작위 초강화 (EpiCardDivine, 2026-12-08 사용자 요청).
+        /// ownerId를 주면 그 전투원 카드만. 결과 문구용 이름 ("○○ 강화" / "○○ 초강화"), 없으면 null
+        /// </summary>
+        static string GrantRandomUpgrade(RunState run, Random rng, string ownerId = null)
+        {
+            if (EpiCardDivine(run))
+            {
+                var pool = ActiveDivineCandidates(run, ownerId);
+                if (pool.Count == 0) return null;
+                var d = pool[rng.Next(pool.Count)];
+                return run.GrantDivine(d) ? d.Name + " 초강화" : null;
+            }
+            var def = ownerId != null ? run.GrantCombatantEpiphany(ownerId, rng) : run.GrantRandomCardEpiphany(rng);
+            return def != null ? def.Name + " 강화" : null;
+        }
+
         static string EpiCard(RunState run, Random rng, object pick)
         {
             var def = pick as CardDef;
+            if (def != null && run.EpiState(def).Epiphany) // 이미 강화된 카드 = 초강화 (EpiCardDivine)
+                return run.GrantDivine(def) ? $"{def.Name} 초강화! (종류는 다음 전투에서 선택)" : "초강화할 카드가 없었다.";
             return def != null && run.GrantCardEpiphany(def) ? $"{def.Name} 강화!" : "강화할 카드가 없었다.";
         }
 
@@ -553,11 +601,13 @@ namespace SteamPunkCard.Battle
                 new EventOption
                 {
                     Label = "특별 개조를 맡긴다", Cost = 60, Desc = "전투원 1명을 골라, 그 전투원의 카드 1종 무작위 강화", Pick = EventPick.EpiphanyMember,
+                    DivineDesc = "카드가 전부 강화돼 있음 → 전투원 1명을 골라, 그 전투원의 카드 1종 무작위 초강화 (초강화 종류는 다음 전투 시작 때 고름)",
                     Apply = (run, rng, pick) =>
                     {
                         var ch = pick as CharacterDef;
-                        var def = ch == null ? null : run.GrantCombatantEpiphany(ch.Id, rng);
-                        return def != null ? $"{ch.Name}의 {def.Name} 강화!" : "강화할 카드가 없었다.";
+                        var got = ch == null ? null : GrantRandomUpgrade(run, rng, ch.Id);
+                        return got == null ? "강화할 카드가 없었다."
+                            : $"{ch.Name}의 {got}!" + (got.EndsWith("초강화") ? " (종류는 다음 전투에서 선택)" : "");
                     },
                 },
                 new EventOption
@@ -585,18 +635,19 @@ namespace SteamPunkCard.Battle
                 new EventOption
                 {
                     Label = "레버를 당긴다",
-                    Desc = $"참전 중인 전투원 모두 지금 체력의 {OverloadLoss * 100:0}%를 잃음 (쓰러지지 않음) · 무작위 카드 2종 강화",
-                    Extra = run => run.EpiphanyCandidates().Count > 0,
+                    Desc = $"참전 중인 전투원 모두 지금 체력의 {OverloadLoss * 100:0}%를 잃음 (쓰러지지 않음) · 무작위 카드 2종 강화 (강화할 카드가 다 떨어지면 나머지는 초강화)",
+                    DivineDesc = $"참전 중인 전투원 모두 지금 체력의 {OverloadLoss * 100:0}%를 잃음 (쓰러지지 않음) · 카드가 전부 강화돼 있음 → 무작위 카드 2종 초강화 (초강화 종류는 다음 전투 시작 때 고름)",
+                    Extra = run => EpiCardDivine(run) ? ActiveDivineCandidates(run).Count > 0 : run.EpiphanyCandidates().Count > 0,
                     Apply = (run, rng, pick) =>
                     {
                         int lost = run.DamageActive(OverloadLoss);
                         var names = new List<string>();
-                        for (int i = 0; i < 2; i++)
+                        for (int i = 0; i < 2; i++) // 하나씩: 마지막 강화 카드를 강화한 뒤 두 번째는 초강화가 될 수 있음
                         {
-                            var def = run.GrantRandomCardEpiphany(rng);
-                            if (def != null) names.Add(def.Name);
+                            var got = GrantRandomUpgrade(run, rng);
+                            if (got != null) names.Add(got);
                         }
-                        return $"체력 {lost} 잃음 · " + (names.Count > 0 ? string.Join(", ", names) + " 강화!" : "강화할 카드가 없었다.");
+                        return $"체력 {lost} 잃음 · " + (names.Count > 0 ? string.Join(", ", names) + "!" + (names.Any(s => s.EndsWith("초강화")) ? " (초강화 종류는 다음 전투에서 선택)" : "") : "강화할 카드가 없었다.");
                     },
                 },
                 Pass("건드리지 않는다"),
