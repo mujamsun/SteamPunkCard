@@ -194,6 +194,61 @@ namespace SteamPunkCard.Battle.View
             return img;
         }
 
+        // ───────── 글자 크기 (2026-12-13 사용자 요청: Apple HIG 기준) ─────────
+        /// <summary>
+        /// 터치 화면에서 1pt가 캔버스 몇 단위인지. 휴대폰을 가로로 들면 화면 높이가 약 390pt (설계안 868×390pt)이고 캔버스 높이는 1080 → 1pt ≈ 2.77.
+        /// 컴퓨터 화면은 1080p 모니터에서 1단위 = 1px = 1pt로 봄
+        /// </summary>
+        public const float TouchUnitsPerPt = 1080f / 390f;
+
+        /// <summary>
+        /// HIG 글자 단계 (iOS 기본 크기, pt). 새 글자를 넣을 때는 숫자를 직접 쓰지 말고 UIKit.Pt(TypeStyle.…)로 고름.
+        /// 가장 작은 글자가 Caption2 (11pt): 이보다 작은 글자는 쓰지 않음
+        /// </summary>
+        public enum TypeStyle { Caption2 = 11, Caption1 = 12, Footnote = 13, Subhead = 15, Callout = 16, Body = 17, Title3 = 20, Title2 = 22, Title1 = 28, LargeTitle = 34 }
+
+        /// <summary>그 단계의 글자 크기 (캔버스 단위). 터치 = iOS pt × 2.77, 컴퓨터 = macOS의 같은 단계 (본문 13 · 최소 10)를 한 단계씩 넉넉하게</summary>
+        public static int Pt(TypeStyle style)
+        {
+            if (MobileUI.Active) return Mathf.RoundToInt((int)style * TouchUnitsPerPt);
+            switch (style)
+            {
+                case TypeStyle.Caption2: return 12;
+                case TypeStyle.Caption1: return 13;
+                case TypeStyle.Footnote: return 14;
+                case TypeStyle.Subhead: return 15;
+                case TypeStyle.Callout: return 16;
+                case TypeStyle.Body: return 17;
+                case TypeStyle.Title3: return 20;
+                case TypeStyle.Title2: return 24;
+                case TypeStyle.Title1: return 30;
+                default: return 38;
+            }
+        }
+
+        /// <summary>화면에 보이는 글자의 최소 크기 (캔버스 단위): 터치 30 (= 11pt), 컴퓨터 12. 화면 점검(TextClipScan)이 이보다 작은 글자를 적어 줌</summary>
+        public static int MinFont => Pt(TypeStyle.Caption2);
+
+        /// <summary>
+        /// 그 부모 아래에 놓일 글자의 최소 크기. 터치에서 통째로 키운 창(BattleView.ZoomModal: localScale 1.2~1.9) 안이면
+        /// 화면에 보이는 크기가 30이 되도록 배율로 나눈 값 (예: 1.57배 창 안에서는 20). 그 밖에는 MinFont와 같음
+        /// </summary>
+        public static int MinFontIn(Transform parent)
+        {
+            int min = MinFont;
+            if (!MobileUI.Active || parent == null) return min;
+            var canvas = parent.GetComponentInParent<Canvas>();
+            if (canvas == null) return min;
+            float zoom = parent.lossyScale.y / Mathf.Max(0.0001f, canvas.rootCanvas.transform.lossyScale.y);
+            return zoom > 1.01f ? Mathf.CeilToInt(min / zoom) : min;
+        }
+
+        /// <summary>컴퓨터 화면은 예전 크기(pc)를 그대로 (12보다 작으면 12), 터치 화면은 HIG 단계로. 이미 있는 글자를 터치에서만 키울 때 씀</summary>
+        public static int FontSize(int pc, TypeStyle touch) => MobileUI.Active ? Pt(touch) : Mathf.Max(pc, 12);
+
+        /// <summary>터치에서 누르는 곳의 최소 크기 (HIG 44pt = 122 단위). 그림이 이보다 작으면 TouchGrow가 누르는 범위만 넓힘</summary>
+        public const float MinTouch = 44f * TouchUnitsPerPt;
+
         public static Text Label(string name, Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Normal)
         {
             var rt = Rect(name, parent);

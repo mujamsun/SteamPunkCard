@@ -20,6 +20,10 @@ namespace SteamPunkCard.Battle.View
     /// - 첫 화면 바탕에는 작업실 그림(Resources/Backgrounds/screen_hub)을 어둡게 깔음. 그림이 없으면 단색
     /// 2026-12-09 증기 계기판 설계안 (SteamKit): 틀은 전부 키트 테두리 (패널 = 쓰임마다, 목록 줄 = 목록마다, 버튼 = 글자마다 다른 모양),
     /// 자주 쓰는 버튼에는 고풍 아이콘(SteamIcons), 터치면 누르는 곳 높이 98 이상 (H · BarH · SegH), 얼굴에는 캐릭터 고리 (Face)
+    /// 2026-12-13 글자 크기를 Apple HIG에 맞춤 (UIKit.Pt · UIKit.FontSize): 여기 부품이 만드는 글자는 어디서 불러도 화면에 보이는 크기가
+    /// 터치 30 · 컴퓨터 12보다 작아지지 않음 (Label · Fit · Block · Button · Segmented, UIKit.MinFontIn: 통째로 키운 창 안에서는 그 배율로 나눈 값).
+    /// 터치에서 머리줄 제목 · 창 제목은 Title2(61), 버튼 글자는 30부터 (TouchGrow가 한 줄로 들어가는 만큼 44까지 키움), 창의 [닫기]는 190×96.
+    /// 터치에서 명조(제목 글꼴)는 Title2(61) 이상부터: 본문 단계(36~47)가 컴퓨터의 제목 크기(34)보다 커져서 크기 기준을 따로 둠 (IsTitleSize)
     /// </summary>
     public static class MenuKit
     {
@@ -121,20 +125,32 @@ namespace SteamPunkCard.Battle.View
         public static Text Label(Transform parent, string text, int size, Color color, Vector2 pos, Vector2 box,
             TextAnchor anchor = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal, Vector2? pivot = null)
         {
+            size = Mathf.Max(size, UIKit.MinFontIn(parent)); // 가장 작은 글자: 터치 30 (11pt, 키운 창 안에서는 배율로 나눈 값) · 컴퓨터 12 (2026-12-13)
             var t = UIKit.Label("Label", parent, text, size, color, anchor, style);
-            if (size >= Title) t.font = UIKit.TitleFont; // 제목은 명조 (황동 계기판 테마)
+            if (IsTitleSize(size)) t.font = UIKit.TitleFont; // 제목은 명조 (황동 계기판 테마)
             UIKit.Place(t.rectTransform, pos, box, pivot ?? new Vector2(0, 0.5f));
             return t;
         }
 
         /// <summary>
-        /// 길이가 그때그때 다른 글(이름 · 알림)을 상자에 맞춰 줄임: 상자에 들어가면 원래 크기, 넘치면 min까지 작아짐 (가장 작은 글자 16 아래로는 안 내려감)
+        /// 명조로 쓰는 크기인지. 컴퓨터 = Title(34) 이상. 터치 = Title2(61) 이상 (본문 단계 36~47이 34보다 커서 기준을 올림),
+        /// 그리고 예전 제목 크기 그대로(34 · 48) 넘어온 글자도 제목으로 봄
+        /// </summary>
+        public static bool IsTitleSize(int size) =>
+            MobileUI.Active ? size >= UIKit.Pt(UIKit.TypeStyle.Title2) || size == Title || size == LargeTitle : size >= Title;
+
+        /// <summary>
+        /// 길이가 그때그때 다른 글(이름 · 알림)을 상자에 맞춰 줄임: 상자에 들어가면 원래 크기, 넘치면 min까지 작아짐
+        /// (가장 작은 글자 아래로는 안 내려감: 컴퓨터 16 · 터치 30)
         /// </summary>
         public static Text Fit(Text t, int min = Caption)
         {
+            min = Mathf.Max(min, UIKit.MinFontIn(t.transform));
             t.resizeTextForBestFit = true;
             t.resizeTextMinSize = Mathf.Min(min, t.fontSize);
             t.resizeTextMaxSize = t.fontSize;
+            // touch: a one-line box must shrink the text, not fold it into two lines (best fit only shrinks when the text may not overflow downward)
+            if (MobileUI.Active && t.rectTransform.rect.height < t.fontSize * 2.2f) t.verticalOverflow = VerticalWrapMode.Truncate;
             return t;
         }
 
@@ -151,6 +167,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>위에서부터 쌓는 글 블록. 폭에 맞춰 줄바꿈하고 높이를 돌려줌</summary>
         public static float Block(RectTransform parent, string text, int size, Color color, float x, float y, float width, FontStyle style = FontStyle.Normal)
         {
+            size = Mathf.Max(size, UIKit.MinFontIn(parent));
             var t = UIKit.Label("Block", parent, text, size, color, TextAnchor.UpperLeft, style);
             t.lineSpacing = 1.1f;
             Top(t.rectTransform, x, y, new Vector2(width, 10));
@@ -172,6 +189,7 @@ namespace SteamPunkCard.Battle.View
                 case Kind.Plain: bg = new Color(1, 1, 1, 0.04f); fg = Text; break;
                 default: bg = Surface3; fg = Text; break;
             }
+            fontSize = Mathf.Max(fontSize, UIKit.MinFontIn(parent)); // 터치: 글자는 30부터, TouchGrow가 한 줄로 들어가는 만큼 44(또는 1.25배)까지 키움
             var b = UIKit.Btn("Button", parent, text, bg, fg, fontSize);
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             if (look != null) SteamKit.SkinButton(b.GetComponent<Image>(), look, bg, fg);
@@ -289,7 +307,8 @@ namespace SteamPunkCard.Battle.View
             {
                 int idx = i;
                 bool on = i == selected;
-                var b = UIKit.Btn("Seg", bg.transform, labels[i], on ? Surface3 : new Color(0, 0, 0, 0), on ? Text : Text2, Body);
+                int font = MobileUI.Active ? UIKit.MinFontIn(parent) : Body; // 터치: 30부터, 칸 폭에 한 줄로 들어가는 만큼 44까지 (TouchGrow)
+                var b = UIKit.Btn("Seg", bg.transform, labels[i], on ? Surface3 : new Color(0, 0, 0, 0), on ? Text : Text2, font);
                 b.navigation = new Navigation { mode = Navigation.Mode.None };
                 if (on) b.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
                 UIKit.Place((RectTransform)b.transform, new Vector2(4 + i * segWidth, 4), new Vector2(segWidth, h), Vector2.zero);
@@ -311,13 +330,16 @@ namespace SteamPunkCard.Battle.View
         /// <summary>화면 위 줄: [‹ 뒤로] + 제목. onBack이 없으면 제목만 (첫 화면)</summary>
         public static void NavBar(Transform root, string title, Action onBack, float left = Margin)
         {
-            float x = left;
+            // 터치 (2026-12-13): [뒤로] 글자 36~45 · 폭 190, 제목은 Title2 (22pt = 61, 명조). 긴 제목은 상자(900)에 맞춰 44까지 줄어듦
+            bool touch = MobileUI.Active;
+            float x = left, bw = touch ? 190f : 170f;
             if (onBack != null)
             {
-                IconButton(root, Glyph.Back, "뒤로", Kind.Secondary, new Vector2(left, NavY), new Vector2(170, BarH), onBack);
-                x += 170 + 28;
+                IconButton(root, Glyph.Back, "뒤로", Kind.Secondary, new Vector2(left, NavY), new Vector2(bw, BarH), onBack, null, UIKit.FontSize(Body, UIKit.TypeStyle.Footnote));
+                x += bw + 28;
             }
-            Label(root, title, Title, Text, new Vector2(x, NavY), new Vector2(900, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var t = Label(root, title, UIKit.FontSize(Title, UIKit.TypeStyle.Title2), Text, new Vector2(x, NavY), new Vector2(900, touch ? 80 : 50), TextAnchor.MiddleLeft, FontStyle.Bold);
+            if (touch) Fit(t, UIKit.Pt(UIKit.TypeStyle.Callout));
         }
 
         /// <summary>
@@ -398,9 +420,15 @@ namespace SteamPunkCard.Battle.View
             panel.raycastTarget = true;
             UIKit.Place(panel.rectTransform, new Vector2(960, 540), size);
             SteamKit.Skin(panel, PanelLook(look ?? "sheet:" + title), SteamKit.Brass); // 창마다 (제목마다) 다른 테두리
-            Label(panel.transform, title, Title, Text, new Vector2(40, size.y - 56), new Vector2(size.x - 240, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
+            // 터치 (2026-12-13): 제목 Title2 (61, 긴 제목은 44까지 줄어듦), [닫기]는 190×96 (창 위 줄 104 안에 들어가는 가장 큰 높이: 위 7 · 아래 1 여백)
+            bool touch = MobileUI.Active;
+            float closeW = touch ? 190f : 150f, closeH = touch ? 96f : 56f;
+            var t = Label(panel.transform, title, UIKit.FontSize(Title, UIKit.TypeStyle.Title2), Text, new Vector2(40, size.y - 56),
+                new Vector2(size.x - 240 - (closeW - 150f), touch ? 80 : 50), TextAnchor.MiddleLeft, FontStyle.Bold);
+            if (touch) Fit(t, UIKit.Pt(UIKit.TypeStyle.Callout));
             if (onClose != null)
-                IconButton(panel.transform, Glyph.Close, "닫기", Kind.Secondary, new Vector2(size.x - 30, size.y - 56), new Vector2(150, 56), onClose, new Vector2(1, 0.5f));
+                IconButton(panel.transform, Glyph.Close, "닫기", Kind.Secondary, new Vector2(size.x - 30, size.y - (touch ? 55 : 56)), new Vector2(closeW, closeH), onClose, new Vector2(1, 0.5f),
+                    UIKit.FontSize(Body, UIKit.TypeStyle.Footnote));
             return panel.rectTransform;
         }
 
@@ -586,12 +614,14 @@ namespace SteamPunkCard.Battle.View
             string kind = d.IsLeaderCard ? " · 필살기" : d.IsDerivative ? " · 파생 카드" : "";
             string copies = d.IsDerivative ? "" : $" · {d.Copies}장";
             string hex = ColorUtility.ToHtmlStringRGB(UIKit.CardColorOf(d.Color));
-            var s = $"<size={Title}><b>{d.Name}</b></size>\n" +
-                    $"<size={Caption}><color=#{hex}>■</color> <color={Text2Hex}>{ColorName(d.Color)} · 코스트 {d.Cost}{copies}{kind}</color></size>";
-            if (!string.IsNullOrEmpty(tag)) s += $"\n<size={Caption}>{tag}</size>";
+            // 글 안의 크기 (2026-12-13): 터치 = 이름 Title3 (55) · 꼬리표 Caption1 (33), 컴퓨터 = 예전 그대로 (34 · 16). 본문은 부르는 쪽 Block의 크기
+            int name = UIKit.FontSize(Title, UIKit.TypeStyle.Title3), small = UIKit.FontSize(Caption, UIKit.TypeStyle.Caption1);
+            var s = $"<size={name}><b>{d.Name}</b></size>\n" +
+                    $"<size={small}><color=#{hex}>■</color> <color={Text2Hex}>{ColorName(d.Color)} · 코스트 {d.Cost}{copies}{kind}</color></size>";
+            if (!string.IsNullOrEmpty(tag)) s += $"\n<size={small}>{tag}</size>";
             s += $"\n\n{d.Desc}";
             if (d.DescEpiphany != null && !d.IsDerivative)
-                s += $"\n\n<size={Caption}><color={AccentHex}><b>강화 후</b></color></size>\n<color={Text2Hex}>{d.DescEpiphany}</color>";
+                s += $"\n\n<size={small}><color={AccentHex}><b>강화 후</b></color></size>\n<color={Text2Hex}>{d.DescEpiphany}</color>";
             return s;
         }
 

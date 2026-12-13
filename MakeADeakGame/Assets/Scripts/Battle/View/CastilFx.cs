@@ -335,8 +335,9 @@ namespace SteamPunkCard.Battle.View
             mark = UIKit.Img("Threshold", gauge, null, new Color(WhiteHot.r, WhiteHot.g, WhiteHot.b, 0.6f));
             UIKit.Place(mark.rectTransform, new Vector2(12f + CellStep * Threshold, 18f), new Vector2(2f, 34f));
             mark.raycastTarget = false;
-            more = UIKit.Label("More", gauge, "", 15, Heat, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(more.rectTransform, new Vector2(w + 24f, 18f), new Vector2(48f, 20f));
+            more = UIKit.Label("More", gauge, "", UIKit.FontSize(15, UIKit.TypeStyle.Caption2), Heat, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(more.rectTransform, new Vector2(w + 24f + (MobileUI.Active ? 20f : 0f), 18f), new Vector2(MobileUI.Active ? 88f : 48f, MobileUI.Active ? 36f : 20f));
+            more.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(more, new Color(0, 0, 0, 0.9f), 1f);
             more.raycastTarget = false;
             var wh = Spr("warhead");
@@ -344,8 +345,9 @@ namespace SteamPunkCard.Battle.View
             UIKit.Place(warhead.rectTransform, new Vector2(w / 2f - 30f, -10f), new Vector2(30f, 30f));
             warhead.preserveAspect = true;
             warhead.raycastTarget = false;
-            boostText = UIKit.Label("Boost", gauge, "", 15, Violet, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(boostText.rectTransform, new Vector2(w / 2f + 16f, -10f), new Vector2(70f, 20f));
+            boostText = UIKit.Label("Boost", gauge, "", UIKit.FontSize(15, UIKit.TypeStyle.Caption2), Violet, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(boostText.rectTransform, new Vector2(w / 2f + 16f + (MobileUI.Active ? 30f : 0f), MobileUI.Active ? -18f : -10f), new Vector2(MobileUI.Active ? 130f : 70f, MobileUI.Active ? 36f : 20f));
+            boostText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(boostText, new Color(0, 0, 0, 0.9f), 1f);
             boostText.raycastTarget = false;
             RepaintCells(shownOc, -1);

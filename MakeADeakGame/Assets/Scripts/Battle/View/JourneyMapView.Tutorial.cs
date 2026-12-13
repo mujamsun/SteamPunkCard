@@ -199,7 +199,10 @@ namespace SteamPunkCard.Battle.View
             var gains = Tutorials.MarkDone(Tutorials.Journey);
             CloseModal();
             if (gains != null && gains.Count > 0) Toast("튜토리얼 첫 완료 · " + ProficiencyStore.GainLine(gains), SteamKit.BrassHi); // 숙련도 (2026-12-09)
-            var panel = ModalPanel("튜토리얼 완료! · 여정", new Vector2(1100, 480), out modal, "튜토리얼 완료");
+            // 터치 (2026-12-13): 글자 13pt (길면 11pt까지), 창과 버튼을 키움 (버튼 높이 112)
+            bool t = Touch;
+            float w = t ? 1500f : 1100f, h = t ? 700f : 480f;
+            var panel = ModalPanel("튜토리얼 완료! · 여정", new Vector2(w, h), out modal, "튜토리얼 완료");
             var text = UIKit.Label("Recap", panel,
                 "배운 것 정리\n" +
                 $"• {Key("지도")}: 2막 × 15층. 선으로 이어진 다음 칸으로만 이동\n" +
@@ -207,11 +210,19 @@ namespace SteamPunkCard.Battle.View
                 $"• {Key("톱니")}: 여정 재화. 상점 · 정비소 · 이벤트에서 씀\n" +
                 $"• {Key("장비")}: 전투원마다 3칸. 원하지 않으면 추출해서 톱니로\n" +
                 $"• {Key("체력")}은 전투 사이에 이어짐. 전멸하면 여정 끝 → 세이브 데이터",
-                21, MenuKit.Text, TextAnchor.UpperLeft);
+                Fs(21, TFoot), MenuKit.Text, TextAnchor.UpperLeft);
             text.lineSpacing = 1.25f;
-            UIKit.Place(text.rectTransform, new Vector2(60, 390), new Vector2(980, 250), new Vector2(0, 1));
-            MenuKit.Button(panel, "튜토리얼 목록", MenuKit.Kind.Secondary, new Vector2(50, 60), new Vector2(240, 64), () => JourneyTutorialQuit(true));
-            MenuKit.Button(panel, "메인 화면으로", MenuKit.Kind.Primary, new Vector2(1050, 60), new Vector2(280, 64), () => JourneyTutorialQuit(false), new Vector2(1, 0.5f), 22);
+            if (t)
+            {
+                UIKit.Place(text.rectTransform, new Vector2(70, h - 124f), new Vector2(w - 140f, h - 124f - 170f), new Vector2(0, 1));
+                FitLine(text, UIKit.MinFont);
+            }
+            else UIKit.Place(text.rectTransform, new Vector2(60, 390), new Vector2(980, 250), new Vector2(0, 1));
+            float by = t ? 90f : 60f, bh = t ? 112f : 64f;
+            var toList = MenuKit.Button(panel, "튜토리얼 목록", MenuKit.Kind.Secondary, new Vector2(50, by), new Vector2(t ? 360f : 240f, bh), () => JourneyTutorialQuit(true), null, Fs(20, TSub));
+            TouchFont(toList, TSub);
+            var toMain = MenuKit.Button(panel, "메인 화면으로", MenuKit.Kind.Primary, new Vector2(w - 50f, by), new Vector2(t ? 400f : 280f, bh), () => JourneyTutorialQuit(false), new Vector2(1, 0.5f), Fs(22, TBody));
+            TouchFont(toMain, TBody);
         }
 
         /// <summary>튜토리얼을 그만두고 메인 메뉴로 (세이브 데이터 없음). toList면 튜토리얼 목록</summary>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
+using TS = SteamPunkCard.Battle.View.UIKit.TypeStyle;
 
 namespace SteamPunkCard.Battle.View
 {
@@ -152,7 +153,10 @@ namespace SteamPunkCard.Battle.View
             if (bubble != null) UnityEngine.Object.Destroy(bubble.gameObject);
             task = null;
             bool compact = s.Compact;
-            float W = compact ? 760f : 1020f;
+            // 2026-12-13 HIG 글자 크기: 터치는 제목 42 · 본문 36 (작은 말풍선 33) · 할 일 36 (컴퓨터 24 · 21 · 22), [다음]은 높이 104.
+            // 글자가 커진 만큼 말풍선을 넓혀서 줄 수가 늘지 않게 함 (높이는 글에 맞춰 정해짐)
+            bool touch = MobileUI.Active;
+            float W = touch ? (compact ? 980f : 1360f) : compact ? 760f : 1020f;
             var bg = SteamKit.Frame("TutBubble", layer, MenuKit.PanelLook("말풍선"), new Color(0.11f, 0.092f, 0.072f, 0.97f), SteamKit.Brass);
             bg.raycastTarget = true; // 말풍선 아래는 누르지 않게
             bubble = bg.rectTransform;
@@ -166,41 +170,52 @@ namespace SteamPunkCard.Battle.View
 
             float x = 30f, y = 18f;
             bool face = s.Who != null && !compact;
+            float faceD = touch ? 104f : 84f;
             if (face)
             {
                 var ch = CardLibrary.Character(s.Who);
                 if (ch != null)
                 {
-                    var who = MenuKit.Top(CharacterArt.Portrait(bubble, ch, 84), 34, 28, new Vector2(84, 84));
+                    var who = MenuKit.Top(CharacterArt.Portrait(bubble, ch, faceD), 34, 28, new Vector2(faceD, faceD));
                     SteamKit.PortraitRing(who, ch.Id); // 그 캐릭터의 고리
-                    x = 146f;
+                    x = 62f + faceD;
                 }
             }
             float tw = W - x - 30f;
+            // [튜토리얼 나가기]: 제목 줄의 오른쪽 끝. 터치는 글자 30이 들어가게 넓히고, 제목 줄 높이(60)를 넘지 않게 TouchGrow 대신 누르는 범위만 위아래로 넓힘
+            float quitW = touch ? 250f : 180f, quitH = touch ? 60f : 40f;
             int guided = steps.Take(Index + 1).Count(t => !t.Compact);
             string counter = compact ? Name : $"{Name} {guided}/{GuidedCount}";
-            y += MenuKit.Block(bubble, $"<color={MenuKit.Text3Hex}>{counter}</color>   <color={MenuKit.AccentHex}><b>{s.Title}</b></color>", MenuKit.Headline, MenuKit.Text, x, y, tw - 190f) + 8f;
-            y += MenuKit.Block(bubble, s.Body(), compact ? MenuKit.Body : 21, MenuKit.Text, x, y, tw) + 10f;
+            y += MenuKit.Block(bubble, $"<color={MenuKit.Text3Hex}>{counter}</color>   <color={MenuKit.AccentHex}><b>{s.Title}</b></color>", UIKit.FontSize(MenuKit.Headline, TS.Subhead), MenuKit.Text, x, y, tw - quitW - 10f) + 8f;
+            if (touch) y = Mathf.Max(y, 18f + quitH + 6f);
+            y += MenuKit.Block(bubble, s.Body(), UIKit.FontSize(compact ? MenuKit.Body : 21, compact ? TS.Caption1 : TS.Footnote), MenuKit.Text, x, y, tw) + 10f;
             if (s.Task != null)
             {
-                var t = UIKit.Label("Task", bubble, "▶ " + s.Task(), 22, MenuKit.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
-                MenuKit.Top(t.rectTransform, x, y, new Vector2(tw, 30));
+                int taskF = UIKit.FontSize(22, TS.Footnote);
+                var t = UIKit.Label("Task", bubble, "▶ " + s.Task(), taskF, MenuKit.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
+                MenuKit.Top(t.rectTransform, x, y, new Vector2(tw, touch ? 46 : 30));
                 UIKit.AddOutline(t, new Color(0, 0, 0, 0.6f), 1f);
                 task = t;
-                y += 34f;
+                y += touch ? 50f : 34f;
             }
-            const float btnH = 52f;
+            float btnH = touch ? 104f : 52f;
             bool next = s.Task == null && !compact;
             bool action = s.ActionLabel != null && s.Action != null;
-            float h = Mathf.Max(y + (next || action ? btnH + 18f : 8f) + 12f, face ? 142f : 0f);
+            float h = Mathf.Max(y + (next || action ? btnH + 18f : 8f) + 12f, face ? faceD + 58f : 0f);
             bubble.sizeDelta = new Vector2(W, h);
             bubbleH = h;
 
-            MenuKit.Button(bubble, "튜토리얼 나가기", MenuKit.Kind.Plain, new Vector2(W - 20f, h - 34f), new Vector2(180, 40), () => onQuit?.Invoke(), new Vector2(1, 0.5f), MenuKit.Caption);
+            var quit = MenuKit.Button(bubble, "튜토리얼 나가기", MenuKit.Kind.Plain, new Vector2(W - 20f, touch ? h - 18f - quitH / 2f : h - 34f), new Vector2(quitW, quitH), () => onQuit?.Invoke(), new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Caption, TS.Caption2));
+            if (touch)
+            {
+                TouchGrow.Skip(quit);
+                float pad = (UIKit.MinTouch - quitH) * 0.5f;
+                quit.GetComponent<Image>().raycastPadding = new Vector4(0f, -pad, 0f, -pad);
+            }
             if (next)
-                MenuKit.IconButton(bubble, Glyph.Play, s.NextLabel, MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(240, btnH), Next, new Vector2(1, 0.5f), 22);
+                MenuKit.IconButton(bubble, Glyph.Play, s.NextLabel, MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(touch ? 380 : 240, btnH), Next, new Vector2(1, 0.5f), UIKit.FontSize(22, TS.Footnote));
             else if (action)
-                MenuKit.Button(bubble, s.ActionLabel, MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(260, btnH), () => { if (!Busy) s.Action(); }, new Vector2(1, 0.5f), 20);
+                MenuKit.Button(bubble, s.ActionLabel, MenuKit.Kind.Primary, new Vector2(W - 24f, 16f + btnH / 2f), new Vector2(touch ? 440 : 260, btnH), () => { if (!Busy) s.Action(); }, new Vector2(1, 0.5f), UIKit.FontSize(20, TS.Footnote));
         }
 
         /// <summary>강조할 곳 둘레에 테두리 · 화살표, 설명 단계면 바깥을 어둡게. 말풍선은 강조할 곳을 가리지 않는 자리로</summary>
@@ -321,6 +336,6 @@ namespace SteamPunkCard.Battle.View
         public static string Hex(CardColor c) => "#" + ColorUtility.ToHtmlStringRGB(UIKit.CardColorOf(c));
         public static string Col(CardColor c, string text) => $"<color={Hex(c)}><b>{text}</b></color>";
         public static string Key(string text) => $"<color={MenuKit.AccentHex}><b>{text}</b></color>";
-        public static string Small(string text) => $"<size=17><color={MenuKit.Text3Hex}>{text}</color></size>";
+        public static string Small(string text) => $"<size={UIKit.FontSize(17, TS.Caption2)}><color={MenuKit.Text3Hex}>{text}</color></size>"; // 터치 30 (2026-12-13 HIG)
     }
 }

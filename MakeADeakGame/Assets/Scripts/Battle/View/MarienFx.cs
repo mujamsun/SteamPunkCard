@@ -484,8 +484,9 @@ namespace SteamPunkCard.Battle.View
                 magSlots.Add(img);
                 if (grew && i >= lastGuard) StartCoroutine(SlotIn(img, (i - lastGuard) * 0.04f));
             }
-            magMore = UIKit.Label("More", mag, "", 15, Sky, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(magMore.rectTransform, new Vector2(x0 + n * Step + 22f, 20f), new Vector2(60f, 20f));
+            magMore = UIKit.Label("More", mag, "", UIKit.FontSize(15, UIKit.TypeStyle.Caption2), Sky, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(magMore.rectTransform, new Vector2(x0 + n * Step + 22f + (MobileUI.Active ? 16f : 0f), 20f), new Vector2(MobileUI.Active ? 92f : 60f, MobileUI.Active ? 36f : 20f));
+            magMore.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(magMore, new Color(0, 0, 0, 0.9f), 1f);
             bg.raycastTarget = magMore.raycastTarget = false;
         }

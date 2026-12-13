@@ -807,7 +807,7 @@ namespace SteamPunkCard.Battle.View
             label = UIKit.Label("Text", img.transform, text, fontSize, fg, TextAnchor.MiddleCenter, FontStyle.Bold);
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.Stretch(label.rectTransform);
-            float w = label.preferredWidth + fontSize * 0.9f;
+            float w = label.preferredWidth + fontSize * (fontSize >= 24 ? 0.55f : 0.9f); // 큰 글자(터치)는 좌우 여백 비율을 줄임
             img.rectTransform.pivot = new Vector2(0f, 0.5f);
             img.rectTransform.sizeDelta = new Vector2(w, fontSize + 8f);
             return img.rectTransform;

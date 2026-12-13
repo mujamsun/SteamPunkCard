@@ -84,6 +84,7 @@ namespace SteamPunkCard.Battle.EditorTools
             if (SessionState.GetBool(TouchKey, false)) GameSettings.Current.touchUi = TouchUiMode.On; // 메모리에서만 (저장하지 않음)
             stack.Clear();
             report.Length = 0;
+            TextClipScan.Reset();
             shots = 0;
             waitUntil = 0;
             stack.Push(Script());

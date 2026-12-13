@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using TS = SteamPunkCard.Battle.View.UIKit.TypeStyle;
 
 namespace SteamPunkCard.Battle.View
 {
@@ -53,13 +54,21 @@ namespace SteamPunkCard.Battle.View
             state.Member = Mathf.Clamp(state.Member, 0, party.Count - 1);
             var ch = party[state.Member];
 
+            // 2026-12-13 HIG 글자 크기: 터치는 화면 제목 61 · 본문 36 · 꼬리표 30 (컴퓨터 34 · 20 · 16), 위 줄 버튼은 높이 122.
+            // 왼쪽 목록은 넓히고 줄을 높임 (파티 4명이라 그대로 다 보임)
+            bool touch = MobileUI.Active;
+            int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2), btnF = UIKit.FontSize(MenuKit.Body, TS.Subhead);
+            float barH = touch ? 122f : MenuKit.ButtonH;
+
             // 위 줄: 제목 + 닫기 / 계속 (대표 동작은 [계속] 하나)
-            MenuKit.Label(root, "전체 카드", MenuKit.Title, MenuKit.Text, new Vector2(MenuKit.Margin, MenuKit.NavY), new Vector2(600, 50), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Button(root, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(1860, MenuKit.NavY), new Vector2(230, MenuKit.ButtonH), () => onResume?.Invoke(), new Vector2(1, 0.5f));
-            MenuKit.Button(root, "닫기 (C / Esc)", MenuKit.Kind.Secondary, new Vector2(1618, MenuKit.NavY), new Vector2(230, MenuKit.ButtonH), () => onClose?.Invoke(), new Vector2(1, 0.5f));
+            MenuKit.Label(root, "전체 카드", UIKit.FontSize(MenuKit.Title, TS.Title2), MenuKit.Text, new Vector2(MenuKit.Margin, MenuKit.NavY), new Vector2(600, touch ? 74 : 50), TextAnchor.MiddleLeft, FontStyle.Bold);
+            MenuKit.Button(root, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(1860, MenuKit.NavY), new Vector2(230, barH), () => onResume?.Invoke(), new Vector2(1, 0.5f), btnF);
+            MenuKit.Button(root, "닫기 (C / Esc)", MenuKit.Kind.Secondary, new Vector2(1618, MenuKit.NavY), new Vector2(230, barH), () => onClose?.Invoke(), new Vector2(1, 0.5f), btnF);
 
             // 왼쪽: 파티 전투원
-            const float lw = 340f, rowH = 96f, rowGap = 8f;
+            const float rowGap = 8f;
+            float lw = touch ? 440f : 340f, rowH = touch ? 150f : 96f;
+            float faceX = touch ? 62f : 56f, faceD = touch ? 76f : 64f, textX = touch ? 116f : 102f, textW = touch ? lw - 16f - textX - 12f : lw - 130f;
             var list = MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880));
             for (int i = 0; i < party.Count; i++)
             {
@@ -70,19 +79,22 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Top(row.rectTransform, 8, 8 + i * (rowH + rowGap), new Vector2(lw - 16, rowH));
                 MenuKit.Clickable(row, () => { state.Member = idx; state.CardId = null; rebuild(); });
                 if (on) MenuKit.SelectionBar(row.transform);
-                UIKit.Place(CharacterArt.Portrait(row.transform, c, 64), new Vector2(56, rowH / 2), new Vector2(64, 64));
+                UIKit.Place(CharacterArt.Portrait(row.transform, c, faceD), new Vector2(faceX, rowH / 2), new Vector2(faceD, faceD));
                 bool isLeader = b.Leader != null && b.Leader.Id == c.Id;
-                MenuKit.Label(row.transform, c.Name + (isLeader ? $"  <size={MenuKit.Caption}><color={MenuKit.AccentHex}>★ 리더</color></size>" : ""),
-                    MenuKit.Body, MenuKit.Text, new Vector2(102, rowH / 2 + 14), new Vector2(lw - 130, 28), TextAnchor.MiddleLeft, FontStyle.Bold);
-                MenuKit.Label(row.transform, HpText(b, c), MenuKit.Caption, MenuKit.Text2, new Vector2(102, rowH / 2 - 16), new Vector2(lw - 130, 22));
+                TouchType.Sans(MenuKit.Label(row.transform, c.Name + (isLeader ? $"  <size={capF}><color={MenuKit.AccentHex}>★ 리더</color></size>" : ""),
+                    bodyF, MenuKit.Text, new Vector2(textX, rowH / 2 + (touch ? 42 : 14)), new Vector2(textW, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold));
+                // 터치: 상태 글이 길면 ("파티에서 제외 · 카드 없음") 두 줄까지
+                MenuKit.Label(row.transform, HpText(b, c), capF, MenuKit.Text2, new Vector2(textX, rowH / 2 - (touch ? 27 : 16)), new Vector2(textW, touch ? 76 : 22), touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft);
             }
 
-            // 오른쪽 위: 고른 전투원 + 탭
-            const float rx = 440f;
+            // 오른쪽 위: 고른 전투원 + 탭 (터치: 탭 틀의 위 끝을 940에 맞춤)
+            float rx = lw + 100f;
+            const float segX = 1500f;
             string hex = ColorUtility.ToHtmlStringRGB(UIKit.Hex(ch.Rgb));
-            MenuKit.Label(root, $"<color=#{hex}>{ch.Name}</color>", MenuKit.LargeTitle, MenuKit.Text, new Vector2(rx, 900), new Vector2(700, 64), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(root, $"{ch.Title} · {HpText(b, ch)}", MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(1000, 30));
-            MenuKit.Segmented(root, new Vector2(1500, 880), 176, new[] { "카드", "소개" }, state.Tab, i => { state.Tab = i; rebuild(); });
+            MenuKit.Label(root, $"<color=#{hex}>{ch.Name}</color>", UIKit.FontSize(MenuKit.LargeTitle, TS.Title2), MenuKit.Text, new Vector2(rx, touch ? 903 : 900), new Vector2(700, touch ? 74 : 64), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var stat = TouchType.Sans(MenuKit.Label(root, $"{ch.Title} · {HpText(b, ch)}", bodyF, MenuKit.Text2, new Vector2(rx + 4, touch ? 838 : 850), new Vector2(touch ? segX - rx - 24 : 1000, touch ? 46 : 30)));
+            if (touch) MenuKit.Fit(stat, capF); // 탭 왼쪽까지만, 넘치면 30까지 줄어듦
+            MenuKit.Segmented(root, new Vector2(segX, touch ? 940f - (MenuKit.SegH + 8f) / 2f : 880f), 176, new[] { "카드", "소개" }, state.Tab, i => { state.Tab = i; rebuild(); });
 
             if (state.Tab == 0) BuildCards(root, b, ch, state, rebuild, rx);
             else BuildIntro(root, b, ch, rx);
@@ -112,29 +124,35 @@ namespace SteamPunkCard.Battle.View
             if (sel == null) return;
 
             // 카드들: 그림만, 아래에 보유 장수 · 강화 상태 한 줄씩
-            const int cols = 4;
-            const float scale = 0.9f, gapX = 28f, noteH = 52f, gapY = 18f, viewW = 780f, viewH = 740f;
+            // 2026-12-13 HIG 글자 크기: 카드 앞면의 글자는 카드 좌표로 19~20이라 터치에서는 1.6배로 놓아야 30이 됨 → 한 줄 4장 → 2장 (세로 스크롤),
+            // 카드 아래 글도 30 (두 줄). 카드가 커진 만큼 위 여백 · 줄 간격을 넓힘 (카드 위로 솟은 얼굴 핀 자리)
+            bool touch = MobileUI.Active;
+            int cols = touch ? 2 : 4;
+            float scale = touch ? 1.6f : 0.9f, noteH = touch ? 86f : 52f, gapY = touch ? 50f : 18f, topPad = touch ? 46f : 16f;
+            const float gapX = 28f, viewH = 740f;
             Vector2 size = CardView.Size * scale;
+            float viewW = touch ? 16 + cols * size.x + (cols - 1) * gapX + 40 : 780f;
             int rows = (cards.Count + cols - 1) / cols;
             float cellH = size.y + noteH + gapY;
-            float contentH = 16 + rows * cellH;
+            float contentH = topPad + rows * cellH;
             var grid = MenuKit.Scroll("Cards", root, new Vector2(rx, 60), new Vector2(viewW, viewH), out var body);
             MenuKit.FinishScroll(grid, contentH);
             for (int i = 0; i < cards.Count; i++)
             {
                 var d = cards[i];
                 float cx = 16 + size.x / 2 + (i % cols) * (size.x + gapX);
-                float top = 16 + (i / cols) * cellH;
+                float top = topPad + (i / cols) * cellH;
                 MenuKit.CardTile(body, d, new Vector2(cx, contentH - top - size.y / 2), scale, d.Id == sel.Id, () => { state.CardId = d.Id; rebuild(); });
-                var note = UIKit.Label("Note", body, Note(b, d), MenuKit.Caption, MenuKit.Text2, TextAnchor.UpperCenter);
+                var note = UIKit.Label("Note", body, Note(b, d), UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text2, TextAnchor.UpperCenter);
                 UIKit.Place(note.rectTransform, new Vector2(cx, contentH - top - size.y - 10), new Vector2(size.x + 24, noteH - 8), new Vector2(0.5f, 1));
             }
 
-            // 누른 카드의 설명
-            const float px = 1260f, pw = 600f, ph = 740f;
+            // 누른 카드의 설명 (터치: 카드 칸이 좁아진 만큼 넓어짐)
+            const float ph = 740f;
+            float px = rx + viewW + (touch ? 20f : 40f), pw = 1860f - px;
             var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
             var text = MenuKit.Scroll("CardText", panel, new Vector2(36, 30), new Vector2(pw - 60, ph - 60), out var tbody);
-            MenuKit.FinishScroll(text, MenuKit.Block(tbody, Detail(b, sel), MenuKit.Body, MenuKit.Text, 0, 0, pw - 84) + 10);
+            MenuKit.FinishScroll(text, MenuKit.Block(tbody, Detail(b, sel), UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Text, 0, 0, pw - 84) + 10);
         }
 
         static bool IsLeaderSkill(Battle b, CardDef def) => def.IsLeaderCard && b.Leader != null && b.Leader.LeaderCard != null && b.Leader.LeaderCard.Id == def.Id;
@@ -179,9 +197,11 @@ namespace SteamPunkCard.Battle.View
                 else meta.Add($"보유 {b.Run.OwnedCount(def)}/{def.Copies}장");
                 if (def.IsLeaderCard) meta.Add("필살기");
             }
+            // 글 안의 크기 태그 (2026-12-13 HIG): 터치는 이름 55 · 꼬리표 30 (컴퓨터 34 · 16). 본문은 부르는 쪽의 기본 크기 (터치 36)
+            int nameF = UIKit.FontSize(MenuKit.Title, TS.Title3), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
             var s = new System.Text.StringBuilder();
-            s.Append($"<size={MenuKit.Title}><b>{def.Name}</b></size>\n");
-            s.Append($"<size={MenuKit.Caption}><color=#{hex}>■</color> <color={MenuKit.Text2Hex}>{string.Join(" · ", meta)}</color></size>");
+            s.Append($"<size={nameF}><b>{def.Name}</b></size>\n");
+            s.Append($"<size={capF}><color=#{hex}>■</color> <color={MenuKit.Text2Hex}>{string.Join(" · ", meta)}</color></size>");
 
             // 지금 상태 (범례 대신 글로)
             var notes = new List<string>();
@@ -193,44 +213,46 @@ namespace SteamPunkCard.Battle.View
             else if (epi) notes.Add("<color=#FFE08A>이번 여정에서 강화됨</color>");
             else if (!b.Run.IsPrototype && def.CanEpiphany && !leaderSkill && b.Run.OwnedCount(def) < def.Copies)
                 notes.Add($"<color={MenuKit.Text3Hex}>여정 덱에 {def.Copies}장을 다 모아야 강화돼요</color>");
-            foreach (var n in notes) s.Append($"\n<size={MenuKit.Caption}>{n}</size>");
+            foreach (var n in notes) s.Append($"\n<size={capF}>{n}</size>");
 
             s.Append("\n\n").Append(epi && def.DescEpiphany != null ? def.DescEpiphany : def.Desc);
             if (def.CanEpiphany && !epi && def.DescEpiphany != null)
-                s.Append($"\n\n<size={MenuKit.Caption}><color={MenuKit.AccentHex}><b>강화 후</b></color></size>\n<color={MenuKit.Text2Hex}>{def.DescEpiphany}</color>");
+                s.Append($"\n\n<size={capF}><color={MenuKit.AccentHex}><b>강화 후</b></color></size>\n<color={MenuKit.Text2Hex}>{def.DescEpiphany}</color>");
             if (divine != DivineKind.None)
-                s.Append($"\n\n<size={MenuKit.Caption}><color=#FF8CF0><b>초강화 · {BattleView.DivineName(divine)}</b></color></size>\n<color={MenuKit.Text2Hex}>{BattleView.DivineDesc(divine)}</color>");
+                s.Append($"\n\n<size={capF}><color=#FF8CF0><b>초강화 · {BattleView.DivineName(divine)}</b></color></size>\n<color={MenuKit.Text2Hex}>{BattleView.DivineDesc(divine)}</color>");
             return s.ToString();
         }
 
         // ───────────────────────────── 소개 탭: 패시브 · 리더 스킬 · 장비 ─────────────────────────────
         static void BuildIntro(RectTransform root, Battle b, CharacterDef ch, float rx)
         {
-            const float textW = 1380f;
+            float textW = 1860f - rx - 40f; // 컴퓨터 1380, 터치는 목록이 넓어서 1280
+            // 글자 (2026-12-13 HIG): 터치는 본문 36 · 이름 42 · 꼬리표 30 (컴퓨터 20 · 24 · 16)
+            int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), headF = UIKit.FontSize(MenuKit.Headline, TS.Subhead), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
             var scroll = MenuKit.Scroll("Intro", root, new Vector2(rx, 60), new Vector2(textW + 30, 740), out var body);
             float y = 0f;
-            y += MenuKit.Block(body, "패시브", MenuKit.Caption, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 4;
-            y += MenuKit.Block(body, ch.PassiveName, MenuKit.Headline, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;
-            y += MenuKit.Block(body, ch.PassiveDesc, MenuKit.Body, MenuKit.Text, 4, y, textW) + 8;
+            y += MenuKit.Block(body, "패시브", capF, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 4;
+            y += MenuKit.Block(body, ch.PassiveName, headF, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;
+            y += MenuKit.Block(body, ch.PassiveDesc, bodyF, MenuKit.Text, 4, y, textW) + 8;
 
             if (b.Leader != null && b.Leader.Id == ch.Id && ch.LeaderCard != null)
             {
                 y += 28;
-                y += MenuKit.Block(body, "리더 스킬", MenuKit.Caption, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 4;
-                y += MenuKit.Block(body, ch.LeaderCard.Name, MenuKit.Headline, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;
-                y += MenuKit.Block(body, ch.LeaderCard.Desc, MenuKit.Body, MenuKit.Text, 4, y, textW) + 10;
-                y += MenuKit.Block(body, ch.LeaderConditionDesc, MenuKit.Caption, MenuKit.Text2, 4, y, textW) + 8;
+                y += MenuKit.Block(body, "리더 스킬", capF, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 4;
+                y += MenuKit.Block(body, ch.LeaderCard.Name, headF, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;
+                y += MenuKit.Block(body, ch.LeaderCard.Desc, bodyF, MenuKit.Text, 4, y, textW) + 10;
+                y += MenuKit.Block(body, ch.LeaderConditionDesc, capF, MenuKit.Text2, 4, y, textW) + 8;
             }
 
             var equips = b.Run.EquipsOf(ch.Id); // 여정 지도에서 얻은 장비
             if (equips.Count > 0)
             {
                 y += 28;
-                y += MenuKit.Block(body, $"장비 {equips.Count}/{Equipment.Slots}", MenuKit.Caption, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 6;
+                y += MenuKit.Block(body, $"장비 {equips.Count}/{Equipment.Slots}", capF, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 6;
                 foreach (var e in equips)
                 {
-                    y += MenuKit.Block(body, e.Name, MenuKit.Headline, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 4;
-                    y += MenuKit.Block(body, b.EquipText(ch.Id, e), MenuKit.Body, MenuKit.Text2, 4, y, textW) + 16;
+                    y += MenuKit.Block(body, e.Name, headF, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 4;
+                    y += MenuKit.Block(body, b.EquipText(ch.Id, e), bodyF, MenuKit.Text2, 4, y, textW) + 16;
                 }
             }
             MenuKit.FinishScroll(scroll, y + 10);

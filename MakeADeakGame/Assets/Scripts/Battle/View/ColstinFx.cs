@@ -602,7 +602,7 @@ namespace SteamPunkCard.Battle.View
             }
             if (count > AmpSlots)
             {
-                ampMore = UIKit.Label("AmpMore", root, $"+{count - AmpSlots}", 16, AmpCol, TextAnchor.MiddleLeft, FontStyle.Bold);
+                ampMore = UIKit.Label("AmpMore", root, $"+{count - AmpSlots}", UIKit.FontSize(16, UIKit.TypeStyle.Caption2), AmpCol, TextAnchor.MiddleLeft, FontStyle.Bold);
                 UIKit.Place(ampMore.rectTransform, at + new Vector2((n - 1) / 2f * Step + 26f, 0), new Vector2(60f, 22f), new Vector2(0f, 0.5f));
                 UIKit.AddOutline(ampMore, new Color(0, 0, 0, 0.9f), 1f);
                 ampMore.raycastTarget = false;

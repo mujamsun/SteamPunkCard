@@ -42,8 +42,48 @@ namespace SteamPunkCard.Battle.EditorTools
                 sb.AppendLine($"    [{issue ?? ""}{(issue != null && screen != null ? " · " : "")}{screen ?? ""}] {Path(t.transform)} 크기{t.fontSize} \"{txt}\"");
             }
             var overlaps = ButtonOverlaps();
-            return $"  글자 점검: 넘침 {over} · 잘림 {cut} · 버튼 겹침 {overlaps.Count}\n" + sb + string.Concat(overlaps);
+            var small = SmallText();
+            return $"  글자 점검: 넘침 {over} · 잘림 {cut} · 버튼 겹침 {overlaps.Count} · 작은 글자 {small.Count}\n" + sb + string.Concat(overlaps) + string.Concat(small);
         }
+
+        /// <summary>
+        /// 작은 글자 (2026-12-13, HIG 최소 11pt): 화면에 실제로 그려지는 크기(부모 배율 · 상자에 맞춰 줄어든 크기 포함)가
+        /// UIKit.MinFont(터치 30 · 컴퓨터 12)보다 작은 글자. 같은 자리 · 같은 크기는 점검 한 번에 한 줄만 (Reset으로 비움)
+        /// </summary>
+        static List<string> SmallText()
+        {
+            var outp = new List<string>();
+            float min = View.UIKit.MinFont - 0.6f;
+            foreach (var t in Object.FindObjectsByType<Text>(FindObjectsSortMode.None))
+            {
+                if (!t.isActiveAndEnabled || string.IsNullOrWhiteSpace(t.text) || t.color.a < 0.05f || !Visible(t)) continue;
+                var canvas = t.canvas;
+                if (canvas == null) continue;
+                float k = t.rectTransform.lossyScale.y / Mathf.Max(0.0001f, canvas.rootCanvas.transform.lossyScale.y);
+                float size = t.fontSize;
+                if (t.resizeTextForBestFit)
+                {
+                    int used = t.cachedTextGenerator.fontSizeUsedForBestFit;
+                    if (used > 0) size = used / Mathf.Max(0.0001f, t.pixelsPerUnit);
+                }
+                float shown = size * k;
+                if (shown >= min) continue;
+                var c = new Vector3[4];
+                t.rectTransform.GetWorldCorners(c);
+                if (c[2].x < 0 || c[0].x > Screen.width || c[2].y < 0 || c[0].y > Screen.height) continue; // 화면 밖
+                if (FullPath(t.transform).Contains("/Fly/")) continue; // transient: a card flying to or from the hand
+                string key = Path(t.transform) + "|" + Mathf.RoundToInt(shown);
+                if (!seenSmall.Add(key)) continue;
+                string txt = t.text.Replace("\n", " / ");
+                if (txt.Length > 28) txt = txt.Substring(0, 28) + "…";
+                outp.Add($"    [작은 글자 {shown:0.#}] {Path(t.transform)} 크기{t.fontSize}{(t.resizeTextForBestFit ? "(맞춤)" : "")} x{k:0.##} 상자{t.rectTransform.rect.width:0}x{t.rectTransform.rect.height:0} \"{txt}\"\n");
+            }
+            return outp;
+        }
+
+        static readonly HashSet<string> seenSmall = new HashSet<string>();
+        /// <summary>점검을 새로 시작할 때: 이미 적은 작은 글자 목록을 비움</summary>
+        public static void Reset() => seenSmall.Clear();
 
         /// <summary>
         /// 버튼끼리 겹침 (2026-12-07: 터치에서 버튼을 키운 뒤 이웃과 부딪히는지). 화면 절반 이상을 덮는 막(창 밖을 누르면 닫힘)과
@@ -136,6 +176,13 @@ namespace SteamPunkCard.Battle.EditorTools
 
         static bool Contains(Rect outer, Rect inner) =>
             inner.xMin >= outer.xMin - 2 && inner.xMax <= outer.xMax + 2 && inner.yMin >= outer.yMin - 2 && inner.yMax <= outer.yMax + 2;
+
+        static string FullPath(Transform t)
+        {
+            var sb = new StringBuilder();
+            for (; t != null; t = t.parent) sb.Insert(0, "/" + t.name);
+            return sb.ToString() + "/";
+        }
 
         static string Path(Transform t)
         {

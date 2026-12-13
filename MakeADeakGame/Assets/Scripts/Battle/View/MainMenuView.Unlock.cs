@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
+using TS = SteamPunkCard.Battle.View.UIKit.TypeStyle;
 
 namespace SteamPunkCard.Battle.View
 {
@@ -53,24 +54,28 @@ namespace SteamPunkCard.Battle.View
         {
             int stones = soulBook.soulStones, cost = SoulUnlock.NextCost(soulBook), lack = SoulUnlock.Shortage(soulBook);
             string have = $"<color={MenuKit.AccentHex}><b>영혼석 {stones}개</b></color>";
+            // 2026-12-13 HIG 글자 크기: 터치는 36 (컴퓨터 24), 해금 버튼은 글자가 들어가게 넓힘
+            bool touch = MobileUI.Active;
+            int stoneF = UIKit.FontSize(MenuKit.Headline, TS.Footnote);
+            float lineH = touch ? 50f : 34f;
             if (!SoulLocked(ch.Id))
             {
                 // 살 것이 없는 전투원: 가진 영혼석과 다음 비용만
                 bool anyLeft = !prototype && SoulUnlock.LockedIds(soulBook).Count > 0;
                 string next = prototype ? "" : anyLeft ? $"   <color={MenuKit.Text2Hex}>다음 해금 {cost}개</color>" : $"   <color={MenuKit.Text2Hex}>전투원을 모두 해금했어요</color>";
-                MenuKit.Label(root, have + next, MenuKit.Headline, MenuKit.Text, new Vector2(1860, MenuKit.NavY), new Vector2(700, 34), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+                TouchType.Sans(MenuKit.Label(root, have + next, stoneF, MenuKit.Text, new Vector2(1860, MenuKit.NavY), new Vector2(700, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
                 return;
             }
 
-            const float bw = 340f;
+            float bw = touch ? 440f : 340f;
             string id = ch.Id;
             // 세이브 탭에는 대표 버튼(도전 시작)이 따로 있으니 거기서는 회색 버튼으로
             var buy = MenuKit.IconButton(root, Glyph.Lock, $"해금 · 영혼석 {cost}개", codexTab == 2 ? MenuKit.Kind.Secondary : MenuKit.Kind.Primary,
-                new Vector2(1860, MenuKit.NavY), new Vector2(bw, MenuKit.BarH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), 22);
+                new Vector2(1860, MenuKit.NavY), new Vector2(bw, MenuKit.BarH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), UIKit.FontSize(22, TS.Footnote));
             buy.name = "UnlockButton";
             MenuKit.SetEnabled(buy, lack == 0);
             string note = lack > 0 ? $"   <color={MenuKit.WarnHex}>{lack}개 모자라요</color>" : "";
-            MenuKit.Label(root, have + note, MenuKit.Headline, MenuKit.Text, new Vector2(1860 - bw - 24, MenuKit.NavY), new Vector2(560, 34), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            TouchType.Sans(MenuKit.Label(root, have + note, stoneF, MenuKit.Text, new Vector2(1860 - bw - 24, MenuKit.NavY), new Vector2(560, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
         }
 
         /// <summary>해금 확인 창 (화면 점검 스크립트에서도 씀)</summary>
@@ -83,19 +88,23 @@ namespace SteamPunkCard.Battle.View
             if (stones < cost) { Toast($"영혼석이 {cost - stones}개 모자라요 (해금 {cost}개 · 가진 영혼석 {stones}개)", MenuKit.Warn); return; }
 
             CloseSheet();
-            const float w = 940f;
-            float bh = MenuKit.H(72), h = 388f + bh;
+            // 2026-12-13 HIG 글자 크기: 터치는 물음 42 · 본문 36 · 안내 30 (컴퓨터 24 · 20 · 16), 버튼 높이 122. 창은 글이 들어가게 넓히고 높임
+            bool touch = MobileUI.Active;
+            float w = touch ? 1100f : 940f;
+            float bh = touch ? 122f : 72f, h = touch ? 484f + bh : 388f + bh;
             var panel = MenuKit.Sheet(modalLayer, $"{ch.Name} 해금", new Vector2(w, h), CloseSheet, out sheet, "해금 창");
             MenuKit.Face(panel, ch, 124, new Vector2(40 + 80, h - 210), MenuKit.Accent);
             // 글은 위에서부터 쌓음 (폭에 맞춰 줄바꿈)
-            const float tx = 224f, tw = w - tx - 40f;
-            float y = 122f;
-            y += MenuKit.Block(panel, $"영혼석 <color={MenuKit.AccentHex}><b>{cost}개</b></color>로 {ch.Name}{Josa(ch.Name, "을", "를")} 해금할까요?", MenuKit.Headline, MenuKit.Text, tx, y, tw) + 18;
-            y += MenuKit.Block(panel, $"가진 영혼석 {stones}개 → {stones - cost}개", MenuKit.Body, MenuKit.Text2, tx, y, tw) + 8;
-            y += MenuKit.Block(panel, $"다음 해금 비용 {SoulUnlock.CostAfter(soulBook.unlockPurchases + 1)}개 (해금할 때마다 1개씩 늘어나요)", MenuKit.Body, MenuKit.Text2, tx, y, tw) + 16;
-            MenuKit.Block(panel, "해금하면 파티 편성에서 바로 넣을 수 있어요. 해금은 되돌릴 수 없어요.", MenuKit.Caption, MenuKit.Text3, tx, y, tw);
-            MenuKit.IconButton(panel, Glyph.Check, "해금하기", MenuKit.Kind.Primary, new Vector2(w - 40, 40 + bh / 2), new Vector2(300, bh), () => BuyUnlock(charId), new Vector2(1, 0.5f), 24).name = "UnlockConfirm";
-            MenuKit.Button(panel, "취소", MenuKit.Kind.Secondary, new Vector2(w - 40 - 300 - 16, 40 + bh / 2), new Vector2(180, bh), CloseSheet, new Vector2(1, 0.5f));
+            const float tx = 224f;
+            float tw = w - tx - 40f;
+            float y = touch ? 132f : 122f;
+            int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote);
+            y += MenuKit.Block(panel, $"영혼석 <color={MenuKit.AccentHex}><b>{cost}개</b></color>로 {ch.Name}{Josa(ch.Name, "을", "를")} 해금할까요?", UIKit.FontSize(MenuKit.Headline, TS.Subhead), MenuKit.Text, tx, y, tw) + 18;
+            y += MenuKit.Block(panel, $"가진 영혼석 {stones}개 → {stones - cost}개", bodyF, MenuKit.Text2, tx, y, tw) + 8;
+            y += MenuKit.Block(panel, $"다음 해금 비용 {SoulUnlock.CostAfter(soulBook.unlockPurchases + 1)}개 (해금할 때마다 1개씩 늘어나요)", bodyF, MenuKit.Text2, tx, y, tw) + 16;
+            MenuKit.Block(panel, "해금하면 파티 편성에서 바로 넣을 수 있어요. 해금은 되돌릴 수 없어요.", UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text3, tx, y, tw);
+            MenuKit.IconButton(panel, Glyph.Check, "해금하기", MenuKit.Kind.Primary, new Vector2(w - 40, 40 + bh / 2), new Vector2(touch ? 340 : 300, bh), () => BuyUnlock(charId), new Vector2(1, 0.5f), UIKit.FontSize(24, TS.Subhead)).name = "UnlockConfirm";
+            MenuKit.Button(panel, "취소", MenuKit.Kind.Secondary, new Vector2(w - 40 - (touch ? 340 : 300) - 16, 40 + bh / 2), new Vector2(touch ? 220 : 180, bh), CloseSheet, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Subhead));
         }
 
         /// <summary>해금: 저장 데이터를 새로 읽어 영혼석을 빼고 바로 저장. 성공하면 true (화면 점검 스크립트에서도 씀)</summary>

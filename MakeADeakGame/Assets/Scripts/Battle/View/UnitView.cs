@@ -186,15 +186,22 @@ namespace SteamPunkCard.Battle.View
         void BuildEnemyHud(float top, bool touchUi)
         {
             float s = BodySize, k = touchUi ? 1.25f : 1f;
-            int chipFont = touchUi ? 15 : 12, nameFont = touchUi ? 20 : 16, warnFont = touchUi ? 17 : 14;
-            float barW = Mathf.Max(touchUi ? 200f : 156f, s * 1.05f);
+            // 2026-12-13 (HIG 최소 11pt): 터치는 이름 · 체력 숫자 · 딱지 · 공격 예고 전부 30. 그만큼 막대 폭도 넓힘 (이름 + 체력 숫자가 한 줄에 들어가게)
+            int chipFont = touchUi ? UIKit.MinFont : 12, nameFont = touchUi ? UIKit.MinFont : 16, warnFont = touchUi ? UIKit.MinFont : 14;
+            float barW = Mathf.Max(touchUi ? 260f : 156f, s * 1.05f);
+            if (touchUi)
+            {
+                float nameW = 0f;
+                foreach (char ch in Unit.Name) nameW += nameFont * (ch == ' ' ? 0.3f : ch < 128 ? 0.62f : 0.96f);
+                barW = Mathf.Max(barW, nameW + nameFont * (Unit.MaxHp >= 10000 ? 3.4f : Unit.MaxHp >= 1000 ? 2.8f : 2.2f) + 8f);
+            }
             hud = UIKit.Rect("Hud", transform);
             UIKit.Place(hud, new Vector2(s / 2, top), new Vector2(barW, 0f), new Vector2(0.5f, 0f));
             hudBaseY = top;
 
             float y = 6f;
-            float chipH = chipFont + 8f, chipW = Mathf.Max(barW, 250f * k);
-            chips = new ChipRow(hud, new Vector2((barW - chipW) / 2f, y + chipH), chipW, chipFont, 2, true);
+            float chipH = chipFont + 8f, chipW = touchUi ? barW : Mathf.Max(barW, 250f);
+            chips = new ChipRow(hud, new Vector2((barW - chipW) / 2f, y + chipH), chipW, chipFont, touchUi ? 3 : 2, true);
             y += chipH + 5f;
 
             float gh = 5f * k;
@@ -218,7 +225,7 @@ namespace SteamPunkCard.Battle.View
             // 이름은 체력 숫자(가장 길 때 "12345 +123")를 뺀 폭 안에서, 길면 글자가 줄어듦
             float numW = nameFont * (Unit.MaxHp >= 10000 ? 3.4f : Unit.MaxHp >= 1000 ? 2.8f : 2.2f);
             UIKit.Place(nameText.rectTransform, new Vector2(0f, y + rowH / 2f), new Vector2(Mathf.Max(60f, barW - numW), rowH), new Vector2(0f, 0.5f));
-            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = 10; nameText.resizeTextMaxSize = nameFont;
+            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = touchUi ? nameFont : 12; nameText.resizeTextMaxSize = nameFont;
             nameText.verticalOverflow = VerticalWrapMode.Truncate;
             UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.9f), 1.2f);
             y += rowH + 2f;
@@ -226,11 +233,12 @@ namespace SteamPunkCard.Battle.View
             // 2막 기믹 적: 무엇을 하는지 한두 줄 (길어서 딱지가 아니라 글자로)
             if (Unit.Gimmick != Gimmick.None)
             {
-                float tw = Mathf.Max(barW, 280f * k);
-                var trait = UIKit.Label("Trait", hud, Encounters.GimmickDesc(Unit.Gimmick), touchUi ? 15 : 12, UIKit.Hex(0xD8B0FF), TextAnchor.LowerCenter);
+                int traitFont = touchUi ? UIKit.MinFont : 12;
+                float tw = Mathf.Max(barW, touchUi ? 520f : 280f);
+                var trait = UIKit.Label("Trait", hud, Encounters.GimmickDesc(Unit.Gimmick), traitFont, UIKit.Hex(0xD8B0FF), TextAnchor.LowerCenter);
                 UIKit.AddOutline(trait, new Color(0, 0, 0, 0.9f), 1f);
                 trait.rectTransform.sizeDelta = new Vector2(tw, 0f);
-                float th = Mathf.Min(trait.preferredHeight, (touchUi ? 15 : 12) * 2.6f);
+                float th = Mathf.Min(trait.preferredHeight, traitFont * 2.6f);
                 UIKit.Place(trait.rectTransform, new Vector2(barW / 2f, y), new Vector2(tw, th), new Vector2(0.5f, 0f));
                 y += th + 2f;
             }
@@ -550,7 +558,7 @@ namespace SteamPunkCard.Battle.View
                 {
                     it.Text = c.Text;
                     it.Label.text = c.Text;
-                    it.W = Mathf.Min(width, it.Label.preferredWidth + font * 0.9f);
+                    it.W = Mathf.Min(width, it.Label.preferredWidth + font * (font >= 24 ? 0.55f : 0.9f)); // 큰 글자(터치)는 좌우 여백 비율을 줄임
                     it.Rt.sizeDelta = new Vector2(it.W, chipH);
                 }
                 it.Bg.color = c.Bg;

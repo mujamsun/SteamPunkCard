@@ -16,20 +16,39 @@ namespace SteamPunkCard.Battle.View
     /// - 오른쪽: 고른 칸 하나의 상세 시트 (웨이브별 적 · 약점/내성 딱지 · 보상) + 오른쪽 아래 엄지 자리의 황동 [출발] 버튼
     /// - 이벤트 · 정비소 · 상점은 전체 화면 장면 (그림 왼쪽, 고를 것 오른쪽), 카드 · 전투원 고르기와 장비 획득은 가운데 창
     /// 배치 기준은 1920x1080, 좌하단 원점. 가로로 긴 휴대폰에서는 X0 ~ X1이 무대 밖까지 넓어짐 (MobileUI.SpreadK)
+    /// 2026-12-13 터치 화면 글자를 Apple HIG 크기로 (가장 작은 글자 11pt = 30 단위, Fs · UIKit.Pt): 칸을 키우고 (터치 122 · 컴퓨터 100, 물음표 칸은 바탕 · 물음표를 더 크게),
+    /// 글이 길어진 창(상점 · 이벤트 선택지 · 카드 고르기 · 칸 상세)은 글자를 줄이는 대신 칸을 높이고 세로로 밀어 보게 함. 컴퓨터 화면은 칸 크기 말고는 그대로
     /// </summary>
     public partial class JourneyMapView : MonoBehaviour
     {
         // ───────── 배치 ─────────
-        const float Margin = 60f, HeaderY = 1010f, HeaderH = 90f;
-        const float PanelBottom = 150f, PanelTop = 950f, SheetBottom = 40f, SheetGap = 24f, BandY = 88f, BandH = 80f;
+        const float Margin = 60f, HeaderY = 1010f;
+        const float PanelTop = 950f, SheetBottom = 40f, SheetGap = 24f;
         const float StartX = 70f;
         static bool Touch => MobileUI.Active;
-        /// <summary>터치: 글자를 1.25배 (휴대폰에서 읽히는 크기)</summary>
-        static int F(int size) => Touch ? Mathf.RoundToInt(size * 1.25f) : size;
+        // 2026-12-13 글자 크기 (Apple HIG): 컴퓨터는 예전 크기 그대로, 터치는 UIKit의 단계 (가장 작은 글자 Caption2 = 30 단위 = 11pt)
+        const UIKit.TypeStyle TCap2 = UIKit.TypeStyle.Caption2, TCap1 = UIKit.TypeStyle.Caption1, TFoot = UIKit.TypeStyle.Footnote, TSub = UIKit.TypeStyle.Subhead,
+            TBody = UIKit.TypeStyle.Body, T3 = UIKit.TypeStyle.Title3, T2 = UIKit.TypeStyle.Title2;
+        /// <summary>글자 크기: 컴퓨터 = pc (예전 값), 터치 = HIG 단계</summary>
+        static int Fs(int pc, UIKit.TypeStyle touch) => UIKit.FontSize(pc, touch);
+        // 터치: 위 줄을 높여 버튼 · 두 줄 제목이 들어가게 (104), 진행 띠는 낮추고 그만큼 지도 판을 아래로 늘림
+        static float HeaderH => Touch ? 104f : 90f;
+        static float PanelBottom => Touch ? 108f : 150f;
+        /// <summary>진행 띠: 아래 끝 · 높이 · 띠 안에서 선과 메달의 가운데 높이</summary>
+        static float BandBottom => Touch ? 34f : 48f;
+        static float BandH => Touch ? 72f : 80f;
+        static float BandCy => Touch ? 26f : 40f;
         static float SheetW => Touch ? 640f : 520f;
-        // 칸 그림은 88 ~ 92, 터치에서 누르는 영역은 둘레로 넓혀 108 (97 이상)
-        static float NodeSize => Touch ? 92f : 88f;
-        static float BossSize => Touch ? 136f : 128f;
+        // 칸 그림 (2026-12-13 사용자 요청: 여백이 넓으니 칸을 키움). 터치 122 (44pt) · 컴퓨터 100, 보스는 더 크게.
+        // 5줄이 지도 판 높이에 들어가야 해서 (줄 간격 터치 144 · 컴퓨터 134) 터치에서는 고리를 칸에 바짝 붙임: 이웃한 줄의 고리끼리 닿지 않는 가장 큰 크기
+        static float NodeSize => Touch ? 122f : 100f;
+        static float BossSize => Touch ? 160f : 136f;
+        /// <summary>갈 수 있는 칸의 가는 고리 · 고른 칸의 굵은 고리 지름 (칸 크기의 몇 배)</summary>
+        static float RingK => Touch ? 1.10f : 1.18f;
+        static float SelRingK => Touch ? 1.16f : 1.32f;
+        /// <summary>갈 수 있는 칸 · 고른 칸 뒤의 빛 크기 (칸 크기의 몇 배)</summary>
+        static float GlowK => Touch ? 1.5f : 1.8f;
+        static float SelGlowK => Touch ? 1.8f : 2.1f;
         static float LayerStep => Touch ? 264f : 216f;
         static float Layer0X => StartX + (Touch ? 170f : 150f);
         /// <summary>쓸 수 있는 가로 범위 (Rebuild가 정함). PC는 60 ~ 1860, 가로로 긴 휴대폰은 무대 밖까지</summary>
@@ -169,26 +188,45 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 위 줄: 막 · 층 · 파티 체력 · 톱니 ─────────────────────────────
         void BuildHeader(RectTransform root)
         {
-            float W = X1 - X0, cy = HeaderH / 2f;
+            float W = X1 - X0, hh = HeaderH, cy = hh / 2f;
             var bar = UIKit.Rect("Header", root);
-            UIKit.Place(bar, new Vector2(X0, HeaderY - cy), new Vector2(W, HeaderH), Vector2.zero);
+            UIKit.Place(bar, new Vector2(X0, HeaderY - cy), new Vector2(W, hh), Vector2.zero);
 
-            float titleW = Touch ? 300f : 250f;
+            float titleW = 250f;
             string where = $"{map.Act}막 · " + (map.Current == null ? "출발 전" : $"{map.Floor}층");
-            MenuKit.Label(bar, where, MenuKit.Title, SteamKit.Ink, new Vector2(0, cy + 15), new Vector2(titleW, 46), TextAnchor.MiddleLeft, FontStyle.Bold);
             string sub = (map.BossCleared ? "보스 격파" : $"보스까지 {JourneyMap.Layers - map.Floor}층") + $" · {run.BattlesWon}승";
-            MenuKit.Label(bar, sub, F(16), SteamKit.Ink3, new Vector2(2, cy - 25), new Vector2(titleW, F(16) + 8));
+            int cap = UIKit.MinFont;
+            if (Touch)
+            {
+                // 제목 (명조 20pt) + 한 줄 설명 (11pt). 글 길이만큼만 폭을 써서 남는 자리는 파티 칸으로
+                var tt = Label(bar, where, UIKit.Pt(T3), new Vector2(0, cy + 16f), new Vector2(340, 72), TextAnchor.MiddleLeft, FontStyle.Bold);
+                tt.font = UIKit.TitleFont;
+                var st = Label(bar, sub, cap, new Vector2(2, cy - 33f), new Vector2(340, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
+                titleW = Mathf.Clamp(Mathf.Max(tt.preferredWidth, st.preferredWidth) + 10f, 250f, 340f);
+                tt.rectTransform.sizeDelta = new Vector2(titleW, 72);
+                st.rectTransform.sizeDelta = new Vector2(titleW, cap + 8);
+                FitLine(tt, UIKit.Pt(TSub));
+                FitLine(st, cap);
+            }
+            else
+            {
+                MenuKit.Label(bar, where, MenuKit.Title, SteamKit.Ink, new Vector2(0, cy + 15), new Vector2(titleW, 46), TextAnchor.MiddleLeft, FontStyle.Bold);
+                MenuKit.Label(bar, sub, 16, SteamKit.Ink3, new Vector2(2, cy - 25), new Vector2(titleW, 24));
+            }
 
-            // 오른쪽 끝부터: [여정 포기] [파티 · 장비] 톱니
-            float quitW = Touch ? 240f : 190f, partyW = Touch ? 230f : 200f;
-            MenuKit.Button(bar, run.IsTutorial ? "튜토리얼 나가기" : abandonArmed ? "한 번 더: 포기" : "여정 포기", MenuKit.Kind.Destructive, new Vector2(W, cy), new Vector2(quitW, MenuKit.ButtonH), () =>
+            // 오른쪽 끝부터: [여정 포기] [파티 · 장비] 톱니. 터치: 버튼 높이 = 위 줄 높이 (104, 누르는 범위는 122)
+            float quitW = Touch ? 290f : 190f, partyW = Touch ? 270f : 200f, btnH = Touch ? hh : MenuKit.ButtonH;
+            int btnF = Fs(20, TSub);
+            var quit = MenuKit.Button(bar, run.IsTutorial ? "튜토리얼 나가기" : abandonArmed ? "한 번 더: 포기" : "여정 포기", MenuKit.Kind.Destructive, new Vector2(W, cy), new Vector2(quitW, btnH), () =>
             {
                 if (run.IsTutorial) { JourneyTutorialQuit(true); return; } // 튜토리얼은 잃을 것이 없어서 묻지 않고 나감
                 if (!abandonArmed) { abandonArmed = true; Rebuild(); return; }
                 SaveSelect.Open(modalLayer, run, () => { MainMenuView.Open(false); Destroy(gameObject); }); // 세이브 데이터로 남길 전투원부터
-            }, new Vector2(1, 0.5f));
-            var party = MenuKit.Button(bar, "파티 · 장비", MenuKit.Kind.Secondary, new Vector2(W - quitW - 16f, cy), new Vector2(partyW, MenuKit.ButtonH), OpenPartySheet, new Vector2(1, 0.5f));
+            }, new Vector2(1, 0.5f), btnF);
+            TouchFont(quit, TSub, TFoot);
+            var party = MenuKit.Button(bar, "파티 · 장비", MenuKit.Kind.Secondary, new Vector2(W - quitW - 16f, cy), new Vector2(partyW, btnH), OpenPartySheet, new Vector2(1, 0.5f), btnF);
             party.name = "PartyButton";
+            TouchFont(party, TSub, TFoot);
 
             float cogR = W - quitW - 16f - partyW - 30f;
             float cogL = CogCount(bar, new Vector2(cogR, cy));
@@ -197,7 +235,11 @@ namespace SteamPunkCard.Battle.View
             float px0 = titleW + 24f, px1 = cogL - 28f;
             int count = run.Party.Count;
             float face = Touch ? 58f : 52f;
-            float slot = Mathf.Min((px1 - px0) / Mathf.Max(1, count), Touch ? 300f : 240f);
+            float slot = Mathf.Min((px1 - px0) / Mathf.Max(1, count), Touch ? 320f : 240f);
+            // 터치에서 칸이 좁으면 (16:9 화면: 글자가 커져 "★ 230/230"이 얼굴 옆 한 줄에 안 들어감) 체력을 두 줄로 쌓고 막대는 칸 아래에
+            bool stacked = Touch && slot < face * 1.28f + 196f;
+            if (stacked) face = 50f;
+            int hpF = Fs(16, TCap1);
             for (int i = 0; i < count; i++)
             {
                 var ch = run.Party[i];
@@ -205,22 +247,47 @@ namespace SteamPunkCard.Battle.View
                 bool excluded = run.IsExcluded(ch);
                 int hp = run.StartHp(ch), max = run.MaxHpOf(ch);
                 float ratio = max > 0 && !excluded ? (float)hp / max : 0f;
+                bool leader = ch.Id == run.LeaderId;
+                string hpNow = ratio <= 0.25f ? $"<color={SteamKit.SignalHex}>{hp}</color>" : hp.ToString();
+                if (stacked)
+                {
+                    float ring = face * 1.28f, fy = cy + 8f;
+                    Face(bar, ch, face, new Vector2(x + ring / 2f, fy), excluded);
+                    if (leader) // 리더 표시는 얼굴 왼쪽 위의 작은 별 (숫자 옆에 둘 자리가 없음)
+                    {
+                        var dot = UIKit.Img("LeaderDot", bar, UIKit.Circle, SteamKit.Soot);
+                        UIKit.Place(dot.rectTransform, new Vector2(x + 13f, fy + ring / 2f - 12f), new Vector2(36, 36));
+                        var star = UIKit.Label("Leader", dot.transform, "★", cap, SteamKit.BrassHi);
+                        UIKit.Place(star.rectTransform, new Vector2(18, 18), new Vector2(40, cap + 8));
+                    }
+                    float sx = x + ring + 8f, sw = Mathf.Max(56f, slot - ring - 20f);
+                    if (excluded)
+                        Label(bar, $"<color={SteamKit.SignalHex}>전투\n불능</color>", cap, new Vector2(sx, fy), new Vector2(sw, cap * 2 + 14), TextAnchor.MiddleLeft, FontStyle.Bold);
+                    else
+                    {
+                        FitLine(Label(bar, hpNow, hpF, new Vector2(sx, fy + 17f), new Vector2(sw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Bold), cap);
+                        Label(bar, $"/{max}", cap, new Vector2(sx, fy - 17f), new Vector2(sw, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3).horizontalOverflow = HorizontalWrapMode.Overflow;
+                    }
+                    HpBar(bar, new Vector2(x, 9f), slot - 14f, ratio);
+                    continue;
+                }
                 Face(bar, ch, face, new Vector2(x + face * 0.64f, cy), excluded);
                 float tx = x + face * 1.28f + 10f, tw = Mathf.Max(60f, slot - face * 1.28f - 26f);
-                string star = ch.Id == run.LeaderId ? $"<color={SteamKit.BrassHex}>★</color> " : "";
-                string text = excluded ? $"<color={SteamKit.SignalHex}>전투 불능</color>"
-                    : $"{star}{(ratio <= 0.25f ? $"<color={SteamKit.SignalHex}>{hp}</color>" : hp.ToString())}<color={SteamKit.Ink3Hex}>/{max}</color>";
-                var t = MenuKit.Label(bar, text, F(16), SteamKit.Ink, new Vector2(tx, cy + 12), new Vector2(tw, F(16) + 8), TextAnchor.MiddleLeft, FontStyle.Bold);
-                FitLine(t, 12);
-                HpBar(bar, new Vector2(tx, cy - 14), Mathf.Min(tw, Touch ? 150f : 124f), ratio);
+                string lead = leader ? $"<color={SteamKit.BrassHex}>★</color> " : "";
+                string text = excluded ? $"<color={SteamKit.SignalHex}>전투 불능</color>" : $"{lead}{hpNow}<color={SteamKit.Ink3Hex}>/{max}</color>";
+                var t = Label(bar, text, hpF, new Vector2(tx, cy + (Touch ? 14 : 12)), new Vector2(tw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Bold);
+                FitLine(t, Touch ? cap : 12);
+                HpBar(bar, new Vector2(tx, cy - (Touch ? 18 : 14)), Mathf.Min(tw, Touch ? 170f : 124f), ratio);
             }
         }
 
         /// <summary>톱니 아이콘 + "톱니 n" (오른쪽 가운데 기준). 그린 것의 왼쪽 끝 x를 돌려줌</summary>
         float CogCount(Transform parent, Vector2 rightCenter)
         {
-            var num = MenuKit.Label(parent, $"톱니 {run.Cogs}", F(24), SteamKit.BrassHi, rightCenter, new Vector2(240, F(24) + 10), TextAnchor.MiddleRight, FontStyle.Bold, new Vector2(1, 0.5f));
-            float w = num.preferredWidth, icon = Touch ? 40f : 34f;
+            int cf = Fs(24, TFoot);
+            var num = UIKit.Label("Label", parent, $"톱니 {run.Cogs}", cf, SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
+            UIKit.Place(num.rectTransform, rightCenter, new Vector2(Touch ? 320 : 240, cf + 10), new Vector2(1, 0.5f));
+            float w = num.preferredWidth, icon = Touch ? 44f : 34f;
             var cog = UIKit.Img("CogIcon", parent, SteamIcons.Get(Glyph.Cog), SteamKit.Brass);
             UIKit.Place(cog.rectTransform, rightCenter - new Vector2(w + 10f, 0), new Vector2(icon, icon), new Vector2(1, 0.5f));
             return rightCenter.x - w - 10f - icon;
@@ -251,23 +318,13 @@ namespace SteamPunkCard.Battle.View
         {
             if (modal != null) return;
             abandonArmed = false;
+            if (Touch) { OpenPartySheetTouch(); return; }
             const float W = 1160f, RowH = 168f;
             float H = 110f + run.Party.Count * RowH + 70f;
             var panel = MenuKit.Sheet(modalLayer, "파티 · 장비", new Vector2(W, H), ClosePartySheet, out modal);
             partySheetOpen = true;
 
-            int cards = 0;
-            float cost = 0f;
-            foreach (var ch in run.ActiveParty())
-                foreach (var d in ch.Cards)
-                {
-                    if (!run.InCardPool(ch, d)) continue;
-                    int n = run.OwnedCount(d);
-                    cards += n;
-                    cost += n * d.Cost;
-                }
-            MenuKit.Label(panel, $"덱 {cards}장 · 평균 코스트 {(cards > 0 ? cost / cards : 0f):0.0} · 파티 효과 장비는 착용자가 전투에서 쓰러지면 끊겨요",
-                MenuKit.Caption, MenuKit.Text2, new Vector2(40, 40), new Vector2(W - 80, 24));
+            MenuKit.Label(panel, DeckLine(), MenuKit.Caption, MenuKit.Text2, new Vector2(40, 40), new Vector2(W - 80, 24));
 
             for (int i = 0; i < run.Party.Count; i++)
             {
@@ -314,6 +371,94 @@ namespace SteamPunkCard.Battle.View
             }
         }
 
+        /// <summary>파티 창 아래 한 줄: 덱 장수 · 평균 코스트 · 파티 효과 장비 안내</summary>
+        string DeckLine()
+        {
+            int cards = 0;
+            float cost = 0f;
+            foreach (var ch in run.ActiveParty())
+                foreach (var d in ch.Cards)
+                {
+                    if (!run.InCardPool(ch, d)) continue;
+                    int n = run.OwnedCount(d);
+                    cards += n;
+                    cost += n * d.Cost;
+                }
+            return $"덱 {cards}장 · 평균 코스트 {(cards > 0 ? cost / cards : 0f):0.0} · 파티 효과 장비는 착용자가 전투에서 쓰러지면 끊겨요";
+        }
+
+        /// <summary>
+        /// 터치용 파티 · 장비 창 (2026-12-13): 글자가 11pt 이상이라 장비 설명이 한 줄에 안 들어감 →
+        /// 전투원 한 줄을 [얼굴 · 이름 · 체력 · 카드] | [장비 3칸 (이름 + 설명 두 줄)]으로 나란히 놓고 창을 넓힘
+        /// </summary>
+        void OpenPartySheetTouch()
+        {
+            const float W = 1700f, RowH = 152f, SlotH = 138f, LeftW = 460f, TopH = 134f, FootH = 64f;
+            float H = TopH + run.Party.Count * RowH + FootH;
+            var panel = MenuKit.Sheet(modalLayer, "파티 · 장비", new Vector2(W, H), ClosePartySheet, out modal);
+            partySheetOpen = true;
+            int cap = UIKit.MinFont, nameF = UIKit.Pt(TSub), hpF = UIKit.Pt(TCap1);
+
+            FitLine(Label(panel, DeckLine(), cap, new Vector2(40, 40), new Vector2(W - 80, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text2), cap);
+
+            float tx = 40f + 80f + 14f, tw = 40f + LeftW - tx - 12f;
+            float slotX = 40f + LeftW + 20f, slotW = (W - 40f - slotX - (Equipment.Slots - 1) * 12f) / Equipment.Slots;
+            for (int i = 0; i < run.Party.Count; i++)
+            {
+                var ch = run.Party[i];
+                float top = H - TopH - i * RowH;
+                bool excluded = run.IsExcluded(ch);
+                int hp = run.StartHp(ch), max = run.MaxHpOf(ch);
+                bool leader = ch.Id == run.LeaderId;
+                Face(panel, ch, 62, new Vector2(40 + 40, top - 60), excluded);
+
+                // 이름 (+ ★ 리더) / 체력 + 막대 / 카드
+                string hex = ColorUtility.ToHtmlStringRGB(UIKit.Hex(ch.Rgb));
+                float leadW = leader ? 104f : 0f;
+                var name = Label(panel, excluded ? $"<color={MenuKit.Text3Hex}>{ch.Name}</color>" : $"<color=#{hex}>{ch.Name}</color>", nameF,
+                    new Vector2(tx, top - 24), new Vector2(tw - leadW, 48), TextAnchor.MiddleLeft, FontStyle.Bold, MenuKit.Text);
+                float nameW = Mathf.Min(name.preferredWidth, tw - leadW);
+                FitLine(name, hpF);
+                if (leader)
+                    Label(panel, "★ 리더", cap, new Vector2(tx + nameW + 12f, top - 26), new Vector2(leadW - 8f, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Accent);
+                FitLine(Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", hpF,
+                    new Vector2(tx, top - 68), new Vector2(tw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text), cap);
+                HpBar(panel, new Vector2(tx, top - 95), tw, max > 0 && !excluded ? (float)hp / max : 0f);
+
+                int owned = 0, total = 0, epi = 0;
+                foreach (var d in ch.Cards)
+                {
+                    if (!run.InCardPool(ch, d)) continue;
+                    owned += run.OwnedCount(d);
+                    total += d.Copies;
+                    if (d.CanEpiphany && run.EpiState(d).Epiphany) epi++;
+                }
+                FitLine(Label(panel, $"카드 {owned}/{total}장 · 강화 {epi}종", cap, new Vector2(tx, top - 119), new Vector2(tw, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text2), cap);
+
+                var equips = run.EquipsOf(ch.Id);
+                for (int s = 0; s < Equipment.Slots; s++)
+                {
+                    bool filled = s < equips.Count;
+                    var slot = SteamKit.Frame("Slot", panel, SteamKit.PanelLook("장비 칸"), filled ? MenuKit.Surface3 : MenuKit.Surface2,
+                        filled ? A(SteamKit.Brass, 0.8f) : A(SteamKit.Ink3, 0.3f));
+                    UIKit.Place(slot.rectTransform, new Vector2(slotX + s * (slotW + 12f), top), new Vector2(slotW, SlotH), new Vector2(0, 1));
+                    float iw = slotW - 40f;
+                    if (!filled)
+                    {
+                        var none = UIKit.Label("Text", slot.transform, "빈 장비 칸", cap, MenuKit.Text3, TextAnchor.MiddleLeft);
+                        UIKit.Place(none.rectTransform, new Vector2(20, SlotH / 2f), new Vector2(iw, cap + 8), new Vector2(0, 0.5f));
+                        continue;
+                    }
+                    var en = UIKit.Label("Name", slot.transform, equips[s].Name, hpF, MenuKit.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
+                    UIKit.Place(en.rectTransform, new Vector2(20, SlotH - 10f), new Vector2(iw, hpF + 8), new Vector2(0, 1));
+                    FitLine(en, cap);
+                    var et = UIKit.Label("Effect", slot.transform, run.EquipText(equips[s], brief: true), cap, MenuKit.Text2, TextAnchor.UpperLeft);
+                    UIKit.Place(et.rectTransform, new Vector2(20, SlotH - 10f - (hpF + 8) - 2f), new Vector2(iw, 74), new Vector2(0, 1));
+                    FitLine(et, cap); // 두 줄까지 (더 길면 잘림: 전체 설명은 장비 도감 · 획득 창에)
+                }
+            }
+        }
+
         void ClosePartySheet()
         {
             if (!partySheetOpen) return;
@@ -331,7 +476,7 @@ namespace SteamPunkCard.Battle.View
             float pw = MapRight - X0, ph = PanelTop - PanelBottom;
             var panel = SteamKit.Frame("MapPanel", root, SteamKit.PanelLook("여정 지도"), A(SteamKit.Soot, 0.66f), A(SteamKit.Brass, 0.8f));
             UIKit.Place(panel.rectTransform, new Vector2(X0, PanelBottom), new Vector2(pw, ph), Vector2.zero);
-            float legendH = Touch ? 60f : 54f;
+            float legendH = Touch ? 52f : 54f;
             BuildLegend(panel.rectTransform, pw, legendH);
 
             // 15층을 한 화면에 다 넣지 않고 지금 층 근처만 보이게: 가로로 끌거나 휠로 밂
@@ -357,8 +502,14 @@ namespace SteamPunkCard.Battle.View
             mapViewW = vw;
 
             // 줄 높이: 위는 층 번호, 칸 위아래로 고리 · "현재 위치" 딱지가 들어갈 자리를 두고 5줄을 고르게
-            float labelH = F(16) + 10f, tagH = (Touch ? 18 : 16) + 8f, ringR = NodeSize * 0.66f;
+            int layerF = Fs(16, TCap2), tagF = Fs(16, TCap2);
+            float labelH = Touch ? layerF + 6f : 26f, tagH = tagF + 8f, ringR = NodeSize * SelRingK * 0.5f;
             float yLow = 8f + ringR, yHigh = vh - labelH - 8f - tagH - 6f - NodeSize * 0.5f;
+            if (Touch) // 터치: 칸이 커서 딱지 자리를 따로 두지 않음 (맨 윗줄에서는 딱지를 칸 아래에 붙임). 맨 위 · 맨 아래 줄은 고른 칸의 고리가 닿는 곳까지
+            {
+                yLow = ringR + 6f;
+                yHigh = vh - labelH - 8f - ringR;
+            }
             for (int r = 0; r < rowY.Length; r++) rowY[r] = Mathf.Lerp(yLow, yHigh, r / (float)(rowY.Length - 1));
 
             var reachable = Choices();
@@ -377,11 +528,11 @@ namespace SteamPunkCard.Battle.View
             }
 
             for (int l = 0; l < JourneyMap.Layers; l++)
-                Label(body, l == JourneyMap.Layers - 1 ? $"{l + 1}층 · 보스" : $"{l + 1}층", F(16), new Vector2(LayerX(l), vh - labelH / 2f - 2f), new Vector2(LayerStep - 12f, labelH),
+                Label(body, l == JourneyMap.Layers - 1 ? $"{l + 1}층 · 보스" : $"{l + 1}층", layerF, new Vector2(LayerX(l), vh - labelH / 2f - 2f), new Vector2(LayerStep - 12f, labelH),
                     TextAnchor.MiddleCenter, l == curLayer ? FontStyle.Bold : FontStyle.Normal, l == curLayer ? SteamKit.BrassHi : SteamKit.Ink3, new Vector2(0.5f, 0.5f));
 
             Color walkedC = A(SteamKit.BrassHi, 0.95f), openC = A(SteamKit.Ink, 0.62f), aheadC = A(SteamKit.Ink, 0.22f), deadC = A(SteamKit.Ink, 0.06f);
-            float Reach(MapNode n) => SizeOf(n) * (n == cur || reachable.Contains(n) ? 0.66f : 0.5f) + 5f; // 선은 칸(고리) 바깥에서 끝남
+            float Reach(MapNode n) => SizeOf(n) * (n == cur || reachable.Contains(n) ? SelRingK * 0.5f : 0.5f) + 5f; // 선은 칸(고리) 바깥에서 끝남
 
             // 출발점
             var startPos = new Vector2(StartX, rowY[rowY.Length / 2]);
@@ -395,7 +546,7 @@ namespace SteamPunkCard.Battle.View
             }
             var startDot = UIKit.Img("Start", body, UIKit.Circle, cur == null ? SteamKit.BrassHi : SteamKit.Track);
             UIKit.Place(startDot.rectTransform, startPos, new Vector2(30, 30));
-            Label(body, "출발", F(16), startPos + new Vector2(0, -(26f + F(16) / 2f)), new Vector2(90, F(16) + 8), TextAnchor.MiddleCenter, FontStyle.Normal,
+            Label(body, "출발", layerF, startPos + new Vector2(0, -(26f + layerF / 2f)), new Vector2(100, layerF + 8), TextAnchor.MiddleCenter, FontStyle.Normal,
                 cur == null ? SteamKit.BrassHi : SteamKit.Ink3, new Vector2(0.5f, 0.5f));
 
             // 선
@@ -413,7 +564,7 @@ namespace SteamPunkCard.Battle.View
             foreach (var n in reachable)
             {
                 var glow = UIKit.Img("Glow", body, UIKit.Glow, A(SteamKit.BrassHi, 0.3f));
-                UIKit.Place(glow.rectTransform, NodePos(n), Vector2.one * SizeOf(n) * 1.8f);
+                UIKit.Place(glow.rectTransform, NodePos(n), Vector2.one * SizeOf(n) * GlowK);
                 pulses.Add(glow.rectTransform);
                 nodeUis[n.Id] = new NodeUi { Node = n, Glow = glow, Size = SizeOf(n) };
             }
@@ -425,7 +576,8 @@ namespace SteamPunkCard.Battle.View
                 bool isCur = n == cur, can = reachable.Contains(n);
                 bool dead = !n.Visited && !ahead.Contains(n.Id); // 지나쳤거나 다른 갈래라 이제 갈 수 없는 칸
                 float size = SizeOf(n);
-                float hitPad = can ? (Touch ? 16f : 8f) : 0f;
+                // 누르는 범위: 칸 종류와 상관없이 칸 그림(네모) + 둘레. 터치 142 (이웃한 줄과 겹치지 않는 가장 큰 크기, 44pt = 122 이상)
+                float hitPad = can ? (Touch ? 20f : 8f) : 0f;
                 var holder = UIKit.Rect("Node", body);
                 UIKit.Place(holder, pos, new Vector2(size + hitPad, size + hitPad));
                 if (!nodeUis.TryGetValue(n.Id, out var ui)) ui = new NodeUi { Node = n, Size = size };
@@ -433,7 +585,7 @@ namespace SteamPunkCard.Battle.View
                 if (can)
                 {
                     ui.Ring = UIKit.Img("Ring", holder, UIKit.RingThin, SteamKit.BrassHi);
-                    ui.Ring.rectTransform.sizeDelta = Vector2.one * size * 1.18f;
+                    ui.Ring.rectTransform.sizeDelta = Vector2.one * size * RingK;
                 }
                 var mv = ui.Medal = NodeMedalOf(holder, n.Kind, n.WithShop, size);
                 Color enamel = SteamKit.EnamelOf(n.Kind);
@@ -473,8 +625,15 @@ namespace SteamPunkCard.Battle.View
 
             if (cur != null) // 지금 있는 칸: 칸 위에 황동 딱지
             {
-                var chip = SteamKit.Chip(body, "현재 위치", SteamKit.Brass, SteamKit.OnBrass, Touch ? 18 : 16, out _);
-                UIKit.Place(chip, NodePos(cur) + new Vector2(0, SizeOf(cur) * (cur.Kind == NodeKind.Boss ? 0.5f : 0.47f) + tagH / 2f + 2f), chip.sizeDelta);
+                var chip = SteamKit.Chip(body, "현재 위치", SteamKit.Brass, SteamKit.OnBrass, tagF, out _);
+                float up = SizeOf(cur) * (cur.Kind == NodeKind.Boss ? 0.5f : 0.47f) + tagH / 2f + 2f;
+                if (Touch)
+                {
+                    // 터치: 줄 간격이 빠듯해서 딱지를 칸 위쪽 테에 살짝 걸침. 맨 윗줄이라 층 번호에 닿으면 칸 아래에 붙임
+                    up = SizeOf(cur) * (cur.Kind == NodeKind.Boss ? 0.46f : 0.40f) + tagH / 2f;
+                    if (NodePos(cur).y + up + tagH / 2f > vh - labelH - 4f) up = -up;
+                }
+                UIKit.Place(chip, NodePos(cur) + new Vector2(0, up), chip.sizeDelta);
             }
 
             ApplyNodeStates();
@@ -491,6 +650,15 @@ namespace SteamPunkCard.Battle.View
         static SteamKit.MedalView NodeMedalOf(Transform parent, NodeKind kind, bool withShop, float size)
         {
             var mv = SteamKit.NodeMedal(parent, kind, size);
+            if (kind == NodeKind.Event)
+            {
+                // 물음표(이벤트) 칸: 물결 테두리는 골이 파여 있어 같은 크기의 다른 메달보다 작아 보임 (2026-12-13 사용자 요청: 물음표 칸을 키움)
+                // → 바탕을 1.06배로 (봉우리가 칸 네모에 닿는 크기), 물음표는 1.14배로
+                foreach (var part in new[] { mv.Shadow, mv.Plate, mv.Rim })
+                    if (part != null) part.rectTransform.localScale = Vector3.one * 1.06f;
+                foreach (var part in new[] { mv.GlyphShadow, mv.Glyph })
+                    if (part != null) part.rectTransform.localScale = Vector3.one * 1.14f;
+            }
             if (!withShop || mv.Glyph == null) return mv;
             mv.Glyph.enabled = false;
             mv.GlyphShadow.enabled = false;
@@ -517,11 +685,11 @@ namespace SteamPunkCard.Battle.View
                 if (ui.Ring == null) continue;
                 bool sel = ui.Node.Id == selectedId;
                 ui.Ring.sprite = sel ? UIKit.Ring : UIKit.RingThin;
-                ui.Ring.rectTransform.sizeDelta = Vector2.one * ui.Size * (sel ? 1.32f : 1.18f);
+                ui.Ring.rectTransform.sizeDelta = Vector2.one * ui.Size * (sel ? SelRingK : RingK);
                 if (ui.Glow != null)
                 {
                     ui.Glow.color = A(SteamKit.BrassHi, sel ? 0.6f : 0.28f);
-                    ui.Glow.rectTransform.sizeDelta = Vector2.one * ui.Size * (sel ? 2.1f : 1.8f);
+                    ui.Glow.rectTransform.sizeDelta = Vector2.one * ui.Size * (sel ? SelGlowK : GlowK);
                 }
                 ui.Medal.Root.localScale = Vector3.one * (sel ? 1.06f : 1f);
             }
@@ -541,24 +709,37 @@ namespace SteamPunkCard.Battle.View
         {
             var sep = UIKit.Img("LegendLine", panel, null, A(SteamKit.Brass, 0.28f));
             UIKit.Place(sep.rectTransform, new Vector2(18, h + 6f), new Vector2(pw - 36f, 1.5f), Vector2.zero);
-            float m = Touch ? 44f : 38f, x = 26f, cy = h / 2f + 6f;
-            var entries = new List<(NodeKind kind, bool shop, string name)>
+            int font = Fs(16, TCap2);
+            float m = Touch ? 40f : 38f, x = 26f, cy = h / 2f + 6f, gap = 26f;
+            // brief = 터치에서 7개가 한 줄에 안 들어갈 때(16:9 화면)만 쓰는 짧은 이름. 두 줄로 하면 그만큼 지도의 칸이 작아져서 이름을 줄임
+            var entries = new List<(NodeKind kind, bool shop, string name, string brief)>
             {
-                (NodeKind.Battle, false, KindName(NodeKind.Battle)), (NodeKind.Elite, false, KindName(NodeKind.Elite)), (NodeKind.Event, false, KindName(NodeKind.Event)),
-                (NodeKind.Workshop, false, KindName(NodeKind.Workshop)), (NodeKind.Shop, false, KindName(NodeKind.Shop)), (NodeKind.Workshop, true, "정비소 + 상점"), (NodeKind.Boss, false, KindName(NodeKind.Boss)),
+                (NodeKind.Battle, false, KindName(NodeKind.Battle), "전투"), (NodeKind.Elite, false, KindName(NodeKind.Elite), "정예 (장비)"), (NodeKind.Event, false, KindName(NodeKind.Event), null),
+                (NodeKind.Workshop, false, KindName(NodeKind.Workshop), null), (NodeKind.Shop, false, KindName(NodeKind.Shop), null), (NodeKind.Workshop, true, "정비소 + 상점", "정비 + 상점"), (NodeKind.Boss, false, KindName(NodeKind.Boss), null),
             };
+            var names = new List<Text>();
             foreach (var e in entries)
+                names.Add(Label(panel, e.name, font, new Vector2(x, cy), new Vector2(360, font + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink2));
+            if (Touch)
             {
-                var mv = NodeMedalOf(panel, e.kind, e.shop, m);
+                float avail = pw - 2f * x;
+                float Need() => names.Sum(t => m + 8f + t.preferredWidth);
+                if (Need() + (names.Count - 1) * 14f > avail)
+                    for (int i = 0; i < names.Count; i++)
+                        if (entries[i].brief != null) names[i].text = entries[i].brief;
+                gap = Mathf.Clamp((avail - Need()) / (names.Count - 1), 6f, 26f);
+            }
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var mv = NodeMedalOf(panel, entries[i].kind, entries[i].shop, m);
                 UIKit.Place(mv.Root, new Vector2(x + m / 2f, cy), new Vector2(m, m));
-                var t = Label(panel, e.name, F(16), new Vector2(x + m + 8f, cy), new Vector2(260, F(16) + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink2);
-                float w = t.preferredWidth;
-                t.rectTransform.sizeDelta = new Vector2(w + 4f, F(16) + 8);
-                x += m + 8f + w + 26f;
+                float w = names[i].preferredWidth;
+                UIKit.Place(names[i].rectTransform, new Vector2(x + m + 8f, cy), new Vector2(w + 4f, font + 8), new Vector2(0, 0.5f));
+                x += m + 8f + w + gap;
             }
             float room = pw - 26f - x;
             string hint = MobileUI.Pick("끌거나 휠을 굴려 앞뒤 층 보기", "끌어서 앞뒤 층 보기");
-            var ht = Label(panel, hint, F(16), new Vector2(pw - 26f, cy), new Vector2(Mathf.Max(10f, room), F(16) + 8), TextAnchor.MiddleRight, FontStyle.Normal, SteamKit.Ink3, new Vector2(1, 0.5f));
+            var ht = Label(panel, hint, font, new Vector2(pw - 26f, cy), new Vector2(Mathf.Max(10f, room), font + 8), TextAnchor.MiddleRight, FontStyle.Normal, SteamKit.Ink3, new Vector2(1, 0.5f));
             if (ht.preferredWidth > room) Destroy(ht.gameObject); // 자리가 없으면 안내는 뺌
         }
 
@@ -596,15 +777,17 @@ namespace SteamPunkCard.Battle.View
         /// <summary>출발(왼쪽 끝) ~ 보스(오른쪽 끝). 지나온 만큼 황동으로 차고, 모든 길이 만나는 정비소와 보스 자리에 메달. 옅은 칸 = 지금 지도에 보이는 구간, 누르면 그 층으로</summary>
         void BuildBand(RectTransform root)
         {
-            float W = MapRight - X0, cy = BandH / 2f;
+            // 터치: 띠를 낮춤 (72). 선 · 메달은 아래쪽 (BandCy), 지금 층 화살표는 그 위
+            float W = MapRight - X0, cy = BandCy;
             var band = UIKit.Rect("Band", root);
-            UIKit.Place(band, new Vector2(X0, BandY - cy), new Vector2(W, BandH), Vector2.zero);
+            UIKit.Place(band, new Vector2(X0, BandBottom), new Vector2(W, BandH), Vector2.zero);
             bandRt = band;
-            Label(band, "진행", F(16), new Vector2(4, cy), new Vector2(70, F(16) + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
+            int font = Fs(16, TCap2);
+            Label(band, "진행", font, new Vector2(4, cy), new Vector2(Touch ? 80 : 70, font + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
             var rest = Enumerable.Range(0, JourneyMap.Layers - 1).Where(l => map.LayerNodes(l).Any() && map.LayerNodes(l).All(n => n.Kind == NodeKind.Workshop)).ToList();
             string tail = (rest.Count > 0 ? string.Join(" · ", rest.Select(l => (l + 1).ToString())) + "층 정비소 · " : "") + $"{JourneyMap.Layers}층 보스";
-            var tl = Label(band, tail, F(16), new Vector2(W - 4f, cy), new Vector2(Touch ? 440 : 360, F(16) + 8), TextAnchor.MiddleRight, FontStyle.Normal, SteamKit.Ink3, new Vector2(1, 0.5f));
-            float bossM = Touch ? 54f : 46f, restM = Touch ? 40f : 34f;
+            var tl = Label(band, tail, font, new Vector2(W - 4f, cy), new Vector2(Touch ? 600 : 360, font + 8), TextAnchor.MiddleRight, FontStyle.Normal, SteamKit.Ink3, new Vector2(1, 0.5f));
+            float bossM = Touch ? 48f : 46f, restM = Touch ? 40f : 34f;
             bandT0 = Touch ? 84f : 70f;
             bandT1 = W - tl.preferredWidth - 24f - bossM / 2f;
 
@@ -644,7 +827,7 @@ namespace SteamPunkCard.Battle.View
             if (bandWindow == null || mapBody == null) return;
             float sx = -mapBody.anchoredPosition.x;
             float a = BandP((sx - Layer0X) / LayerStep + 1f), b = BandP((sx + mapViewW - Layer0X) / LayerStep + 1f);
-            UIKit.Place(bandWindow, new Vector2(a, BandH / 2f - 15f), new Vector2(Mathf.Max(8f, b - a), 30f), Vector2.zero);
+            UIKit.Place(bandWindow, new Vector2(a, BandCy - 15f), new Vector2(Mathf.Max(8f, b - a), 30f), Vector2.zero);
         }
 
         void OnBandClick()
@@ -700,20 +883,32 @@ namespace SteamPunkCard.Battle.View
 
             string caption = $"{n.Layer + 1}층 · {KindLabel(n)}" + (n.IsFight ? $" · 웨이브 {n.Waves}개" : "");
             float y = SheetHead(rt, n.Kind, n.WithShop, caption, NodeTitle(n), pad, iw, null);
+            int hintF = Fs(16, TCap2);
+            bool hint = choices.Count > 1;
+            // 터치: 글자가 커서 웨이브 3개 + 딱지 여러 줄이면 시트를 넘칠 수 있음 → 머리와 [출발] 사이를 세로로 미는 칸으로 (다 들어가면 그냥 보임)
+            RectTransform host = rt;
+            ScrollRect scroll = null;
+            if (Touch)
+            {
+                float bottom = pad + bh + (hint ? 12f + hintF + 8f : 0f) + 6f;
+                scroll = MenuKit.Scroll("Detail", rt, new Vector2(0, bottom), new Vector2(w, h - y - bottom), out host);
+                y = 0f;
+            }
             if (n.IsFight)
             {
                 var enc = Encounters.ForNode(n, map.Overtime);
                 for (int wv = 0; wv < enc.WaveCount; wv++)
-                    y += WaveRow(rt, enc.WaveUnits(wv), wv, pad, y, iw) + 8f;
-                y += 6f;
-                y += Chips(rt, enc, pad, y, iw) + 12f;
+                    y += WaveRow(host, enc.WaveUnits(wv), wv, pad, y, iw) + (Touch ? 6f : 8f);
+                y += Touch ? 4f : 6f;
+                y += Chips(host, enc, pad, y, iw) + (Touch ? 8f : 12f);
                 int cogs = n.Kind == NodeKind.Boss ? JourneyMap.CogsBoss : n.Kind == NodeKind.Elite ? JourneyMap.CogsElite : JourneyMap.CogsBattle;
-                Para(rt, $"보상  톱니 +{cogs}" + (n.Kind == NodeKind.Elite ? " · 장비 1개" : ""), F(18), SteamKit.BrassHi, pad, y, iw, FontStyle.Bold);
+                y += Para(host, $"보상  톱니 +{cogs}" + (n.Kind == NodeKind.Elite ? " · 장비 1개" : ""), Fs(18, TFoot), SteamKit.BrassHi, pad, y, iw, FontStyle.Bold);
             }
-            else Para(rt, NodeBody(n), F(17), SteamKit.Ink2, pad, y, iw);
+            else y += Para(host, NodeBody(n), Fs(17, TFoot), SteamKit.Ink2, pad, y, iw);
+            if (scroll != null) MenuKit.FinishScroll(scroll, y + 4f);
 
-            if (choices.Count > 1)
-                Label(rt, $"갈 수 있는 칸 {choices.Count}곳 · 지도에서 눌러 비교", F(16), new Vector2(w / 2f, pad + bh + 12f + F(16) / 2f), new Vector2(iw, F(16) + 8),
+            if (hint)
+                Label(rt, $"갈 수 있는 칸 {choices.Count}곳 · 지도에서 눌러 비교", hintF, new Vector2(w / 2f, pad + bh + 12f + hintF / 2f), new Vector2(iw, hintF + 8),
                     TextAnchor.MiddleCenter, FontStyle.Normal, SteamKit.Ink3, new Vector2(0.5f, 0.5f));
             var node = n;
             BigButton(rt, "Depart", n.IsFight ? "출발 · 전투" : "출발", pad, iw, bh, () => Depart(node));
@@ -726,17 +921,17 @@ namespace SteamPunkCard.Battle.View
             var medal = NodeMedalOf(rt, kind, withShop, m);
             MenuKit.Top(medal.Root, pad, y, new Vector2(m, m));
             float tx = pad + m + 16f, tw = iw - m - 16f;
-            float ch = Para(rt, caption, F(16), Color.Lerp(SteamKit.EnamelOf(kind), SteamKit.Ink, 0.45f), tx, y + 2f, tw, FontStyle.Bold);
-            float th = Para(rt, title, F(26), SteamKit.Ink, tx, y + 2f + ch + 4f, tw, FontStyle.Bold, true);
-            y += Mathf.Max(m, 2f + ch + 4f + th) + 18f;
-            if (!string.IsNullOrEmpty(body)) y += Para(rt, body, F(18), SteamKit.Ink2, pad, y, iw) + 12f;
+            float ch = Para(rt, caption, Fs(16, TCap2), Color.Lerp(SteamKit.EnamelOf(kind), SteamKit.Ink, 0.45f), tx, y + 2f, tw, FontStyle.Bold);
+            float th = Para(rt, title, Fs(26, TBody), SteamKit.Ink, tx, y + 2f + ch + 4f, tw, FontStyle.Bold, true);
+            y += Mathf.Max(m, 2f + ch + 4f + th) + (Touch ? 14f : 18f);
+            if (!string.IsNullOrEmpty(body)) y += Para(rt, body, Fs(18, TFoot), SteamKit.Ink2, pad, y, iw) + 12f;
             return y;
         }
 
         /// <summary>시트 맨 아래 (오른쪽 아래 엄지 자리)의 황동 주요 버튼. 화면에 하나뿐</summary>
         Button BigButton(RectTransform rt, string name, string label, float pad, float iw, float bh, System.Action onClick)
         {
-            var b = UIKit.Btn(name, rt, label, SteamKit.Brass, SteamKit.OnBrass, F(26));
+            var b = UIKit.Btn(name, rt, label, SteamKit.Brass, SteamKit.OnBrass, Fs(26, TBody));
             TouchGrow.Skip(b); // 크기 · 글자를 이미 터치에 맞춰 정함
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             var t = b.GetComponentInChildren<Text>();
@@ -750,30 +945,45 @@ namespace SteamPunkCard.Battle.View
         /// <summary>웨이브 한 줄: W1 · 적 그림 (대표 적부터 3기까지) · 누구 몇 기 · 체력 합 · 가장 센 공격. 높이를 돌려줌</summary>
         static float WaveRow(RectTransform parent, List<Unit> units, int index, float x, float y, float w)
         {
-            float h = Touch ? 92f : 74f;
+            float h = Touch ? 100f : 74f;
             var row = SteamKit.Frame("Wave", parent, FrameLook.All(Corner.Chamfer, 6f, 1.5f), A(SteamKit.Soot, 0.92f), A(SteamKit.Brass, 0.3f));
-            MenuKit.Top(row.rectTransform, x, y, new Vector2(w, h));
-            float wl = Touch ? 54f : 44f;
-            var wave = UIKit.Label("W", row.transform, $"W{index + 1}", F(18), SteamKit.Ink3, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Place(wave.rectTransform, new Vector2(6, 0), new Vector2(wl, h), Vector2.zero);
+            float wl = Touch ? 52f : 44f;
+            int capF = Fs(16, TCap2), whoF = Fs(18, TFoot);
+            var wave = UIKit.Label("W", row.transform, $"W{index + 1}", Fs(18, TCap2), SteamKit.Ink3, TextAnchor.MiddleCenter, FontStyle.Bold);
 
             var lead = units[Encounters.FirstTarget(units)];
             var order = units.OrderByDescending(u => u == lead ? 3 : u.IsBoss ? 2 : u.IsElite ? 1 : 0).ToList();
             int show = Mathf.Min(order.Count, 3);
-            float tw = Touch ? 60f : 48f, tx = 6f + wl + 4f;
-            for (int i = 0; i < show; i++)
-                EnemyThumb(row.transform, order[i], new Vector2(tx + i * (tw + 4f) + tw / 2f, h / 2f), new Vector2(tw, h - 18f));
+            float tw = Touch ? 58f : 48f, tx = 6f + wl + 4f;
 
             float lx = tx + show * (tw + 4f) + 8f, lw = w - lx - 12f;
             string who = units.Count == 1 ? lead.Name : lead.IsBoss || lead.IsElite ? $"{lead.Name} 외 {units.Count - 1}기" : $"{lead.Name} 등 {units.Count}기";
             int aoe = units.Max(u => u.AoeEvery > 0 ? u.AoeDamage : 0);
-            string stats = $"체력 {units.Sum(u => u.MaxHp)} · 공격 {units.Max(u => u.AttackDamage)}" + (aoe > 0 ? $" · 광역 {aoe}" : "");
-            var t1 = UIKit.Label("Who", row.transform, who, F(18), SteamKit.Ink, TextAnchor.LowerLeft, FontStyle.Bold);
-            UIKit.Place(t1.rectTransform, new Vector2(lx, h / 2f + 1f), new Vector2(lw, h / 2f - 9f), Vector2.zero);
-            FitLine(t1, 12);
-            var t2 = UIKit.Label("Stats", row.transform, stats, F(16), SteamKit.Ink3, TextAnchor.UpperLeft);
-            UIKit.Place(t2.rectTransform, new Vector2(lx, h / 2f - 1f), new Vector2(lw, h / 2f - 9f), new Vector2(0, 1));
-            FitLine(t2, 12);
+            string stats = $"체력 {units.Sum(u => u.MaxHp)} · 공격 {units.Max(u => u.AttackDamage)}";
+            var t1 = UIKit.Label("Who", row.transform, who, whoF, SteamKit.Ink, TextAnchor.LowerLeft, FontStyle.Bold);
+            var t2 = UIKit.Label("Stats", row.transform, stats + (aoe > 0 ? $" · 광역 {aoe}" : ""), capF, SteamKit.Ink3, TextAnchor.UpperLeft);
+            if (Touch)
+            {
+                // 터치: 수치 줄이 한 줄에 안 들어가면 (광역이 있는 웨이브) 광역을 둘째 줄로 내리고 줄을 높임 (글자를 11pt 아래로 줄이지 않음)
+                bool two = aoe > 0 && t2.preferredWidth > lw;
+                if (two) { t2.text = stats + $"\n광역 {aoe}"; h = 136f; }
+                float sh = two ? capF * 2.4f + 6f : capF + 8f;
+                UIKit.Place(t1.rectTransform, new Vector2(lx, h - 8f), new Vector2(lw, whoF + 8f), new Vector2(0, 1));
+                FitLine(t1, capF);
+                UIKit.Place(t2.rectTransform, new Vector2(lx, h - 8f - (whoF + 8f)), new Vector2(lw, sh), new Vector2(0, 1));
+                FitLine(t2, capF);
+            }
+            else
+            {
+                UIKit.Place(t1.rectTransform, new Vector2(lx, h / 2f + 1f), new Vector2(lw, h / 2f - 9f), Vector2.zero);
+                FitLine(t1, 12);
+                UIKit.Place(t2.rectTransform, new Vector2(lx, h / 2f - 1f), new Vector2(lw, h / 2f - 9f), new Vector2(0, 1));
+                FitLine(t2, 12);
+            }
+            MenuKit.Top(row.rectTransform, x, y, new Vector2(w, h));
+            UIKit.Place(wave.rectTransform, new Vector2(6, 0), new Vector2(wl, h), Vector2.zero);
+            for (int i = 0; i < show; i++)
+                EnemyThumb(row.transform, order[i], new Vector2(tx + i * (tw + 4f) + tw / 2f, h / 2f), new Vector2(tw, Mathf.Min(h, 100f) - 18f));
             return h;
         }
 
@@ -791,7 +1001,7 @@ namespace SteamPunkCard.Battle.View
             float d = Mathf.Min(box.x, box.y) * 0.84f;
             var dot = UIKit.Img("Enemy", parent, UIKit.Circle, UIKit.Hex(u.Rgb));
             UIKit.Place(dot.rectTransform, center, new Vector2(d, d));
-            var init = UIKit.Label("Initial", dot.transform, string.IsNullOrEmpty(u.Name) ? "?" : u.Name.Substring(0, 1), Mathf.RoundToInt(d * 0.5f), Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var init = UIKit.Label("Initial", dot.transform, string.IsNullOrEmpty(u.Name) ? "?" : u.Name.Substring(0, 1), Mathf.Max(UIKit.MinFont, Mathf.RoundToInt(d * 0.5f)), Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             UIKit.Stretch(init.rectTransform);
         }
 
@@ -812,13 +1022,13 @@ namespace SteamPunkCard.Battle.View
             foreach (var s in all.Where(u => u.AoeStatus.HasValue).Select(u => u.AoeStatus.Value).Distinct())
                 items.Add(($"광역 시 {UIKit.StatusName(s)}", SteamKit.Track, UIKit.StatusColor(s)));
             if (items.Count == 0) return 0f;
-            int font = F(16);
-            float rowH = font + 8f, cx = 0f, cy = 0f;
+            int font = Fs(16, TCap2);
+            float rowH = font + 8f, cx = 0f, cy = 0f, rowGap = Touch ? 6f : 8f;
             foreach (var it in items)
             {
                 var chip = SteamKit.Chip(parent, it.text, it.bg, it.fg, font, out _);
                 float cw = chip.sizeDelta.x;
-                if (cx > 0f && cx + cw > w) { cx = 0f; cy += rowH + 8f; }
+                if (cx > 0f && cx + cw > w) { cx = 0f; cy += rowH + rowGap; }
                 chip.anchorMin = chip.anchorMax = new Vector2(0, 1);
                 chip.pivot = new Vector2(0, 1);
                 chip.anchoredPosition = new Vector2(x + cx, -(y + cy));
@@ -942,31 +1152,32 @@ namespace SteamPunkCard.Battle.View
                 var chip = SteamKit.Frame("PartyHp", dim.transform, FrameLook.All(Corner.Chamfer, 8f, 1.5f), A(SteamKit.Soot, 0.84f), A(SteamKit.Brass, 0.4f));
                 string s = excluded ? $"<color={SteamKit.SignalHex}>전투 불능</color>"
                     : $"{(low ? $"<color={SteamKit.SignalHex}>{hp}</color>" : hp.ToString())}<color={SteamKit.Ink3Hex}>/{max}</color>";
-                var hpText = UIKit.Label("Hp", chip.transform, s, F(18), SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+                int hpF = Fs(18, TCap2);
+                var hpText = UIKit.Label("Hp", chip.transform, s, hpF, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
                 hpText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 float tw = hpText.preferredWidth, lx = 8f + face * 1.28f + 8f, cw = lx + tw + 16f;
                 UIKit.Place(chip.rectTransform, new Vector2(cx, HeaderY), new Vector2(cw, chipH), new Vector2(0, 0.5f));
-                UIKit.Place(hpText.rectTransform, new Vector2(lx, chipH / 2f), new Vector2(tw + 6f, F(18) + 8), new Vector2(0, 0.5f));
+                UIKit.Place(hpText.rectTransform, new Vector2(lx, chipH / 2f), new Vector2(tw + 6f, hpF + 8), new Vector2(0, 0.5f));
                 Face(chip.transform, ch, face, new Vector2(8f + face * 0.64f, chipH / 2f), excluded);
                 cx += cw + 12f;
             }
 
             // 왼쪽 아래: 어디인지 · 제목 · 본문 (아래에서부터 쌓음)
             float bx = X0 + 4f, bw = Mathf.Max(360f, Mathf.Min(artR - bx - 80f, Touch ? 1040f : 880f));
-            var body = UIKit.Label("SceneText", dim.transform, text, F(20), UIKit.Hex(0xE6DCCB), TextAnchor.UpperLeft);
+            var body = UIKit.Label("SceneText", dim.transform, text, Fs(20, TFoot), UIKit.Hex(0xE6DCCB), TextAnchor.UpperLeft);
             body.lineSpacing = 1.2f;
             UIKit.Place(body.rectTransform, new Vector2(bx, 64f), new Vector2(bw, 10f), Vector2.zero);
             float bodyH = body.preferredHeight;
             body.rectTransform.sizeDelta = new Vector2(bw, bodyH);
             UIKit.AddOutline(body, new Color(0, 0, 0, 0.55f), 1f);
-            int ts = Touch ? 56 : 48;
+            int ts = Fs(48, T2), capF = Fs(17, TCap1);
             var tt = UIKit.Label("SceneTitle", dim.transform, title, ts, SteamKit.Ink, TextAnchor.LowerLeft, FontStyle.Bold);
             tt.font = UIKit.TitleFont;
             UIKit.Place(tt.rectTransform, new Vector2(bx, 64f + bodyH + 14f), new Vector2(bw, ts + 16f), Vector2.zero);
-            FitLine(tt, 30);
+            FitLine(tt, Touch ? UIKit.Pt(TSub) : 30);
             UIKit.AddOutline(tt, new Color(0, 0, 0, 0.6f), 2f);
-            var cap = UIKit.Label("SceneCaption", dim.transform, caption, F(17), SteamKit.BrassHi, TextAnchor.LowerLeft, FontStyle.Bold);
-            UIKit.Place(cap.rectTransform, new Vector2(bx, 64f + bodyH + 14f + ts + 22f), new Vector2(bw, F(17) + 8), Vector2.zero);
+            var cap = UIKit.Label("SceneCaption", dim.transform, caption, capF, SteamKit.BrassHi, TextAnchor.LowerLeft, FontStyle.Bold);
+            UIKit.Place(cap.rectTransform, new Vector2(bx, 64f + bodyH + 14f + ts + 22f), new Vector2(bw, capF + 8), Vector2.zero);
             UIKit.AddOutline(cap, new Color(0, 0, 0, 0.6f), 1f);
 
             CogCount(dim.transform, new Vector2(X1, HeaderY)); // 오른쪽 위: 가진 톱니
@@ -1001,15 +1212,16 @@ namespace SteamPunkCard.Battle.View
         /// </summary>
         static Button ChoiceButton(Transform parent, Vector2 topLeft, Vector2 size, int index, string title, string right, string desc, bool enabled, Color? fill = null)
         {
-            var btn = UIKit.Btn("Choice", parent, title, enabled ? (fill ?? SteamKit.Panel2) : UIKit.Hex(0x17130F), enabled ? SteamKit.Ink : SteamKit.Ink3, F(22));
+            int titleF = Fs(22, TSub), descF = Fs(16, TCap1);
+            var btn = UIKit.Btn("Choice", parent, title, enabled ? (fill ?? SteamKit.Panel2) : UIKit.Hex(0x17130F), enabled ? SteamKit.Ink : SteamKit.Ink3, titleF);
             TouchGrow.Skip(btn); // 크기 · 글자를 이미 터치에 맞춰 정함
             btn.navigation = new Navigation { mode = Navigation.Mode.None };
             SteamKit.Skin(btn.GetComponent<Image>(), TileLook(index), enabled ? A(SteamKit.Brass, 0.9f) : A(SteamKit.Ink, 0.16f));
             UIKit.Place((RectTransform)btn.transform, topLeft, size, new Vector2(0, 1));
-            float padX = 26f, padTop = Touch ? 14f : 11f, th = F(22) + 8f, rw = 0f;
+            float padX = 26f, padTop = Touch ? 14f : 11f, th = titleF + 8f, rw = 0f;
             if (!string.IsNullOrEmpty(right))
             {
-                var rt = UIKit.Label("Right", btn.transform, right, F(20), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
+                var rt = UIKit.Label("Right", btn.transform, right, Fs(20, TFoot), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
                 rt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 rw = rt.preferredWidth + 6f;
                 UIKit.Place(rt.rectTransform, new Vector2(size.x - padX, size.y - padTop), new Vector2(rw, th), new Vector2(1, 1));
@@ -1018,14 +1230,66 @@ namespace SteamPunkCard.Battle.View
             var tt = btn.transform.Find("Text").GetComponent<Text>();
             tt.alignment = TextAnchor.MiddleLeft;
             UIKit.Place(tt.rectTransform, new Vector2(padX, size.y - padTop), new Vector2(size.x - padX * 2f - rw, th), new Vector2(0, 1));
-            FitLine(tt, 13);
+            FitLine(tt, Touch ? UIKit.Pt(TCap1) : 13);
             float dy = padTop + th + 1f;
-            var dt = UIKit.Label("Desc", btn.transform, desc ?? "", F(16), enabled ? SteamKit.Ink2 : SteamKit.Ink3, TextAnchor.UpperLeft);
+            var dt = UIKit.Label("Desc", btn.transform, desc ?? "", descF, enabled ? SteamKit.Ink2 : SteamKit.Ink3, TextAnchor.UpperLeft);
             UIKit.Place(dt.rectTransform, new Vector2(padX, size.y - dy), new Vector2(size.x - padX * 2f, Mathf.Max(10f, size.y - dy - 9f)), new Vector2(0, 1));
             dt.resizeTextForBestFit = true;
-            dt.resizeTextMinSize = 12;
-            dt.resizeTextMaxSize = F(16);
+            dt.resizeTextMinSize = Touch ? UIKit.MinFont : 12;
+            dt.resizeTextMaxSize = descF;
             dt.verticalOverflow = VerticalWrapMode.Truncate;
+            btn.interactable = enabled;
+            return btn;
+        }
+
+        /// <summary>
+        /// 터치용 큰 누름 칸 (2026-12-13): 위에서부터 쌓는 목록(MenuKit.Scroll의 body) 안에 놓고, 글이 들어가는 만큼 높이가 정해짐 (최소 122 = 44pt).
+        /// 글자를 11pt 아래로 줄일 수 없어서 칸을 키우고 목록을 밀어 보는 쪽으로. 제목 줄 = 제목 (+ 자리가 되면 옆에 meta) + 오른쪽 값, 그 아래 (meta ·) 설명
+        /// </summary>
+        static Button ChoiceTile(Transform body, float y, float width, int index, string title, string meta, string right, string desc, bool enabled, Color? fill, out float height)
+        {
+            int titleF = UIKit.Pt(TSub), descF = UIKit.Pt(TCap1), metaF = UIKit.MinFont;
+            var btn = UIKit.Btn("Choice", body, title, enabled ? (fill ?? SteamKit.Panel2) : UIKit.Hex(0x17130F), enabled ? SteamKit.Ink : SteamKit.Ink3, titleF);
+            TouchGrow.Skip(btn);
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
+            SteamKit.Skin(btn.GetComponent<Image>(), TileLook(index), enabled ? A(SteamKit.Brass, 0.9f) : A(SteamKit.Ink, 0.16f));
+            float padX = 28f, padTop = 14f, th = titleF + 10f, iw = width - padX * 2f, rw = 0f;
+            if (!string.IsNullOrEmpty(right))
+            {
+                var rt = UIKit.Label("Right", btn.transform, right, UIKit.Pt(TFoot), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
+                rt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                rw = rt.preferredWidth + 6f;
+                MenuKit.Top(rt.rectTransform, width - padX - rw, padTop, new Vector2(rw, th));
+                rw += 16f;
+            }
+            var tt = btn.transform.Find("Text").GetComponent<Text>();
+            tt.alignment = TextAnchor.MiddleLeft;
+            float titleW = Mathf.Min(tt.preferredWidth + 4f, iw - rw);
+            MenuKit.Top(tt.rectTransform, padX, padTop, new Vector2(titleW, th));
+            FitLine(tt, descF);
+            Color sub = enabled ? SteamKit.Ink2 : SteamKit.Ink3;
+            if (!string.IsNullOrEmpty(meta))
+            {
+                var mt = UIKit.Label("Meta", btn.transform, meta, metaF, SteamKit.Ink3, TextAnchor.MiddleLeft);
+                if (titleW + 18f + mt.preferredWidth <= iw - rw) // 제목 옆에 들어감
+                    MenuKit.Top(mt.rectTransform, padX + titleW + 18f, padTop + 2f, new Vector2(mt.preferredWidth + 4f, th));
+                else // 안 들어가면 설명의 첫 줄로
+                {
+                    mt.gameObject.SetActive(false);
+                    Destroy(mt.gameObject);
+                    desc = $"<color={SteamKit.Ink3Hex}>{meta}</color>\n{desc}";
+                }
+            }
+            float dy = padTop + th + 2f, dh = 0f;
+            if (!string.IsNullOrEmpty(desc))
+            {
+                var dt = UIKit.Label("Desc", btn.transform, desc, descF, sub, TextAnchor.UpperLeft);
+                MenuKit.Top(dt.rectTransform, padX, dy, new Vector2(iw, 10f));
+                dh = dt.preferredHeight;
+                dt.rectTransform.sizeDelta = new Vector2(iw, dh + 2f);
+            }
+            height = Mathf.Max(UIKit.MinTouch, dy + dh + 14f);
+            MenuKit.Top((RectTransform)btn.transform, 0f, y, new Vector2(width, height));
             btn.interactable = enabled;
             return btn;
         }
@@ -1041,49 +1305,67 @@ namespace SteamPunkCard.Battle.View
             string place = n.WithShop ? "정비소 · 상점" : "상점";
             var col = Scene("event_shop", NodeKind.Shop, $"{map.Act}막 · {n.Layer + 1}층 · {place}", place,
                 $"증기 냄새가 밴 노점. 주인이 반갑게 톱니 한 줌을 쥐여 준다.\n<color={SteamKit.CopperHex}>서비스 톱니 +{shop.Service}</color>", colW);
-            Label((RectTransform)col, $"살 것을 누르세요   <color={SteamKit.Ink3Hex}>여정 복제 {run.DuplicatesUsed}/{RunState.MaxDuplicates}</color>", F(16),
-                new Vector2(4, 948), new Vector2(colW - 8f, F(16) + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink2);
+            int headF = Fs(16, TCap2), smallF = Fs(15, TCap2);
+            Label((RectTransform)col, $"살 것을 누르세요   <color={SteamKit.Ink3Hex}>여정 복제 {run.DuplicatesUsed}/{RunState.MaxDuplicates}</color>", headF,
+                new Vector2(4, 948), new Vector2(colW - 8f, headF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink2);
 
-            float leaveH = Touch ? 96f : 72f, gap = 10f, top = 924f, bottom = 40f + leaveH + 22f;
+            float leaveH = Touch ? 112f : 72f, gap = 10f, top = 924f, bottom = 40f + leaveH + 22f;
             int count = Mathf.Max(1, shop.Items.Count);
-            float rowH = Mathf.Min(Touch ? 118f : 98f, (top - bottom - gap * (count - 1)) / count);
-            string meta = $"<size={F(15)}><color={SteamKit.Ink3Hex}>", metaEnd = "</color></size>";
+            float rowH = Mathf.Min(98f, (top - bottom - gap * (count - 1)) / count);
+            // 터치: 상품마다 글이 들어가는 만큼 높은 칸을 위에서부터 쌓고, 넘치면 세로로 밀어 봄 (글자를 11pt 아래로 줄이지 않음)
+            ScrollRect list = null;
+            RectTransform listBody = null;
+            float listY = 0f;
+            if (Touch) list = MenuKit.Scroll("Items", col, new Vector2(0, bottom), new Vector2(colW, top - bottom), out listBody);
             for (int i = 0; i < shop.Items.Count; i++)
             {
                 var item = shop.Items[i];
                 string blocked = JourneyShop.BlockedReason(run, item);
                 string price = item.Sold ? null
-                    : item.Discount ? $"톱니 {item.Price}  <size={F(15)}><color={SteamKit.CopperHex}>반값!</color></size>"
+                    : item.Discount ? $"톱니 {item.Price}  <size={smallF}><color={SteamKit.CopperHex}>반값!</color></size>"
                     : $"톱니 {item.Price}";
-                string label, desc;
+                string title, meta, desc;
                 Color? bg = null;
                 switch (item.Kind)
                 {
                     case ShopItemKind.Card:
-                        label = $"<b>카드 · {item.Card.Name}</b>  {meta}{CardView.OwnerName(item.Card.Owner)} · 코스트 {item.Card.Cost} · 지금 {run.OwnedCount(item.Card)}/{item.Card.Copies}장{metaEnd}";
+                        title = $"카드 · {item.Card.Name}";
+                        meta = $"{CardView.OwnerName(item.Card.Owner)} · 코스트 {item.Card.Cost} · 지금 {run.OwnedCount(item.Card)}/{item.Card.Copies}장";
                         desc = OneLine(item.Card.Desc, 110);
                         break;
                     case ShopItemKind.Common:
-                        label = $"<b>공용 카드 · {item.Card.Name}</b>  {meta}코스트 {item.Card.Cost} · 붙일 전투원을 고름{metaEnd}";
+                        title = $"공용 카드 · {item.Card.Name}";
+                        meta = $"코스트 {item.Card.Cost} · 붙일 전투원을 고름";
                         desc = OneLine(item.Card.Desc, 110);
                         break;
                     case ShopItemKind.Equip:
-                        label = $"<b>장비 · {item.Equip.Name}</b>  {meta}{RoleName(item.Equip.Role).Split('·')[0].Trim()}{metaEnd}";
+                        title = $"장비 · {item.Equip.Name}";
+                        meta = RoleName(item.Equip.Role).Split('·')[0].Trim();
                         desc = OneLine((item.Equip.Hp > 0 ? $"체력 +{item.Equip.Hp} · " : "") + item.Equip.Desc, 110);
                         break;
                     case ShopItemKind.Remove:
-                        label = $"<b>카드 1장 제거</b>  {meta}상점마다 1번{metaEnd}";
+                        title = "카드 1장 제거";
+                        meta = "상점마다 1번";
                         desc = "여정 덱에서 고른 카드 1장을 뺌 (이미 받은 강화는 유지)";
                         bg = Color.Lerp(SteamKit.Panel2, SteamKit.Signal, 0.14f);
                         break;
                     default:
-                        label = $"<b>카드 복제</b>  <size={F(15)}><color={MenuKit.WarnHex}>여정에 단 한 번 나오는 상품</color></size>";
+                        title = "카드 복제";
+                        meta = $"<color={MenuKit.WarnHex}>여정에 단 한 번 나오는 상품</color>";
                         desc = "고른 카드 1장을 복제 (원래 장수를 넘길 수 있음 · 필살기 제외)";
                         bg = Color.Lerp(SteamKit.Panel2, SteamKit.Brass, 0.24f);
                         break;
                 }
                 if (blocked != null) desc = $"<color={SteamKit.SignalHex}>{blocked}</color>";
-                var btn = ChoiceButton(col, new Vector2(0, top - i * (rowH + gap)), new Vector2(colW, rowH), i, label, price, desc, blocked == null, bg);
+                Button btn;
+                if (Touch)
+                {
+                    btn = ChoiceTile(listBody, listY, colW - 16f, i, $"<b>{title}</b>", meta, price, desc, blocked == null, bg, out float tileH);
+                    listY += tileH + gap;
+                }
+                else
+                    btn = ChoiceButton(col, new Vector2(0, top - i * (rowH + gap)), new Vector2(colW, rowH), i,
+                        $"<b>{title}</b>  <size={smallF}><color={SteamKit.Ink3Hex}>{meta}</color></size>", price, desc, blocked == null, bg);
                 btn.name = "Item";
                 if (item.Kind == ShopItemKind.Card || item.Kind == ShopItemKind.Common) AddColorStripe(btn, item.Card.Color);
                 btn.onClick.AddListener(() =>
@@ -1095,14 +1377,17 @@ namespace SteamPunkCard.Battle.View
                 });
             }
 
-            var leave = MenuKit.Button(col, "나가기", MenuKit.Kind.Primary, new Vector2(colW, 40f + leaveH / 2f), new Vector2(Touch ? 320f : 280f, leaveH), () =>
+            if (list != null) MenuKit.FinishScroll(list, Mathf.Max(0f, listY - gap));
+
+            var leave = MenuKit.Button(col, "나가기", MenuKit.Kind.Primary, new Vector2(colW, 40f + leaveH / 2f), new Vector2(Touch ? 360f : 280f, leaveH), () =>
             {
                 JourneyShop.Leave(run);
                 CloseModal();
                 Rebuild();
                 Resume();
-            }, new Vector2(1, 0.5f), 24);
+            }, new Vector2(1, 0.5f), Fs(24, TBody));
             leave.name = "Leave";
+            TouchFont(leave, TBody);
         }
 
         /// <summary>카드 고르기 창의 배치: 줄이 많으면 3줄로 나누고, 그래도 화면을 넘으면 칸 높이를 줄임</summary>
@@ -1127,45 +1412,115 @@ namespace SteamPunkCard.Battle.View
             return btn;
         }
 
+        /// <summary>
+        /// 터치용 카드 고르기 줄 (2026-12-13): 한 줄에 카드 하나. 이름 (15pt) + 옆에 작은 글 (11pt) + 아래 설명 두 줄 (12pt).
+        /// 위에서부터 쌓는 목록(MenuKit.Scroll의 body) 안에 놓음
+        /// </summary>
+        static Button CardRow(Transform body, CardDef def, string meta, string info, float y, Vector2 size)
+        {
+            int nameF = UIKit.Pt(TSub), infoF = UIKit.Pt(TCap1), capF = UIKit.MinFont;
+            var btn = UIKit.Btn("Pick", body, $"<b>{def.Name}</b>", SteamKit.Panel2, SteamKit.Ink, nameF);
+            TouchGrow.Skip(btn);
+            MenuKit.Top((RectTransform)btn.transform, 0f, y, size);
+            SteamKit.Skin(btn.GetComponent<Image>(), SteamKit.CardLook(def.Owner), Color.Lerp(SteamKit.Brass, UIKit.CardColorOf(def.Color), 0.55f));
+            AddColorStripe(btn, def.Color);
+            var tt = btn.transform.Find("Text").GetComponent<Text>();
+            tt.alignment = TextAnchor.MiddleLeft;
+            float nameW = Mathf.Min(tt.preferredWidth + 4f, size.x * 0.45f);
+            MenuKit.Top(tt.rectTransform, 30f, 10f, new Vector2(nameW, nameF + 10f));
+            FitLine(tt, infoF);
+            var mt = UIKit.Label("Meta", btn.transform, meta, capF, SteamKit.Ink3, TextAnchor.MiddleLeft);
+            MenuKit.Top(mt.rectTransform, 30f + nameW + 18f, 12f, new Vector2(size.x - 30f - nameW - 18f - 18f, nameF + 10f));
+            FitLine(mt, capF);
+            var dt = UIKit.Label("Desc", btn.transform, info, infoF, SteamKit.Ink2, TextAnchor.UpperLeft);
+            MenuKit.Top(dt.rectTransform, 30f, 10f + nameF + 10f + 2f, new Vector2(size.x - 48f, size.y - (nameF + 22f) - 8f));
+            FitLine(dt, capF);
+            return btn;
+        }
+
+        /// <summary>
+        /// 카드 고르기 창 (상점의 제거 · 복제, 이벤트의 강화 · 획득 · 제거 · 복제). meta = 이름 옆 작은 글, info = 아래 설명, 아래에 [뒤로].
+        /// 컴퓨터: 2~3줄 격자에 다 보임 (PickGrid). 터치: 한 줄에 하나씩 쌓고 넘치면 세로로 밀어 봄 (글자를 11pt 아래로 줄이지 않음)
+        /// </summary>
+        void CardPickPanel(string title, List<CardDef> list, System.Func<CardDef, string> meta, System.Func<CardDef, string> info, System.Action<CardDef> onPick, System.Action onBack)
+        {
+            if (Touch)
+            {
+                const float W = 1600f, RowH = 150f, Gap = 10f, TopH = 116f, BotH = 136f;
+                float listH = Mathf.Max(RowH, list.Count * (RowH + Gap) - Gap);
+                float H = Mathf.Min(1040f, TopH + listH + 12f + BotH);
+                var win = ModalPanel(title, new Vector2(W, H), out modal, "카드 고르기");
+                var scroll = MenuKit.Scroll("Cards", win, new Vector2(30, BotH), new Vector2(W - 60f, H - TopH - BotH), out var body);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var def = list[i];
+                    CardRow(body, def, meta(def), info(def), i * (RowH + Gap), new Vector2(W - 60f - 16f, RowH)).onClick.AddListener(() => { Deselect(); onPick(def); });
+                }
+                MenuKit.FinishScroll(scroll, listH);
+                BackButton(win, W, onBack);
+                return;
+            }
+            PickGrid(list.Count, out int cols, out float cellW, out float cellH, out float w, out float h);
+            var panel = ModalPanel(title, new Vector2(w, h), out modal, "카드 고르기");
+            for (int i = 0; i < list.Count; i++)
+            {
+                var def = list[i];
+                string label = $"<b>{def.Name}</b>  <size=14><color={SteamKit.Ink3Hex}>{meta(def)}</color></size>\n<size=13><color={SteamKit.Ink2Hex}>{info(def)}</color></size>";
+                float x = (w - cols * (cellW + 10f) + 10f) / 2f + (i % cols) * (cellW + 10f);
+                float y = h - 100f - (i / cols) * (cellH + 10f);
+                CardCell(panel, def, label, new Vector2(x, y), new Vector2(cellW, cellH)).onClick.AddListener(() => { Deselect(); onPick(def); });
+            }
+            BackButton(panel, w, onBack);
+        }
+
+        /// <summary>가운데 창 아래 가운데의 [뒤로]. 터치: 높이 104 (누르는 범위 122)</summary>
+        void BackButton(RectTransform panel, float w, System.Action onBack)
+        {
+            var b = MenuKit.Button(panel, "뒤로", MenuKit.Kind.Secondary, new Vector2(w / 2f, Touch ? 72f : 44f), new Vector2(Touch ? 280f : 180f, Touch ? 104f : 48f), onBack,
+                new Vector2(0.5f, 0.5f), Fs(20, TSub));
+            TouchFont(b, TSub);
+        }
+
         /// <summary>전투원 고르기 칸: 얼굴(캐릭터 고리) + 이름 + 한 줄 상태. 테두리는 그 캐릭터의 카드 테두리</summary>
         static Button MemberCell(Transform panel, CharacterDef ch, string state, Vector2 topLeft, Vector2 size)
         {
             Color cc = UIKit.Hex(ch.Rgb);
-            var btn = UIKit.Btn("Member", panel, $"<b>{ch.Name}</b>\n<size={F(15)}>{state}</size>", Color.Lerp(SteamKit.Panel2, cc, 0.3f), SteamKit.Ink, F(20));
+            // 터치: 이름 (15pt)과 상태 (11pt, 두 줄까지)를 따로 놓음. 컴퓨터: 예전처럼 한 글상자에 두 줄
+            var btn = UIKit.Btn("Member", panel, Touch ? $"<b>{ch.Name}</b>" : $"<b>{ch.Name}</b>\n<size=15>{state}</size>", Color.Lerp(SteamKit.Panel2, cc, 0.3f), SteamKit.Ink, Fs(20, TSub));
             TouchGrow.Skip(btn);
             SteamKit.Skin(btn.GetComponent<Image>(), SteamKit.CardLook(ch.Id), Color.Lerp(SteamKit.Brass, cc, 0.5f));
             UIKit.Place((RectTransform)btn.transform, topLeft, size, new Vector2(0, 1));
-            float face = 62f;
+            float face = Touch ? 72f : 62f;
             Face(btn.transform, ch, face, new Vector2(size.x / 2f, size.y - 16f - face * 0.64f));
             var t = btn.transform.Find("Text").GetComponent<Text>();
             t.alignment = TextAnchor.UpperCenter;
             float top = 16f + face * 1.28f + 6f;
-            UIKit.Place(t.rectTransform, new Vector2(8, size.y - top), new Vector2(size.x - 16f, size.y - top - 8f), new Vector2(0, 1));
+            if (Touch)
+            {
+                int nameF = UIKit.Pt(TSub), capF = UIKit.MinFont;
+                t.alignment = TextAnchor.MiddleCenter;
+                UIKit.Place(t.rectTransform, new Vector2(8, size.y - top), new Vector2(size.x - 16f, nameF + 10f), new Vector2(0, 1));
+                FitLine(t, UIKit.Pt(TCap1));
+                var st = UIKit.Label("State", btn.transform, state, capF, SteamKit.Ink, TextAnchor.UpperCenter);
+                UIKit.Place(st.rectTransform, new Vector2(8, size.y - top - (nameF + 10f) - 2f), new Vector2(size.x - 16f, capF * 2 + 10f), new Vector2(0, 1));
+                FitLine(st, capF);
+            }
+            else UIKit.Place(t.rectTransform, new Vector2(8, size.y - top), new Vector2(size.x - 16f, size.y - top - 8f), new Vector2(0, 1));
             return btn;
         }
 
-        static float MemberCellH => Touch ? 196f : 174f;
+        static float MemberCellH => Touch ? 248f : 174f;
+        static float MemberCellW => Touch ? 380f : 240f;
 
         /// <summary>제거 · 복제할 덱의 카드 고르기</summary>
         void OpenShopPicker(MapNode n, ShopItem item)
         {
             CloseModal();
             var list = JourneyShop.PickCandidates(run, item);
-            PickGrid(list.Count, out int cols, out float cellW, out float cellH, out float w, out float h);
             bool remove = item.Kind == ShopItemKind.Remove;
-            var panel = ModalPanel(remove ? "상점 · 뺄 카드를 고르세요" : "상점 · 복제할 카드를 고르세요", new Vector2(w, h), out modal, "카드 고르기");
-            for (int i = 0; i < list.Count; i++)
-            {
-                var def = list[i];
-                int now = run.OwnedCount(def);
-                string label = $"<b>{def.Name}</b>  <size=14><color={SteamKit.Ink3Hex}>{CardView.OwnerName(def.Owner)} · 코스트 {def.Cost} · 지금 {now}장 → {now + (remove ? -1 : 1)}장</color></size>\n" +
-                               $"<size=13><color={SteamKit.Ink2Hex}>{OneLine(def.Desc, 86)}</color></size>";
-                float x = (w - cols * (cellW + 10f) + 10f) / 2f + (i % cols) * (cellW + 10f);
-                float y = h - 100f - (i / cols) * (cellH + 10f);
-                var btn = CardCell(panel, def, label, new Vector2(x, y), new Vector2(cellW, cellH));
-                btn.onClick.AddListener(() => { Deselect(); ShopBuy(n, item, def); });
-            }
-            MenuKit.Button(panel, "뒤로", MenuKit.Kind.Secondary, new Vector2(w / 2f, 44), new Vector2(180, 48), () => OpenShop(n), new Vector2(0.5f, 0.5f));
+            CardPickPanel(remove ? "상점 · 뺄 카드를 고르세요" : "상점 · 복제할 카드를 고르세요", list,
+                def => { int now = run.OwnedCount(def); return $"{CardView.OwnerName(def.Owner)} · 코스트 {def.Cost} · 지금 {now}장 → {now + (remove ? -1 : 1)}장"; },
+                def => OneLine(def.Desc, 86), def => ShopBuy(n, item, def), () => OpenShop(n));
         }
 
         /// <summary>공용 카드를 붙일 전투원 고르기</summary>
@@ -1173,22 +1528,24 @@ namespace SteamPunkCard.Battle.View
         {
             CloseModal();
             var list = run.ActiveParty();
-            float cellW = 240f, cellH = MemberCellH;
-            float w = Mathf.Max(960f, list.Count * (cellW + 10f) + 50f), h = 200f + cellH;
+            float cellW = MemberCellW, cellH = MemberCellH;
+            // 터치: 제목 116 + 안내 두 줄 80 + 칸 + [뒤로] 136
+            float w = Mathf.Max(960f, list.Count * (cellW + 10f) + 50f), h = Touch ? 116f + 80f + cellH + 16f + 136f : 200f + cellH;
             var panel = ModalPanel($"상점 · {item.Card.Name}을(를) 받을 전투원", new Vector2(w, h), out modal, "전투원 고르기");
-            var sub = UIKit.Label("Sub", panel, "고른 전투원의 카드가 돼요. 그 전투원이 쓰러지면 낼 수 없고, 피해 · 기여도 · 장비 효과도 그 전투원 기준이에요.", 16, SteamKit.Ink3);
-            UIKit.Place(sub.rectTransform, new Vector2(w / 2, h - 84), new Vector2(w - 60, 24));
-            FitLine(sub, 12);
+            var sub = UIKit.Label("Sub", panel, "고른 전투원의 카드가 돼요. 그 전투원이 쓰러지면 낼 수 없고, 피해 · 기여도 · 장비 효과도 그 전투원 기준이에요.", Fs(16, TCap2), SteamKit.Ink3);
+            if (Touch) UIKit.Place(sub.rectTransform, new Vector2(w / 2, h - 116f - 38f), new Vector2(w - 80, 72));
+            else UIKit.Place(sub.rectTransform, new Vector2(w / 2, h - 84), new Vector2(w - 60, 24));
+            FitLine(sub, Touch ? UIKit.MinFont : 12);
             for (int i = 0; i < list.Count; i++)
             {
                 var ch = list[i];
                 int has = run.CommonCards.Count(e => e.Owner == ch.Id);
                 float x = (w - list.Count * (cellW + 10f) + 10f) / 2f + i * (cellW + 10f);
-                var btn = MemberCell(panel, ch, $"공용 카드 {has}장", new Vector2(x, h - 108f), new Vector2(cellW, cellH));
+                var btn = MemberCell(panel, ch, $"공용 카드 {has}장", new Vector2(x, Touch ? h - 196f : h - 108f), new Vector2(cellW, cellH));
                 var member = ch;
                 btn.onClick.AddListener(() => { Deselect(); ShopBuy(n, item, null, member); });
             }
-            MenuKit.Button(panel, "뒤로", MenuKit.Kind.Secondary, new Vector2(w / 2f, 44), new Vector2(180, 48), () => OpenShop(n), new Vector2(0.5f, 0.5f));
+            BackButton(panel, w, () => OpenShop(n));
         }
 
         void ShopBuy(MapNode n, ShopItem item, CardDef pick, CharacterDef member = null)
@@ -1218,14 +1575,20 @@ namespace SteamPunkCard.Battle.View
             var ev = JourneyEvents.Get(n.EventId);
             if (ev == null) { map.Clear(); Rebuild(); return; }
             CloseModal();
-            float colW = Touch ? 720f : 620f;
+            float colW = Touch ? 860f : 620f;
             string place = n.Kind == NodeKind.Workshop ? "정비소" : "이벤트";
             var col = Scene(EventArtKey(n.EventId), n.Kind, $"{map.Act}막 · {n.Layer + 1}층 · {place}", ev.Title, ev.Text, colW); // 삽화 (2026-12-06, 없으면 큰 메달)
-            Label((RectTransform)col, "하나를 고르세요", F(16), new Vector2(4, 948), new Vector2(colW - 8f, F(16) + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
+            int headF = Fs(16, TCap2);
+            Label((RectTransform)col, "하나를 고르세요", headF, new Vector2(4, 948), new Vector2(colW - 8f, headF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
 
             int count = Mathf.Max(1, ev.Options.Count);
             float gap = 12f, top = 924f, bottom = 48f;
-            float oh = Mathf.Min(Touch ? 136f : 116f, (top - bottom - gap * (count - 1)) / count);
+            float oh = Mathf.Min(116f, (top - bottom - gap * (count - 1)) / count);
+            // 터치: 선택지마다 글이 들어가는 만큼 높은 칸 (최소 122)을 위에서부터 쌓음. 넘치면 세로로 밀어 봄
+            ScrollRect list = null;
+            RectTransform listBody = null;
+            float listY = 0f;
+            if (Touch) list = MenuKit.Scroll("Options", col, new Vector2(0, bottom), new Vector2(colW, top - bottom), out listBody);
             for (int i = 0; i < ev.Options.Count; i++)
             {
                 var opt = ev.Options[i];
@@ -1233,7 +1596,14 @@ namespace SteamPunkCard.Battle.View
                 string desc = blocked != null ? $"{opt.Desc}\n<color={SteamKit.SignalHex}>{blocked}</color>"
                     : JourneyEvents.IsDivineNow(run, opt) ? $"<color=#FF8CF0>{JourneyEvents.DescOf(run, opt)}</color>"
                     : opt.Desc;
-                var btn = ChoiceButton(col, new Vector2(0, top - i * (oh + gap)), new Vector2(colW, oh), i, $"<b>{opt.Label}</b>", opt.Cost > 0 ? $"톱니 {opt.Cost}" : null, desc, blocked == null);
+                string cost = opt.Cost > 0 ? $"톱니 {opt.Cost}" : null;
+                Button btn;
+                if (Touch)
+                {
+                    btn = ChoiceTile(listBody, listY, colW - 16f, i, $"<b>{opt.Label}</b>", null, cost, desc, blocked == null, null, out float tileH);
+                    listY += tileH + gap;
+                }
+                else btn = ChoiceButton(col, new Vector2(0, top - i * (oh + gap)), new Vector2(colW, oh), i, $"<b>{opt.Label}</b>", cost, desc, blocked == null);
                 btn.name = "Option";
                 btn.onClick.AddListener(() =>
                 {
@@ -1242,6 +1612,7 @@ namespace SteamPunkCard.Battle.View
                     else OpenPicker(n, ev, opt);
                 });
             }
+            if (list != null) MenuKit.FinishScroll(list, Mathf.Max(0f, listY - gap));
         }
 
         /// <summary>선택지에 딸린 고르기 (강화할 카드 · 얻을 카드 · 전투원)</summary>
@@ -1250,17 +1621,6 @@ namespace SteamPunkCard.Battle.View
             CloseModal();
             var list = JourneyEvents.Candidates(run, opt.Pick);
             bool cards = opt.Pick == EventPick.EpiphanyCard || opt.Pick == EventPick.CollectCard || opt.Pick == EventPick.RemoveCard || opt.Pick == EventPick.DuplicateCard;
-            int cols;
-            float cellW, cellH, w, h;
-            if (cards) PickGrid(list.Count, out cols, out cellW, out cellH, out w, out h);
-            else
-            {
-                cols = Mathf.Max(1, list.Count);
-                cellW = 240f;
-                cellH = MemberCellH;
-                w = Mathf.Max(760f, cols * (cellW + 10f) + 50f);
-                h = 190f + cellH + 10f;
-            }
             bool divineMember = opt.Pick == EventPick.EpiphanyMember && JourneyEvents.EpiCardDivine(run); // 전부 강화됨 → 무작위 초강화
             bool divine = opt.Pick == EventPick.EpiphanyCard && JourneyEvents.EpiCardDivine(run); // 전부 강화됨 → 초강화
             string title = divine ? "초강화할 카드를 고르세요"
@@ -1271,40 +1631,38 @@ namespace SteamPunkCard.Battle.View
                 : opt.Pick == EventPick.DuplicateCard ? "복제할 카드를 고르세요"
                 : opt.Pick == EventPick.ReviveMember ? "복귀시킬 전투원을 고르세요"
                 : opt.Pick == EventPick.CommonMember ? "공용 카드를 받을 전투원을 고르세요" : "전투원을 고르세요";
-            var panel = ModalPanel($"{ev.Title} · {title}", new Vector2(w, h), out modal, cards ? "카드 고르기" : "전투원 고르기");
-
-            for (int i = 0; i < list.Count; i++)
+            if (cards)
             {
-                object item = list[i];
-                float x = (w - cols * (cellW + 10f) + 10f) / 2f + (i % cols) * (cellW + 10f);
-                float y = h - 100f - (i / cols) * (cellH + 10f);
-                Button btn;
-                if (item is CardDef def)
-                {
-                    string info = divine
-                        ? "초강화 (종류는 다음 전투 시작 때 고름) · 강화 효과: " + (string.IsNullOrEmpty(def.DescEpiphany) ? def.Desc : def.DescEpiphany)
-                        : opt.Pick == EventPick.EpiphanyCard
-                        ? "강화 후: " + (string.IsNullOrEmpty(def.DescEpiphany) ? def.Desc : def.DescEpiphany)
-                        : opt.Pick == EventPick.RemoveCard ? $"지금 {run.OwnedCount(def)}장 → {run.OwnedCount(def) - 1}장 · {def.Desc}"
-                        : opt.Pick == EventPick.DuplicateCard ? $"지금 {run.OwnedCount(def)}장 → {run.OwnedCount(def) + 1}장 · {def.Desc}"
-                        : $"지금 {run.OwnedCount(def)}/{def.Copies}장 · {def.Desc}";
-                    string label = $"<b>{def.Name}</b>  <size=14><color={SteamKit.Ink3Hex}>{CardView.OwnerName(def.Owner)} · 코스트 {def.Cost}</color></size>\n<size=13><color={SteamKit.Ink2Hex}>{OneLine(info, 86)}</color></size>";
-                    btn = CardCell(panel, def, label, new Vector2(x, y), new Vector2(cellW, cellH));
-                }
-                else
-                {
-                    var ch = (CharacterDef)item;
-                    string state = opt.Pick == EventPick.ReviveMember
-                        ? $"복귀 시 체력 {Mathf.Max(1, Mathf.CeilToInt(run.MaxHpOf(ch) * RunState.ReviveHpRatio))}/{run.MaxHpOf(ch)}"
-                        : opt.Pick == EventPick.CommonMember ? $"공용 카드 {run.CommonCards.Count(e => e.Owner == ch.Id)}장"
-                        : divineMember ? $"초강화할 수 있는 카드 {JourneyEvents.ActiveDivineCandidates(run, ch.Id).Count}종"
-                        : $"강화할 수 있는 카드 {run.EpiphanyCandidates(ch.Id).Count}종";
-                    btn = MemberCell(panel, ch, state, new Vector2(x, y), new Vector2(cellW, cellH));
-                }
-                btn.onClick.AddListener(() => { Deselect(); Resolve(ev, opt, item); });
+                string Info(CardDef def) => divine
+                    ? "초강화 (종류는 다음 전투 시작 때 고름) · 강화 효과: " + (string.IsNullOrEmpty(def.DescEpiphany) ? def.Desc : def.DescEpiphany)
+                    : opt.Pick == EventPick.EpiphanyCard
+                    ? "강화 후: " + (string.IsNullOrEmpty(def.DescEpiphany) ? def.Desc : def.DescEpiphany)
+                    : opt.Pick == EventPick.RemoveCard ? $"지금 {run.OwnedCount(def)}장 → {run.OwnedCount(def) - 1}장 · {def.Desc}"
+                    : opt.Pick == EventPick.DuplicateCard ? $"지금 {run.OwnedCount(def)}장 → {run.OwnedCount(def) + 1}장 · {def.Desc}"
+                    : $"지금 {run.OwnedCount(def)}/{def.Copies}장 · {def.Desc}";
+                CardPickPanel($"{ev.Title} · {title}", list.OfType<CardDef>().ToList(), def => $"{CardView.OwnerName(def.Owner)} · 코스트 {def.Cost}", def => OneLine(Info(def), 86),
+                    def => Resolve(ev, opt, def), () => OpenEvent(n));
+                return;
             }
 
-            MenuKit.Button(panel, "뒤로", MenuKit.Kind.Secondary, new Vector2(w / 2f, 44), new Vector2(180, 48), () => OpenEvent(n), new Vector2(0.5f, 0.5f));
+            // 전투원 고르기: 한 줄로 늘어놓음. 터치: 제목 116 + 칸 + [뒤로] 136
+            int cols = Mathf.Max(1, list.Count);
+            float cellW = MemberCellW, cellH = MemberCellH;
+            float w = Mathf.Max(760f, cols * (cellW + 10f) + 50f), h = Touch ? 116f + cellH + 16f + 136f : 190f + cellH + 10f;
+            var panel = ModalPanel($"{ev.Title} · {title}", new Vector2(w, h), out modal, "전투원 고르기");
+            for (int i = 0; i < list.Count; i++)
+            {
+                var ch = (CharacterDef)list[i];
+                float x = (w - cols * (cellW + 10f) + 10f) / 2f + i * (cellW + 10f);
+                string state = opt.Pick == EventPick.ReviveMember
+                    ? $"복귀 시 체력 {Mathf.Max(1, Mathf.CeilToInt(run.MaxHpOf(ch) * RunState.ReviveHpRatio))}/{run.MaxHpOf(ch)}"
+                    : opt.Pick == EventPick.CommonMember ? $"공용 카드 {run.CommonCards.Count(e => e.Owner == ch.Id)}장"
+                    : divineMember ? $"초강화할 수 있는 카드 {JourneyEvents.ActiveDivineCandidates(run, ch.Id).Count}종"
+                    : $"강화할 수 있는 카드 {run.EpiphanyCandidates(ch.Id).Count}종";
+                var btn = MemberCell(panel, ch, state, new Vector2(x, Touch ? h - 116f : h - 100f), new Vector2(cellW, cellH));
+                btn.onClick.AddListener(() => { Deselect(); Resolve(ev, opt, ch); });
+            }
+            BackButton(panel, w, () => OpenEvent(n));
         }
 
         void Resolve(EventDef ev, EventOption opt, object pick)
@@ -1313,11 +1671,20 @@ namespace SteamPunkCard.Battle.View
             if (result == null) { Toast("지금은 고를 수 없어요", MenuKit.Warn); return; }
             CloseModal();
             Rebuild();
-            var panel = ModalPanel(ev.Title, new Vector2(900, 340), out modal, "결과");
-            var text = UIKit.Label("Result", panel, $"<b>{opt.Label}</b>\n\n<color={SteamKit.BrassHex}>{result}</color>", 24, SteamKit.Ink, TextAnchor.MiddleCenter);
-            UIKit.Place(text.rectTransform, new Vector2(450, 185), new Vector2(820, 140));
-            var ok = MenuKit.Button(panel, "확인", MenuKit.Kind.Primary, new Vector2(450, 58), new Vector2(240, 60), () => { CloseModal(); Resume(); }, new Vector2(0.5f, 0.5f), 22);
+            // 터치: 글자 13pt (길면 11pt까지), 창과 [확인]을 키움
+            float pw = Touch ? 1200f : 900f, ph = Touch ? 540f : 340f;
+            var panel = ModalPanel(ev.Title, new Vector2(pw, ph), out modal, "결과");
+            var text = UIKit.Label("Result", panel, $"<b>{opt.Label}</b>\n\n<color={SteamKit.BrassHex}>{result}</color>", Fs(24, TFoot), SteamKit.Ink, TextAnchor.MiddleCenter);
+            if (Touch)
+            {
+                UIKit.Place(text.rectTransform, new Vector2(pw / 2f, 290), new Vector2(pw - 100f, 250));
+                FitLine(text, UIKit.MinFont);
+            }
+            else UIKit.Place(text.rectTransform, new Vector2(450, 185), new Vector2(820, 140));
+            var ok = MenuKit.Button(panel, "확인", MenuKit.Kind.Primary, new Vector2(pw / 2f, Touch ? 86f : 58f), new Vector2(Touch ? 320f : 240f, Touch ? 112f : 60f), () => { CloseModal(); Resume(); },
+                new Vector2(0.5f, 0.5f), Fs(22, TBody));
             ok.name = "Ok";
+            TouchFont(ok, TBody);
         }
 
         // ───────────────────────────── 장비 획득 ─────────────────────────────
@@ -1327,30 +1694,40 @@ namespace SteamPunkCard.Battle.View
             var loot = run.PendingLoot;
             if (loot == null) return;
             CloseModal();
-            const float W = 1340f, RowPitch = 152f, RowH = 140f;
-            float H = Mathf.Max(700f, 110f + run.Party.Count * RowPitch + 30f);
+            // 터치 (2026-12-13): 글자가 11pt 이상이라 창을 넓히고 줄을 높임. 배치는 같음: 왼쪽 = 얻은 장비 · 안내 · [추출], 오른쪽 = 전투원마다 이름 줄 + 장비 3칸.
+            // 터치의 찬 장비 칸은 이름 · "교체" · 효과(두 줄)를 따로 놓음 (한 글상자에 크기를 섞어 넣으면 11pt 아래로 줄어듦)
+            bool t = Touch;
+            float W = t ? 1760f : 1340f, RowPitch = t ? 206f : 152f, RowH = t ? 196f : 140f, topH = t ? 126f : 110f;
+            float leftW = t ? 520f : 430f, cardH = t ? 440f : 330f, rowX = 40f + leftW + 30f, rowW = W - rowX - 40f, cw = leftW - 50f;
+            float H = Mathf.Max(t ? 960f : 700f, topH + run.Party.Count * RowPitch + (t ? 20f : 30f));
+            int capF = Fs(16, TCap2), smallF = Fs(15, TCap2);
             var panel = ModalPanel("장비 획득 · 누구에게 장착할까요?", new Vector2(W, H), out modal, "장비 획득");
 
             // 왼쪽: 얻은 장비
             var card = SteamKit.Frame("Item", panel, SteamKit.PanelLook("장비 명판"), SteamKit.Soot, SteamKit.BrassHi);
-            UIKit.Place(card.rectTransform, new Vector2(40, H - 110), new Vector2(430, 330), new Vector2(0, 1));
-            var name = UIKit.Label("Name", card.transform, loot.Name, 30, SteamKit.BrassHi, TextAnchor.UpperLeft, FontStyle.Bold);
+            UIKit.Place(card.rectTransform, new Vector2(40, H - topH), new Vector2(leftW, cardH), new Vector2(0, 1));
+            var name = UIKit.Label("Name", card.transform, loot.Name, Fs(30, TBody), SteamKit.BrassHi, TextAnchor.UpperLeft, FontStyle.Bold);
             name.font = UIKit.TitleFont;
-            UIKit.Place(name.rectTransform, new Vector2(26, 304), new Vector2(380, 40), new Vector2(0, 1));
-            FitLine(name, 20);
-            var role = UIKit.Label("Role", card.transform, RoleName(loot.Role), 16, SteamKit.Ink3, TextAnchor.UpperLeft);
-            UIKit.Place(role.rectTransform, new Vector2(26, 260), new Vector2(380, 24), new Vector2(0, 1));
+            UIKit.Place(name.rectTransform, new Vector2(26, cardH - 26f), new Vector2(cw, t ? 62f : 40f), new Vector2(0, 1));
+            FitLine(name, t ? UIKit.Pt(TCap1) : 20);
+            var role = UIKit.Label("Role", card.transform, RoleName(loot.Role), capF, SteamKit.Ink3, TextAnchor.UpperLeft);
+            UIKit.Place(role.rectTransform, new Vector2(26, cardH - (t ? 94f : 70f)), new Vector2(cw, t ? 72f : 24f), new Vector2(0, 1));
+            string wearer = t ? $"<color={SteamKit.Ink3Hex}>(착용자)</color>" : $"<size=15><color={SteamKit.Ink3Hex}>(착용자)</color></size>";
+            int statF = Fs(22, TFoot);
             var stat = UIKit.Label("Stat", card.transform,
-                (loot.Hp > 0 ? $"<color={SteamKit.CopperHex}>체력 +{loot.Hp}</color>  <size=15><color={SteamKit.Ink3Hex}>(착용자)</color></size>\n\n" : "") + $"<b>{loot.Desc}</b>",
-                22, SteamKit.Ink, TextAnchor.UpperLeft);
-            UIKit.Place(stat.rectTransform, new Vector2(26, 220), new Vector2(380, 196), new Vector2(0, 1));
+                (loot.Hp > 0 ? $"<color={SteamKit.CopperHex}>체력 +{loot.Hp}</color>  {wearer}\n\n" : "") + $"<b>{loot.Desc}</b>",
+                statF, SteamKit.Ink, TextAnchor.UpperLeft);
+            float statTop = t ? 172f : 110f;
+            UIKit.Place(stat.rectTransform, new Vector2(26, cardH - statTop), new Vector2(cw, cardH - statTop - 24f), new Vector2(0, 1));
             stat.resizeTextForBestFit = true;
-            stat.resizeTextMinSize = 15;
-            stat.resizeTextMaxSize = 22;
+            stat.resizeTextMinSize = t ? UIKit.MinFont + 1 : 15;
+            stat.resizeTextMaxSize = statF;
             var hint = UIKit.Label("Hint", panel,
                 "빈 칸을 누르면 장착해요. 이미 낀 장비를 누르면 그 장비와 교체하고, 빼낸 장비는 추출돼요.\n파티 효과는 착용자가 전투에서 쓰러지면 끊겨요.",
-                16, SteamKit.Ink3, TextAnchor.UpperLeft);
-            UIKit.Place(hint.rectTransform, new Vector2(40, H - 456), new Vector2(430, 136), new Vector2(0, 1));
+                capF, SteamKit.Ink3, TextAnchor.UpperLeft);
+            float hintTop = H - topH - cardH - (t ? 14f : 16f), extractH = t ? 112f : 60f;
+            UIKit.Place(hint.rectTransform, new Vector2(40, hintTop), new Vector2(leftW, t ? hintTop - 40f - extractH - 12f : 136f), new Vector2(0, 1));
+            if (t) FitLine(hint, capF);
             // 이미 낀 장비 칸에 마우스를 올리면 안내 문구 자리에 빠지게 될 장비의 전체 효과 (2026-11-30)
             string hintText = hint.text;
             System.Action<EquipDef, CharacterDef> showSwap = (q, who) =>
@@ -1360,8 +1737,9 @@ namespace SteamPunkCard.Battle.View
                     : $"<color={SteamKit.SignalHex}><b>교체하면 빠지는 장비</b></color>  <color={SteamKit.Ink3Hex}>{who.Name}</color>\n<color=#EFE6D6><b>{q.Name}</b> · {run.EquipText(q)}</color>";
             };
 
-            var extract = UIKit.Btn("Extract", panel, $"추출  <color={SteamKit.BrassHex}>톱니 +{Equipment.ExtractValue}</color>", MenuKit.Surface2, MenuKit.Danger, 22);
-            UIKit.Place((RectTransform)extract.transform, new Vector2(40, 40), new Vector2(430, 60), Vector2.zero);
+            var extract = UIKit.Btn("Extract", panel, $"추출  <color={SteamKit.BrassHex}>톱니 +{Equipment.ExtractValue}</color>", MenuKit.Surface2, MenuKit.Danger, Fs(22, TSub));
+            UIKit.Place((RectTransform)extract.transform, new Vector2(40, 40), new Vector2(leftW, extractH), Vector2.zero);
+            TouchFont(extract, TSub);
             extract.onClick.AddListener(() =>
             {
                 Deselect();
@@ -1378,33 +1756,52 @@ namespace SteamPunkCard.Battle.View
             for (int i = 0; i < run.Party.Count; i++)
             {
                 var ch = run.Party[i];
-                float top = H - 110f - i * RowPitch;
+                float top = H - topH - i * RowPitch;
                 bool excluded = run.IsExcluded(ch);
                 var row = SteamKit.Frame("Row", panel, SteamKit.PanelLook("장착 줄"), ch == best ? Color.Lerp(SteamKit.Soot, SteamKit.Brass, 0.14f) : A(SteamKit.Soot, 0.7f),
                     ch == best ? SteamKit.BrassHi : A(SteamKit.Brass, 0.35f));
-                UIKit.Place(row.rectTransform, new Vector2(500, top), new Vector2(800, RowH), new Vector2(0, 1));
-                Face(row.transform, ch, 34, new Vector2(20 + 23, RowH - 26), excluded);
+                UIKit.Place(row.rectTransform, new Vector2(rowX, top), new Vector2(rowW, RowH), new Vector2(0, 1));
+                float headY = RowH - (t ? 32f : 26f);
+                Face(row.transform, ch, t ? 44 : 34, new Vector2(t ? 50 : 43, headY), excluded);
                 string hex = ColorUtility.ToHtmlStringRGB(UIKit.Hex(ch.Rgb));
                 string star = ch.Id == run.LeaderId ? $"<color={SteamKit.BrassHex}>★</color> " : "";
+                int whoF = Fs(21, TFoot);
                 var who = UIKit.Label("Who", row.transform,
-                    $"{star}<color=#{hex}><b>{ch.Name}</b></color>   <size=15><color={SteamKit.Ink3Hex}>" +
+                    $"{star}<color=#{hex}><b>{ch.Name}</b></color>   <size={smallF}><color={SteamKit.Ink3Hex}>" +
                     (excluded ? "파티에서 제외 (복귀하면 적용)" : $"체력 {run.StartHp(ch)}/{run.MaxHpOf(ch)}") + "</color></size>" +
-                    (ch == best ? $"   <size=15><color={MenuKit.WarnHex}><b>추천</b></color></size>" : ""),
-                    21, SteamKit.Ink, TextAnchor.MiddleLeft);
-                UIKit.Place(who.rectTransform, new Vector2(76, RowH - 26), new Vector2(700, 30), new Vector2(0, 0.5f));
+                    (ch == best ? $"   <size={smallF}><color={MenuKit.WarnHex}><b>추천</b></color></size>" : ""),
+                    whoF, SteamKit.Ink, TextAnchor.MiddleLeft);
+                UIKit.Place(who.rectTransform, new Vector2(t ? 92 : 76, headY), new Vector2(rowW - (t ? 112f : 100f), whoF + (t ? 10 : 9)), new Vector2(0, 0.5f));
 
                 var equips = run.EquipsOf(ch.Id);
+                float slotGap = 10f, slotW = t ? (rowW - 40f - (Equipment.Slots - 1) * slotGap) / Equipment.Slots : 246f, slotH = t ? 124f : 80f;
                 for (int s = 0; s < Equipment.Slots; s++)
                 {
                     bool filled = s < equips.Count;
                     bool firstEmpty = s == equips.Count;
                     // 2026-11-30 사용자 요청: 이미 낀 장비는 이름 아래에 효과도 보여 줌 (교체할 때 무엇이 빠지는지 알 수 있게)
-                    string label = filled ? $"<b>{equips[s].Name}</b>  <size=12><color={SteamKit.SignalHex}>교체</color></size>\n<size=13><color={SteamKit.Ink2Hex}>{run.EquipText(equips[s], brief: true)}</color></size>"
+                    string label = filled ? (t ? "" : $"<b>{equips[s].Name}</b>  <size=12><color={SteamKit.SignalHex}>교체</color></size>\n<size=13><color={SteamKit.Ink2Hex}>{run.EquipText(equips[s], brief: true)}</color></size>")
                         : firstEmpty ? $"<color={SteamKit.CopperHex}><b>여기에 장착</b></color>" : $"<color={SteamKit.Ink3Hex}>빈 칸</color>";
                     var btn = UIKit.Btn("Slot", row.transform, label, filled ? MenuKit.Surface3 : firstEmpty ? Color.Lerp(SteamKit.Soot, SteamKit.Copper, 0.26f) : SteamKit.Soot, SteamKit.Ink, filled ? 16 : 17);
-                    UIKit.Place((RectTransform)btn.transform, new Vector2(20 + s * 256, 10), new Vector2(246, 80), Vector2.zero);
+                    UIKit.Place((RectTransform)btn.transform, new Vector2(20 + s * (slotW + slotGap), 10), new Vector2(slotW, slotH), Vector2.zero);
                     // 칸마다 다른 테두리 (전투원 × 칸). 찬 칸 = 황동 선, 장착할 칸 = 산화 구리 선, 아직 못 쓰는 칸 = 흐린 선
                     SteamKit.Skin(btn.GetComponent<Image>(), TileLook(i * Equipment.Slots + s), filled ? A(SteamKit.Brass, 0.85f) : firstEmpty ? SteamKit.CopperHi : A(SteamKit.Ink, 0.14f));
+                    if (t)
+                    {
+                        TouchFont(btn, firstEmpty ? TFoot : TCap1);
+                        if (filled)
+                        {
+                            int eqF = UIKit.Pt(TCap1);
+                            var swap = UIKit.Label("Swap", btn.transform, $"<color={SteamKit.SignalHex}>교체</color>", capF, SteamKit.Ink, TextAnchor.MiddleRight);
+                            UIKit.Place(swap.rectTransform, new Vector2(slotW - 14f, slotH - 8f), new Vector2(66, eqF + 8), new Vector2(1, 1));
+                            var en = UIKit.Label("Name", btn.transform, equips[s].Name, eqF, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+                            UIKit.Place(en.rectTransform, new Vector2(14, slotH - 8f), new Vector2(slotW - 28f - 72f, eqF + 8), new Vector2(0, 1));
+                            FitLine(en, capF);
+                            var ef = UIKit.Label("Effect", btn.transform, run.EquipText(equips[s], brief: true), capF, SteamKit.Ink2, TextAnchor.UpperLeft);
+                            UIKit.Place(ef.rectTransform, new Vector2(14, slotH - 8f - (eqF + 8) - 2f), new Vector2(slotW - 28f, 68), new Vector2(0, 1));
+                            FitLine(ef, capF);
+                        }
+                    }
                     if (filled)
                     {
                         var lt = btn.GetComponentInChildren<Text>();
@@ -1480,11 +1877,37 @@ namespace SteamPunkCard.Battle.View
             root = dim.gameObject;
             var panel = SteamKit.Frame("Panel", dim.transform, SteamKit.PanelLook("창:" + (look ?? title)), SteamKit.Panel, SteamKit.Brass);
             UIKit.Place(panel.rectTransform, new Vector2(960, 540), size);
-            var tt = UIKit.Label("Title", panel.transform, title, 30, SteamKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            // 터치: 제목 20pt (길면 12pt까지 줄어듦), 제목 칸 높이 116 (내용은 창 위에서 116 아래부터)
+            var tt = UIKit.Label("Title", panel.transform, title, Fs(30, T3), SteamKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             tt.font = UIKit.TitleFont;
-            UIKit.Place(tt.rectTransform, new Vector2(size.x / 2, size.y - 46), new Vector2(size.x - 60, 44));
-            FitLine(tt, 20);
+            UIKit.Place(tt.rectTransform, new Vector2(size.x / 2, size.y - (Touch ? 60f : 46f)), new Vector2(size.x - 60, Touch ? 76f : 44f));
+            FitLine(tt, Touch ? UIKit.Pt(TCap1) : 20);
             return panel.rectTransform;
+        }
+
+        /// <summary>
+        /// 터치: 버튼 글자 크기를 여기서 정함 (TouchGrow가 다시 키우지 않게 떼고, 상자보다 길면 min 단계까지만 줄어듦) + 누르는 범위를 122 (44pt)까지 넓힘.
+        /// 자리 · 크기를 잡은 뒤에 부름. 컴퓨터는 그대로
+        /// </summary>
+        static Button TouchFont(Button b, UIKit.TypeStyle style, UIKit.TypeStyle min = TCap2)
+        {
+            if (!Touch || b == null) return b;
+            TouchGrow.Skip(b);
+            var tr = b.transform.Find("Text");
+            var t = tr != null ? tr.GetComponent<Text>() : null;
+            if (t != null)
+            {
+                t.fontSize = UIKit.Pt(style);
+                FitLine(t, UIKit.Pt(min));
+            }
+            var g = b.GetComponent<Graphic>();
+            if (g != null)
+            {
+                var size = ((RectTransform)b.transform).sizeDelta;
+                float px = Mathf.Max(6f, (UIKit.MinTouch - size.x) * 0.5f), py = Mathf.Max(6f, (UIKit.MinTouch - size.y) * 0.5f);
+                g.raycastPadding = new Vector4(-px, -py, -px, -py);
+            }
+            return b;
         }
 
         void CloseModal()
@@ -1516,6 +1939,18 @@ namespace SteamPunkCard.Battle.View
         /// <summary>한 줄 글자: 상자보다 길면 min 크기까지 줄어듦 (넘치거나 잘리지 않게)</summary>
         static void FitLine(Text t, int min)
         {
+            if (Touch)
+            {
+                // 상자에 맞춰 줄어드는 글자는 화면 픽셀 단위로 내림돼서 (1600px 화면 점검에서 2~3%) 정한 크기보다 조금 작게 그려짐 →
+                // 11pt(30)에 걸친 글자는 줄이지 않고 (줄바꿈 · 넘치면 잘림), 줄어드는 글자도 31 아래로는 안 내려가게
+                if (t.fontSize <= UIKit.MinFont + 1)
+                {
+                    t.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    t.verticalOverflow = VerticalWrapMode.Truncate;
+                    return;
+                }
+                min = Mathf.Max(min, UIKit.MinFont + 1);
+            }
             t.resizeTextForBestFit = true;
             t.resizeTextMaxSize = t.fontSize;
             t.resizeTextMinSize = Mathf.Min(min, t.fontSize);
@@ -1579,8 +2014,10 @@ namespace SteamPunkCard.Battle.View
         IEnumerator ToastRoutine(string msg, Color color)
         {
             int slot = activeToasts++;
-            var t = UIKit.Label("Toast", toastLayer, msg, 22, color, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Place(t.rectTransform, new Vector2(960, 35 + (slot % 3) * 34), new Vector2(1200, 32));
+            int font = Fs(22, TFoot);
+            var t = UIKit.Label("Toast", toastLayer, msg, font, color, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(t.rectTransform, new Vector2(960, (Touch ? 44 : 35) + (slot % 3) * (font + 12)), new Vector2(Touch ? 1600 : 1200, font + 10));
+            if (Touch) FitLine(t, UIKit.MinFont);
             UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);
             for (float e = 0; e < 2.4f; e += Time.unscaledDeltaTime)
             {

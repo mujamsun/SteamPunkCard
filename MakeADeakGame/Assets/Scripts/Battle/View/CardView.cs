@@ -27,8 +27,9 @@ namespace SteamPunkCard.Battle.View
         RectTransform rt;
         CanvasGroup group;
         GameObject face;
-        Image back, border, dim, noCostBand, glow, costRing;
-        Text costText, nameText, ownerText, tagText, epiText, waitText;
+        Image back, border, dim, noCostBand, glow;
+        PressureGauge costGauge;
+        Text nameText, ownerText, tagText, epiText, waitText;
         RectTransform waitRoot;
         Color costRingColor;
         Outline borderOutline;
@@ -103,6 +104,7 @@ namespace SteamPunkCard.Battle.View
             v.dim.gameObject.SetActive(false);
             v.waitRoot.gameObject.SetActive(false);
             v.noCostBand.gameObject.SetActive(false);
+            v.ShowCostOnFullGauge();
             return v;
         }
 
@@ -168,19 +170,25 @@ namespace SteamPunkCard.Battle.View
             frameLine.transform.SetParent(face.transform, false);
             UIKit.Stretch(frameLine.rectTransform);
 
+            // 2026-12-13 (HIG 최소 11pt): 터치에서 카드는 1.6배로 놓이므로 (손패 · 메뉴) 카드 위 작은 글자를 13~14 → 19로 (19 × 1.6 = 30). 컴퓨터는 그대로
+            bool bigText = MobileUI.Active;
+            int small = bigText ? 20 : 13;
+            float smallH = bigText ? 24f : 18f;
             noCostBand = UIKit.Img("NoCost", face.transform, null, new Color(0.85f, 0.12f, 0.15f, 0.92f));
-            UIKit.Place(noCostBand.rectTransform, new Vector2(80, 66), new Vector2(152, 20));
-            var nc = UIKit.Label("Text", noCostBand.transform, "NO COST", 14, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIKit.Place(noCostBand.rectTransform, new Vector2(80, bigText ? 68 : 66), new Vector2(152, bigText ? 26 : 20));
+            var nc = UIKit.Label("Text", noCostBand.transform, "NO COST", bigText ? 20 : 14, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             UIKit.Stretch(nc.rectTransform);
 
             nameText = UIKit.Label("Name", face.transform, def.Name, 20, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(nameText.rectTransform, new Vector2(12, 39), new Vector2(140, 28), new Vector2(0, 0.5f));
-            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = 13; nameText.resizeTextMaxSize = 20; // 긴 이름은 줄어듦 (한 줄)
+            UIKit.Place(nameText.rectTransform, new Vector2(12, bigText ? 41 : 39), new Vector2(bigText ? 144 : 140, 28), new Vector2(0, 0.5f));
+            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = small; nameText.resizeTextMaxSize = 20; // 긴 이름은 줄어듦 (한 줄)
             nameText.verticalOverflow = VerticalWrapMode.Truncate;
             UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.85f), 1.5f);
 
-            ownerText = UIKit.Label("Owner", face.transform, def.OnDrawn != null ? "파생 · 뽑히면 발동" : def.IsDerivative ? "파생 · 사용 시 소멸" : OwnerName(def.Owner), 13, SteamKit.Ink3, TextAnchor.MiddleLeft);
-            UIKit.Place(ownerText.rectTransform, new Vector2(12, 18), new Vector2(140, 18), new Vector2(0, 0.5f));
+            ownerText = UIKit.Label("Owner", face.transform, // 터치: 글자가 커져서(20) "파생 · "까지는 카드 폭에 안 들어감 → 하는 일만 적음 (파생 카드는 그림 자리의 ◆로도 구분됨)
+                def.OnDrawn != null ? (bigText ? "뽑히면 발동" : "파생 · 뽑히면 발동") : def.IsDerivative ? (bigText ? "사용 시 소멸" : "파생 · 사용 시 소멸") : OwnerName(def.Owner), small, SteamKit.Ink3, TextAnchor.MiddleLeft);
+            UIKit.Place(ownerText.rectTransform, new Vector2(bigText ? 8 : 12, 18), new Vector2(bigText ? 148 : 140, smallH), new Vector2(0, 0.5f));
+            ownerText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // 손패 카드 위 얼굴 핀 (2026-11-29, 아트 가이드 §5): 누구 카드인지 위쪽 가장자리에 둥근 얼굴. 그림이 없으면 이름 첫 글자.
             // 2026-12-09: 둘레에 그 캐릭터의 고리 (SteamKit.PortraitRing, 명부 · 메뉴의 초상과 같은 모양)
@@ -196,22 +204,23 @@ namespace SteamPunkCard.Battle.View
                 SteamKit.PortraitRing(pin, def.Owner, Color.Lerp(UIKit.Hex(ownerCh.Rgb), SteamKit.BrassHi, 0.45f));
             }
 
-            // 코스트 원 (설계안 카드): 왼쪽 위, 그을음 바탕 + 황동 테 + 황동 숫자. 손패가 겹쳐도 왼쪽은 가려지지 않음 (예전에는 오른쪽 위)
-            var costBg = UIKit.Img("CostBg", face.transform, UIKit.Circle, SteamKit.Soot);
-            costCircle = costBg.rectTransform;
-            UIKit.Place(costBg.rectTransform, CostLocalPos, new Vector2(CostSize, CostSize));
+            // 코스트 원 = 작은 압력계 (2026-12-11 사용자 요청): 왼쪽 위. 화면 왼쪽 아래의 큰 압력계와 같은 호 · 칸 · 바늘.
+            // 2026-12-13 사용자 요청: 숫자 없이 압력계만. 붉은 칸 수가 이 카드의 코스트 (원래 코스트 숫자는 카드 설명창에 있음)
+            // 손패에서는 Refresh가 지금 코스트 · 이 카드가 쓸 양 · 모자람 · 코스트 증감을 알림. 손패가 겹쳐도 왼쪽은 가려지지 않음 (예전에는 오른쪽 위)
+            costGauge = PressureGauge.CreateMini(face.transform, CostLocalPos, CostSize, (int)BattleConfig.CostSoftCap);
+            costCircle = costGauge.Root;
             costRingColor = Color.Lerp(SteamKit.BrassHi, col, 0.25f);
-            costRing = UIKit.Img("CostRing", costBg.transform, SteamKit.Bezel, costRingColor);
-            UIKit.Stretch(costRing.rectTransform, -1f);
-            costText = UIKit.Label("Cost", costBg.transform, def.Cost.ToString(), 26, SteamKit.BrassHi, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.Stretch(costText.rectTransform);
+            costGauge.SetRing(costRingColor);
+            // 처음 모습: 전투 중에 만든 카드는 지금 코스트 기준 (날아오는 동안에도 맞게), 그 밖에는 가득 찬 압력계 기준
+            if (owner != null && owner.Battle != null) ApplyCostGauge(owner.Battle, owner.Battle.EffectiveCost(Card));
+            else ShowCostOnFullGauge();
 
-            tagText = UIKit.Label("Tag", face.transform, def.IsLeaderCard ? "필살기" : "", 13, SteamKit.BrassHi, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(tagText.rectTransform, new Vector2(10, 166), new Vector2(110, 18), new Vector2(0, 0.5f));
+            tagText = UIKit.Label("Tag", face.transform, def.IsLeaderCard ? "필살기" : "", small, SteamKit.BrassHi, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(tagText.rectTransform, new Vector2(10, 166), new Vector2(140, smallH), new Vector2(0, 0.5f));
             UIKit.AddOutline(tagText, new Color(0, 0, 0, 0.9f), 1.5f);
 
-            epiText = UIKit.Label("Epi", face.transform, "", 13, UIKit.Hex(0xFFE08A), TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(epiText.rectTransform, new Vector2(10, def.IsLeaderCard ? 148 : 166), new Vector2(110, 18), new Vector2(0, 0.5f));
+            epiText = UIKit.Label("Epi", face.transform, "", small, UIKit.Hex(0xFFE08A), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(epiText.rectTransform, new Vector2(10, def.IsLeaderCard ? (bigText ? 142 : 148) : 166), new Vector2(140, smallH), new Vector2(0, 0.5f));
             UIKit.AddOutline(epiText, new Color(0, 0, 0, 0.9f), 1f);
 
             // 지금 못 내는 카드: 그림 전체를 그을음 색 막으로 덮어 채도 · 밝기를 낮춤 (틀과 같은 모양)
@@ -229,6 +238,9 @@ namespace SteamPunkCard.Battle.View
             UIKit.Place(waitText.rectTransform, new Vector2(Size.x / 2, 20), new Vector2(Size.x, 34));
             UIKit.AddOutline(waitText, new Color(0, 0, 0, 0.95f), 2f);
             waitRoot.gameObject.SetActive(false);
+
+            // 작은 압력계는 어두운 막 위에 (코스트가 모자란 카드의 붉은 칸이 막에 묻히지 않게)
+            costCircle.SetAsLastSibling();
 
             back = UIKit.Img("Back", transform, UIKit.CardBack, Color.white);
             UIKit.Stretch(back.rectTransform);
@@ -275,15 +287,38 @@ namespace SteamPunkCard.Battle.View
             return string.IsNullOrEmpty(n) ? "?" : n.Substring(0, 1);
         }
 
+        /// <summary>이 카드의 코스트가 원래보다 올랐는지(Up) · 싸졌는지(Down). 코스트 숫자 색 · 작은 압력계 · 큰 압력계(카드를 집었을 때)가 같이 씀</summary>
+        public static GaugeTint CostTint(Battle b, CardInstance card)
+        {
+            int eff = b.EffectiveCost(card);
+            return eff > b.BaseCost(card.Def) ? GaugeTint.Up : eff < card.Def.Cost ? GaugeTint.Down : GaugeTint.None;
+        }
+
+        /// <summary>작은 압력계에 지금 전투 상태를 알림: 지금 코스트에서 이 카드가 쓸 양이 붉게, 모자라면 모든 칸이 붉게, 코스트 증감은 바늘 색 · 김</summary>
+        void ApplyCostGauge(Battle b, int eff)
+        {
+            costGauge.Set(b.Cost, BattleConfig.CostSoftCap);
+            costGauge.Preview(eff);
+            costGauge.SetBlocked(eff > b.Cost + 0.0001f);
+            costGauge.SetTint(CostTint(b, Card));
+        }
+
+        /// <summary>전투 밖 (카드 소개창 · 도감, 2026-12-11 사용자 요청): 코스트가 가득 찬 압력계에서 이 카드가 쓰는 양을 붉게</summary>
+        void ShowCostOnFullGauge()
+        {
+            costGauge.Set(BattleConfig.CostSoftCap, BattleConfig.CostSoftCap);
+            costGauge.Preview(Card.Def.Cost);
+            costGauge.SetBlocked(false);
+            costGauge.SetTint(GaugeTint.None);
+        }
+
         // ───────── 상태 표시 ─────────
         public void Refresh(Battle b)
         {
             if (!faceUp) return;
             int eff = b.EffectiveCost(Card);
-            costText.text = eff.ToString();
-            // 원래 코스트(강화로 바뀌는 카드는 강화 후 값)보다 싸면 초록, 비싸면 빨강 (2026-11-30: CPU 표적 +2 · 감전 +1 · 최종 보스 +2 등)
-            int baseCost = b.BaseCost(Card.Def);
-            costText.color = eff > baseCost ? UIKit.Hex(0xFF6A5A) : eff < Card.Def.Cost ? UIKit.Hex(0x7CFF9B) : SteamKit.BrassHi;
+            // 원래 코스트(강화로 바뀌는 카드는 강화 후 값)보다 싸면 바늘이 초록, 비싸면 빨강 (CostTint. 2026-11-30: CPU 표적 +2 · 감전 +1 · 최종 보스 +2 등)
+            ApplyCostGauge(b, eff);
             bool refund = b.RefundsOnPlay(Card);
             noCostBand.gameObject.SetActive(Card.Def.Cost > 0 && eff == 0 || refund);
             if (refund) noCostBand.GetComponentInChildren<Text>().text = "NO COST +1";
@@ -362,7 +397,7 @@ namespace SteamPunkCard.Battle.View
                 waitText.text = stalled ? "<size=20>정지</size>" : sec >= 99.5f ? "99초+" : sec >= 10f ? $"{sec:0}초" : $"{sec:0.0}초";
                 waitText.color = stalled ? UIKit.Hex(0xFF9A50) : Color.white;
             }
-            costRing.color = waiting ? SteamKit.Ink3 : costRingColor;
+            costGauge.SetRing(waiting ? SteamKit.Ink3 : costRingColor);
         }
 
         /// <summary>못 내는 카드를 덮는 막: 코스트 대기 (그을음 색, 채도 · 밝기를 낮춤) · 그 밖의 이유 (검정)</summary>
@@ -444,9 +479,9 @@ namespace SteamPunkCard.Battle.View
         public void SetAlpha(float a) => group.alpha = a;
 
         /// <summary>카드 왼쪽 위 코스트 원의 자리 (카드 안 좌표, 좌하단 기준). 2026-12-09: 오른쪽 위 (134, 202) → 왼쪽 위</summary>
-        public static readonly Vector2 CostLocalPos = new Vector2(27, 201);
-        /// <summary>코스트 원 지름</summary>
-        public const float CostSize = 44f;
+        public static readonly Vector2 CostLocalPos = new Vector2(28, 200);
+        /// <summary>코스트 원(작은 압력계) 지름. 2026-12-11: 44 → 52 / 2026-12-13 사용자 요청: 예전 코스트 원만 한 크기로 (46), 숫자 없이 압력계만</summary>
+        public const float CostSize = 46f;
 
         /// <summary>코스트 숫자가 바뀌었음을 보여 줌: 원이 톡 커졌다 돌아오고 색 고리가 퍼짐 (로제타 압력 조절 · 오버클럭)</summary>
         public void PulseCost(Color color, float delay = 0f)

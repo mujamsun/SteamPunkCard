@@ -164,6 +164,7 @@ namespace SteamPunkCard.Battle.View
         // 2026-12-09 증기 계기판 UI: HUD 자리가 바뀌어서 (압력계 · 덱 다이얼 왼쪽 아래, 일시정지 왼쪽 위, 오토 오른쪽 위) 고정 좌표 대신 BattleView의 배치 값에서 계산
         Rect? CostRect() => Rect.MinMaxRect(GaugePos.x - gaugeD / 2f - 12f, GaugePos.y - gaugeD / 2f - gaugeD * 0.18f, GaugePos.x + gaugeD / 2f + 12f, GaugePos.y + gaugeD / 2f + 12f);
         Rect? DeckRect() => Rect.MinMaxRect(DeckPos.x - deckD / 2f - 34f, DeckPos.y - deckD / 2f - 50f, DeckPos.x + deckD / 2f + 34f, DeckPos.y + deckD / 2f + 12f);
+        Rect? DrawRect() => Rect.MinMaxRect(drawBarPos.x - 140f, drawBarPos.y - 14f, drawBarPos.x + 140f, drawBarPos.y + drawTextH + 24f);
         Rect? LeaderRect() { float r = LeaderDialR * leaderK; return Rect.MinMaxRect(LeaderPos.x - r - 10f, LeaderPos.y - r - 34f, LeaderPos.x + r + 10f, LeaderPos.y + r + 10f); }
         Rect? DiscardRect() => Rect.MinMaxRect(DiscardPos.x - discardR - 14f, DiscardPos.y - discardR - 34f, DiscardPos.x + discardR + 14f, DiscardPos.y + discardR + 30f);
         Rect? PauseRect() => Rect.MinMaxRect(pausePos.x - pauseD / 2f - 8f, pausePos.y - pauseD / 2f - 8f, pausePos.x + pauseD / 2f + 8f, pausePos.y + pauseD / 2f + 8f);
@@ -239,7 +240,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "카드 사용",
                 Body = () => $"아래가 손패예요. 카드를 {Key("위로 끌어 올리거나 눌러서")} 사용해요.\n" +
-                             $"카드 오른쪽 위 숫자가 {Key("코스트")}예요. 코스트를 내야 카드를 쓸 수 있어요.\n" +
+                             $"카드 왼쪽 위 작은 압력계가 {Key("코스트")}예요. 붉은 칸 수만큼 코스트를 내야 카드를 쓸 수 있어요.\n" +
                              "카스틸의 [장전 사격]: 코스트 2, 대상에게 관통 피해 45, 그리고 [밀도 증가] 4장을 덱에 넣어요.",
                 Task = () => PlayTask("c_load", "장전 사격"),
                 Target = () => CardRect("c_load"), Who = CardLibrary.Cast,
@@ -339,9 +340,9 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "자연 드로우 지켜보기",
-                Body = () => "지금은 시간이 흐르고 있어요. 덱 둘레의 고리가 차오르면 1장을 뽑고, 압력계의 코스트도 한 칸씩 차오르는 걸 보세요.",
+                Body = () => "지금은 시간이 흐르고 있어요. 버리기 위의 드로우 막대가 다 차면 덱에서 1장을 뽑고, 압력계의 코스트도 한 칸씩 차오르는 걸 보세요.",
                 Task = () => $"자연 드로우를 기다리세요 · 다음 드로우 {Battle.SecondsToNextDraw:0.0}초",
-                Target = DeckRect, Who = CardLibrary.Rose,
+                Target = DrawRect, Who = CardLibrary.Rose, // 2026-12-13: 드로우 표시가 덱 아래에서 버리기 위로 옮겨 감
                 RunTime = () => true,
                 // 뽑힌 카드가 진공관이면 손에 들어오지 않으므로 손패가 아니라 자연 드로우 횟수로 셈
                 Enter = () => tutNaturalAtEnter = Battle.Stats.NaturalDraws,
@@ -800,7 +801,8 @@ namespace SteamPunkCard.Battle.View
             endOverlay = root;
             string recap = win ? TutorialRecap()
                 : "파티가 모두 쓰러졌어요. 코스트를 보면서 파랑(보호막) · 초록(회복) 카드로 버티고, 리더 스킬이 차면 바로 써 보세요.";
-            var body = UIKit.Label("Recap", panel, recap, 21, MenuKit.Text, TextAnchor.UpperLeft);
+            ZoomModal(panel);
+            var body = UIKit.Label("Recap", panel, recap, Mf(21), MenuKit.Text, TextAnchor.UpperLeft);
             body.lineSpacing = 1.25f;
             UIKit.Place(body.rectTransform, new Vector2(60, H - 90), new Vector2(W - 120, H - 210), new Vector2(0, 1));
             MenuKit.Button(panel, IsTrial ? "전투원 보기" : "튜토리얼 목록", MenuKit.Kind.Secondary, new Vector2(50, 60), new Vector2(240, 64), () => TutorialQuit(true));
