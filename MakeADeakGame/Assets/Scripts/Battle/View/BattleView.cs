@@ -55,7 +55,7 @@ namespace SteamPunkCard.Battle.View
         Vector2 UnitSpot(Vector2 pos, float size) => touch ? new Vector2(pos.x, pos.y - size / 2f - TouchUnitDrop + size * TouchUnitK / 2f) : pos;
         float UnitSize(float size) => touch ? size * TouchUnitK : size;
         /// <summary>손패 카드 사이 간격 (카드가 많으면 좁아짐)</summary>
-        float HandSpacing(int n, float single) => n <= 1 ? single : Mathf.Min((touch ? 118f : 150f) * HandScale, (HandWidth - CardView.Size.x * HandScale) / (n - 1)); // 터치: 카드끼리 더 겹침
+        float HandSpacing(int n, float single) => n <= 1 ? single : Mathf.Min(touch ? CardView.Size.x * HandScale + 8f : 150f * HandScale, (HandWidth - CardView.Size.x * HandScale) / (n - 1)); // 터치 (2026-12-13): 폭이 되면 카드가 겹치지 않게 펼치고, 모자라면 겹침
 
         static RunState nextRun;   // "다음 전투 (여정 유지)"로 넘겨줄 여정 상태
 
@@ -567,12 +567,29 @@ namespace SteamPunkCard.Battle.View
             UIKit.Place(playZone.rectTransform, new Vector2(960, (1080 + PlayLineY) / 2f - 120), new Vector2(fw, 1080 - PlayLineY - 240));
         }
 
+        /// <summary>터치: 왼쪽 명부의 폭 (이름 · 체력 글자 30이 들어가는 350쯤부터, 긴 화면은 460까지) · 명부의 오른쪽 끝</summary>
+        float RosterW
+        {
+            get
+            {
+                if (rosterW > 0f) return rosterW;
+                // 가장 긴 이름(나유시우스)과 체력 숫자가 한 줄에 나란히 들어가는 폭: 초상 74 · 사이 8 · 오른쪽 여백 15 (BuildRoster와 같은 값)
+                float name = Battle.Allies.Where(a => a.Char != null).Select(a => UIKit.TextWidth(a.Name, UIKit.MinFont, FontStyle.Bold)).DefaultIfEmpty(90f).Max();
+                return rosterW = Mathf.Clamp(marginL + 30f, Mathf.Max(350f, 74f + name + 10f + UIKit.MinFont * 4.0f + 15f), 460f);
+            }
+        }
+        float rosterW;
+        float RosterRight => 16f - marginL + RosterW;
+
         void BuildUnits()
         {
             var allyPos = new[] { new Vector2(470, 590), new Vector2(330, 650), new Vector2(180, 590), new Vector2(620, 640) };
-            // 터치: 넓은 화면이면 아군을 왼쪽으로 조금 (맨 왼쪽 세로 칸은 명부 자리). 좌우 여백이 없는 화면(16:9)이면 명부에 가리지 않게 오른쪽으로
-            // 2026-12-13: 명부가 넓어져서 (270 → 350) 밀어내는 폭도 150 → 290
-            if (touch) for (int i = 0; i < allyPos.Length; i++) allyPos[i].x += Mathf.Max(0f, 290f - marginL) - Mathf.Max(0f, marginL) * 0.2f;
+            // 터치 (2026-12-13): 맨 왼쪽 아군의 몸이 명부 오른쪽에서 시작하게 (어느 비율에서나 명부에 가리지 않음). 화면이 길면 서로 간격도 조금 넓어짐
+            if (touch)
+            {
+                float first = allyPos.Take(Mathf.Max(1, Battle.Allies.Count)).Min(p => p.x), k = 1f + Mathf.Max(0f, marginL) / 1600f;
+                for (int i = 0; i < allyPos.Length; i++) allyPos[i].x = RosterRight + 106f + (allyPos[i].x - first) * k;
+            }
             for (int i = 0; i < Battle.Allies.Count; i++)
                 unitViews[Battle.Allies[i]] = UnitView.Create(this, unitLayer, Battle.Allies[i], UnitSpot(allyPos[i % allyPos.Length], 110), UnitSize(110));
 
@@ -594,6 +611,7 @@ namespace SteamPunkCard.Battle.View
                 for (int i = 0; i < enemyPos.Length; i++)
                     enemyPos[i].x += marginR * Mathf.Lerp(0.35f, 0.9f, Mathf.InverseLerp(1105f, 1800f, enemyPos[i].x));
                 for (int i = 0; i < enemyPos.Length; i++) enemyPos[i].x = ClearOfDeck(enemyPos, i, EnemySize(Battle.Enemies[i]));
+                SpreadFront(enemyPos);
             }
             for (int i = 0; i < Battle.Enemies.Count; i++)
             {
@@ -602,6 +620,21 @@ namespace SteamPunkCard.Battle.View
                 unitViews[e] = view;
                 if (enter) view.EnterFrom(new Vector2(760f + i * 140f, 0f), 0.5f + i * 0.1f);
             }
+        }
+
+        /// <summary>
+        /// 터치 · 적 4기 이상: 앞줄에서 덱 왼쪽에 선 적들이 덱을 비키느라 서로 붙었으면 (16:9), 그 사이를 고르게 다시 벌림.
+        /// 왼쪽은 뒷줄 맨 왼쪽 적보다 조금 앞까지 (아군 쪽에 자리가 있음)
+        /// </summary>
+        void SpreadFront(Vector2[] all)
+        {
+            if (all.Length < 4) return;
+            var idx = Enumerable.Range(0, all.Length).Where(i => !Battle.Enemies[i].IsBoss && all[i].y - EnemySize(Battle.Enemies[i]) / 2f < 500f && all[i].x < DeckPos.x).OrderBy(i => all[i].x).ToList();
+            if (idx.Count < 2) return;
+            float lo = all[idx[0]].x, hi = all[idx[idx.Count - 1]].x, want = 270f * (idx.Count - 1);
+            if (hi - lo >= want) return;
+            lo = Mathf.Max(1060f, hi - want);
+            for (int k = 0; k < idx.Count; k++) all[idx[k]].x = Mathf.Lerp(lo, hi, k / (float)(idx.Count - 1));
         }
 
         /// <summary>
@@ -790,7 +823,7 @@ namespace SteamPunkCard.Battle.View
             {
                 // 터치 (2026-12-07 사용자 요청: 왼쪽 빈 화면에 특수 상태 포함 전부): 일시정지 아래 ~ 압력계 위의 왼쪽 세로 칸.
                 // 위에서부터 명부(BuildRoster) → 손패 정보 · 파티 상태(오버클럭 · 탄약 응집 · 연료 · 반전 …) 한 줄에 하나씩. 길어지면 칸에 맞게 글자가 줄어듦
-                float w = Mathf.Max(350f, marginL + 30f); // 2026-12-13: 글자 30에 맞춰 240 → 350
+                float w = RosterW;
                 float listBottom = BuildRoster(new Vector2(16 - marginL, topY - pauseD / 2f - 10f), w, 1);
                 float buffBottom = GaugePos.y + gaugeD / 2f + 12f;
                 UIKit.Place(buffText.rectTransform, new Vector2(16 - marginL, listBottom - 8f), new Vector2(w, Mathf.Max(60f, listBottom - 8f - buffBottom)), new Vector2(0, 1));
@@ -2096,12 +2129,15 @@ namespace SteamPunkCard.Battle.View
 
         IEnumerator ToastRoutine(string msg, Color color)
         {
-            int slot = activeToasts++;
+            float tw = touch ? 1920f + marginL + marginR - 160f : 1000f;
+            // 터치: 가장 작은 글자로도 한 줄에 안 들어가면 (16:9의 "이번 전투에 반짝이는 카드 …") 두 줄로 적고 알림 자리도 두 칸을 씀 (2026-12-13: 뒷부분이 사라졌음)
+            int lines = touch && UIKit.TextWidth(msg, UIKit.MinFont, FontStyle.Bold) > tw ? 2 : 1;
+            int slot = activeToasts;
+            activeToasts += lines;
             int toastFont = UIKit.FontSize(22, UIKit.TypeStyle.Caption1);
             var t = UIKit.Label("Toast", uiLayer, msg, toastFont, color, TextAnchor.MiddleCenter, FontStyle.Bold);
             // 긴 알림이 두 줄로 넘쳐 아래 알림과 겹치던 것 (2026-12-07): 터치면 화면 폭을 넓게 쓰고, 그래도 길면 한 줄에 들어갈 때까지 글자를 줄임
-            float tw = touch ? 1920f + marginL + marginR - 160f : 1000f;
-            UIKit.Place(t.rectTransform, new Vector2(960 + (marginR - marginL) / 2f, 860 - (slot % 4) * (touch ? 44 : 34)), new Vector2(tw, touch ? 42 : 32));
+            UIKit.Place(t.rectTransform, new Vector2(960 + (marginR - marginL) / 2f, 860 - (slot % 4) * (touch ? 44 : 34) - (lines - 1) * 22f), new Vector2(tw, touch ? 42 * lines : 32));
             t.resizeTextForBestFit = true; t.resizeTextMinSize = touch ? UIKit.MinFont : 14; t.resizeTextMaxSize = toastFont;
             t.verticalOverflow = VerticalWrapMode.Truncate;
             UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);
@@ -2110,7 +2146,7 @@ namespace SteamPunkCard.Battle.View
                 t.color = new Color(color.r, color.g, color.b, 1f - Mathf.Clamp01((e - 1.4f) / 0.6f));
                 yield return null;
             }
-            activeToasts--;
+            activeToasts -= lines;
             Destroy(t.gameObject);
         }
 
@@ -2401,17 +2437,17 @@ namespace SteamPunkCard.Battle.View
 
         GameObject BuildJokerModal(JokerChoice jc)
         {
+            if (touch) return BuildJokerModalTouch(jc);
             var panel = ModalPanel(jc.Epiphany ? "조커 (강화, 2장): 가져올 카드를 고르세요" : "조커: 가져올 카드를 고르세요",
                 new Vector2(1320, 760), out var root);
-            ZoomModal(panel);
             var sub = UIKit.Label("Sub", panel, "게임이 잠깐 멈춰 있어요. 가져온 카드는 0코스트가 되고 원래 코스트만큼 코스트를 돌려받아요 (원래 0이면 1). 같은 색 파생 카드도 생겨요.", Mf(16), new Color(1, 1, 1, 0.7f));
-            UIKit.Place(sub.rectTransform, new Vector2(660, touch ? 676 : 680), new Vector2(1260, touch ? 58 : 24));
+            UIKit.Place(sub.rectTransform, new Vector2(660, 680), new Vector2(1260, 24));
 
             BuildPickSection(panel, $"뽑을 패 ({Battle.Deck.Count}) · 왼쪽이 맨 위", Battle.Deck, new Vector2(660, 640));
             BuildPickSection(panel, $"버린 패 ({Battle.Discard.Count})", Battle.Discard, new Vector2(660, 340));
 
             var skip = NoGrow(UIKit.Btn("Skip", panel, "가져오지 않기", UIKit.Neutral(0x30343F), Color.white, Mf(18)));
-            UIKit.Place((RectTransform)skip.transform, new Vector2(660, touch ? 40 : 34), new Vector2(touch ? 280 : 200, touch ? 60 : 44));
+            UIKit.Place((RectTransform)skip.transform, new Vector2(660, 34), new Vector2(200, 44));
             skip.onClick.AddListener(() => Battle.ResolveJoker(null));
             return root;
         }
@@ -2419,10 +2455,10 @@ namespace SteamPunkCard.Battle.View
         /// <summary>과적 압쇄: 손패에서 버릴 카드를 고름 (2026-11-29). 하나 고를 때마다 창을 다시 그림</summary>
         GameObject BuildDiscardPickModal(DiscardPickChoice dp)
         {
+            if (touch) return BuildDiscardPickModalTouch(dp);
             var panel = ModalPanel($"버릴 카드를 고르세요 (남은 {dp.Left}장)", new Vector2(1320, 480), out var root);
-            ZoomModal(panel);
             var sub = UIKit.Label("Sub", panel, "게임이 잠깐 멈춰 있어요. 카드 효과로 버리는 것이라 [버려질 때] 효과와 강화 발동이 일어나요.", Mf(16), new Color(1, 1, 1, 0.7f));
-            UIKit.Place(sub.rectTransform, new Vector2(660, 400), new Vector2(1260, touch ? 30 : 24));
+            UIKit.Place(sub.rectTransform, new Vector2(660, 400), new Vector2(1260, 24));
             BuildPickSection(panel, $"손패 ({Battle.Hand.Count})", Battle.Hand, new Vector2(660, 360), c => { Battle.ResolveDiscardPick(c); modalFor = null; });
             return root;
         }
@@ -2434,11 +2470,10 @@ namespace SteamPunkCard.Battle.View
             var area = UIKit.Rect("Grid", panel);
             UIKit.Place(area, topCenter + new Vector2(0, -50), new Vector2(1240, 250), new Vector2(0.5f, 1f));
             var grid = area.gameObject.AddComponent<GridLayoutGroup>();
-            // 터치: 글자가 커져서 한 줄에 6칸 → 5칸 (칸 폭 196 → 241)
-            grid.cellSize = touch ? new Vector2(241.6f, 52) : new Vector2(196, 52);
+            grid.cellSize = new Vector2(196, 52);
             grid.spacing = new Vector2(8, 8);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = touch ? 5 : 6;
+            grid.constraintCount = 6;
             grid.childAlignment = TextAnchor.UpperLeft;
             if (cards.Count == 0)
             {
@@ -2447,23 +2482,100 @@ namespace SteamPunkCard.Battle.View
             }
             foreach (var c in cards.ToList())
             {
-                var col = UIKit.CardColorOf(c.Def.Color);
-                var btn = NoGrow(UIKit.Btn("Pick", area, "", UIKit.Neutral(0x2A2E3A), Color.white, Mf(17)));
-                var txt = btn.GetComponentInChildren<Text>();
-                txt.alignment = TextAnchor.MiddleLeft;
-                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                txt.rectTransform.offsetMin = new Vector2(22, 2);
-                string epi = Battle.DivineOf(c.Def) != DivineKind.None ? " <color=#FF8CF0>초</color>" : Battle.IsEpiphany(c.Def) ? " <color=#FFE08A>강</color>" : "";
-                txt.text = $"<b>{c.Def.Name}</b>{epi}  <color=#B8AA9B>{Battle.EffectiveCost(c)}코</color>";
-                var stripe = UIKit.Img("Stripe", btn.transform, null, col);
-                stripe.rectTransform.anchorMin = new Vector2(0, 0);
-                stripe.rectTransform.anchorMax = new Vector2(0, 1);
-                stripe.rectTransform.pivot = new Vector2(0, 0.5f);
-                stripe.rectTransform.sizeDelta = new Vector2(10, -8);
-                stripe.rectTransform.anchoredPosition = new Vector2(4, 0);
                 var pick = c;
-                btn.onClick.AddListener(() => { if (onPick != null) onPick(pick); else Battle.ResolveJoker(pick); });
+                PickCell(area, c, () => { if (onPick != null) onPick(pick); else Battle.ResolveJoker(pick); });
             }
+        }
+
+        /// <summary>카드 고르기 칸 하나: 왼쪽 색 띠 + 이름 (강 · 초) + 코스트</summary>
+        Button PickCell(Transform parent, CardInstance c, System.Action onClick)
+        {
+            var btn = NoGrow(UIKit.Btn("Pick", parent, "", UIKit.Neutral(0x2A2E3A), Color.white, Mf(17)));
+            var txt = btn.GetComponentInChildren<Text>();
+            txt.alignment = TextAnchor.MiddleLeft;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.rectTransform.offsetMin = new Vector2(22, 2);
+            string epi = Battle.DivineOf(c.Def) != DivineKind.None ? " <color=#FF8CF0>초</color>" : Battle.IsEpiphany(c.Def) ? " <color=#FFE08A>강</color>" : "";
+            txt.text = $"<b>{c.Def.Name}</b>{epi}  <color=#B8AA9B>{Battle.EffectiveCost(c)}코</color>";
+            var stripe = UIKit.Img("Stripe", btn.transform, null, UIKit.CardColorOf(c.Def.Color));
+            stripe.rectTransform.anchorMin = new Vector2(0, 0);
+            stripe.rectTransform.anchorMax = new Vector2(0, 1);
+            stripe.rectTransform.pivot = new Vector2(0, 0.5f);
+            stripe.rectTransform.sizeDelta = new Vector2(10, -8);
+            stripe.rectTransform.anchoredPosition = new Vector2(4, 0);
+            btn.onClick.AddListener(() => onClick());
+            return btn;
+        }
+
+        // ── 터치의 카드 고르기 창 (2026-12-13 반응형): 창이 화면 폭을 쓰고, 한 줄 칸 수는 폭에 맞춰 정함. 카드가 많으면 세로로 밀어 봄 ──
+        const float PickH = 64f, PickGap = 10f, PickMinW = 268f;
+
+        /// <summary>머리글 + 카드 칸들을 목록의 y부터 쌓음. 다음 y를 돌려줌</summary>
+        float PickRows(RectTransform body, string label, List<CardInstance> cards, float y, float width, int cols, System.Action<CardInstance> onPick)
+        {
+            var l = UIKit.Label("Label", body, label, Mf(20), UIKit.Hex(0xFFD36B), TextAnchor.MiddleLeft, FontStyle.Bold);
+            MenuKit.Top(l.rectTransform, 4f, y, new Vector2(width - 8f, 34f));
+            y += 40f;
+            if (cards.Count == 0)
+            {
+                var none = UIKit.Label("Empty", body, "(비어 있음)", Mf(18), new Color(1, 1, 1, 0.4f), TextAnchor.MiddleLeft);
+                MenuKit.Top(none.rectTransform, 4f, y, new Vector2(width - 8f, PickH));
+                return y + PickH + PickGap;
+            }
+            float cw = (width - (cols - 1) * PickGap) / cols;
+            var list = cards.ToList();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var pick = list[i];
+                MenuKit.Top((RectTransform)PickCell(body, pick, () => onPick(pick)).transform, i % cols * (cw + PickGap), y + i / cols * (PickH + PickGap), new Vector2(cw, PickH));
+            }
+            return y + (list.Count + cols - 1) / cols * (PickH + PickGap);
+        }
+
+        GameObject BuildJokerModalTouch(JokerChoice jc)
+        {
+            // 카드가 적으면 창을 낮게 만들어 크게 키우고, 많으면 낮은 배율 + 세로 스크롤. W는 키웠을 때 (ZoomModal) 화면 폭을 다 쓰는 폭
+            float W = 0f, H = 760f;
+            int Cols(float w) => Mathf.Max(3, Mathf.FloorToInt((w - 80f - 16f + PickGap) / (PickMinW + PickGap)));
+            float Pile(int n, int c) => 40f + Mathf.Max(1, (n + c - 1) / c) * (PickH + PickGap);
+            for (float k = 1.875f; ; k -= 0.06f)
+            {
+                k = Mathf.Max(k, 1050f / 760f);
+                W = ModalMaxW / k;
+                H = 136f + Pile(Battle.Deck.Count, Cols(W)) + 14f + Pile(Battle.Discard.Count, Cols(W)) + 96f;
+                if (H * k <= 1050f) break;
+                if (k <= 1050f / 760f + 0.001f) { H = 760f; break; }
+            }
+            var panel = ModalPanel(jc.Epiphany ? "조커 (강화, 2장): 가져올 카드를 고르세요" : "조커: 가져올 카드를 고르세요", new Vector2(W, H), out var root);
+            ZoomModal(panel);
+            var sub = UIKit.Label("Sub", panel, "게임이 잠깐 멈춰 있어요. 가져온 카드는 0코스트가 되고 원래 코스트만큼 코스트를 돌려받아요 (원래 0이면 1). 같은 색 파생 카드도 생겨요.", Mf(16), new Color(1, 1, 1, 0.7f), TextAnchor.UpperCenter);
+            UIKit.Place(sub.rectTransform, new Vector2(W / 2f, H - 70f), new Vector2(W - 80f, 60f), new Vector2(0.5f, 1f));
+            float inner = W - 80f - 16f, top = H - 136f, bottom = 92f;
+            int cols = Cols(W);
+            var scroll = MenuKit.Scroll("Piles", panel, new Vector2(40f, bottom), new Vector2(W - 80f, top - bottom), out var body);
+            float y = PickRows(body, $"뽑을 패 ({Battle.Deck.Count}) · 왼쪽이 맨 위", Battle.Deck, 0f, inner, cols, c => Battle.ResolveJoker(c)) + 14f;
+            y = PickRows(body, $"버린 패 ({Battle.Discard.Count})", Battle.Discard, y, inner, cols, c => Battle.ResolveJoker(c));
+            MenuKit.FinishScroll(scroll, y);
+            var skip = NoGrow(UIKit.Btn("Skip", panel, "가져오지 않기", UIKit.Neutral(0x30343F), Color.white, Mf(20)));
+            UIKit.Place((RectTransform)skip.transform, new Vector2(W / 2f, 48f), new Vector2(320f, 68f));
+            skip.onClick.AddListener(() => Battle.ResolveJoker(null));
+            return root;
+        }
+
+        GameObject BuildDiscardPickModalTouch(DiscardPickChoice dp)
+        {
+            // 손패는 10장 남짓이라 창을 글에 맞는 높이로 만들어 크게 키움
+            const float W = 1180f, inner = W - 80f;
+            int cols = Mathf.FloorToInt((inner + PickGap) / (PickMinW + PickGap)), rows = Mathf.Max(1, (Battle.Hand.Count + cols - 1) / cols);
+            float H = 136f + 40f + rows * (PickH + PickGap) + 30f;
+            var panel = ModalPanel($"버릴 카드를 고르세요 (남은 {dp.Left}장)", new Vector2(W, H), out var root);
+            ZoomModal(panel);
+            var sub = UIKit.Label("Sub", panel, "게임이 잠깐 멈춰 있어요. 카드 효과로 버리는 것이라 [버려질 때] 효과와 강화 발동이 일어나요.", Mf(16), new Color(1, 1, 1, 0.7f), TextAnchor.UpperCenter);
+            UIKit.Place(sub.rectTransform, new Vector2(W / 2f, H - 72f), new Vector2(W - 80f, 60f), new Vector2(0.5f, 1f));
+            var body = UIKit.Rect("Hand", panel);
+            UIKit.Place(body, new Vector2(40f, 0f), new Vector2(inner, H - 130f), Vector2.zero);
+            PickRows(body, $"손패 ({Battle.Hand.Count})", Battle.Hand, 0f, inner, cols, c => { Battle.ResolveDiscardPick(c); modalFor = null; });
+            return root;
         }
 
         GameObject BuildDivineModal(DivineChoice dc)
@@ -2471,6 +2583,13 @@ namespace SteamPunkCard.Battle.View
             var def = dc.Card;
             var panel = ModalPanel($"초강화 — {def.Name}", new Vector2(1180, 520), out var root);
             ZoomModal(panel);
+            if (touch && tutorial != null) // 튜토리얼: 창을 줄여 아래에 두고 위쪽은 말풍선 자리 (선택지를 덮지 않게, 2026-12-13)
+            {
+                modalK = 1.2f;
+                panel.localScale = new Vector3(modalK, modalK, 1f);
+                panel.anchoredPosition = new Vector2(960f, 520f * modalK / 2f + 10f);
+            }
+            float tileW = touch ? 350f : 270f, step = touch ? 370f : 290f; // 터치: 글자가 커서 칸을 넓힘
             string subText = def.ForcedDivine != DivineKind.None
                 ? "이 카드는 초강화 선택지가 하나뿐이에요. 같은 카드는 전부 같은 효과를 공유해요."
                 : "하나를 고르세요. 같은 카드는 전부 같은 효과를 공유해요.";
@@ -2482,12 +2601,14 @@ namespace SteamPunkCard.Battle.View
             // 선택지가 하나뿐인 카드 (밸브 개방 = 코스트 절감만)는 그 하나만 가운데에 보여 줌
             var kinds = def.ForcedDivine != DivineKind.None ? new[] { def.ForcedDivine }
                 : new[] { DivineKind.DiscardCost, DivineKind.CostCut, DivineKind.Power };
-            float firstX = 590f - (kinds.Length - 1) * 145f;
+            float firstX = 590f - (kinds.Length - 1) * step / 2f;
             for (int i = 0; i < kinds.Length; i++)
             {
                 var k = kinds[i];
                 var btn = NoGrow(UIKit.Btn("Divine" + i, panel, "", UIKit.Hex(0x2B2236), Color.white, Mf(18)));
-                UIKit.Place((RectTransform)btn.transform, new Vector2(firstX + i * 290, 220), new Vector2(270, 300));
+                UIKit.Place((RectTransform)btn.transform, new Vector2(firstX + i * step, touch ? 198f : 220f), new Vector2(tileW, touch ? 366f : 300f));
+                // 터치: 칸이 높고 글이 길어서, 글자에 따라 정해지는 둥근 테두리가 걸리면 곡선이 글에 닿음 → 네모에 가까운 모양으로 고정 (2026-12-13)
+                if (touch) SteamKit.Skin(btn.GetComponent<Image>(), FrameLook.All(Corner.Chamfer, 12f, 2f, 1.5f, 3f, true), SteamKit.Brass);
                 var txt = btn.GetComponentInChildren<Text>();
                 txt.alignment = TextAnchor.UpperCenter;
                 txt.rectTransform.offsetMin = new Vector2(14, 14);

@@ -266,6 +266,20 @@ namespace SteamPunkCard.Battle.View
             return t;
         }
 
+        static TextGenerator widthGen;
+        /// <summary>그 글자 크기로 한 줄에 다 적을 때의 폭 (본문 글꼴). 칸 폭을 글에 맞출 때: 상자가 좁으면 줄임(Truncate) 글자는 뒷부분이 통째로 안 그려짐</summary>
+        public static float TextWidth(string text, int size, FontStyle style = FontStyle.Normal)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            widthGen = widthGen ?? new TextGenerator();
+            return widthGen.GetPreferredWidth(text, new TextGenerationSettings
+            {
+                font = Font, fontSize = size, fontStyle = style, richText = true, scaleFactor = 1f, lineSpacing = 1f,
+                horizontalOverflow = HorizontalWrapMode.Overflow, verticalOverflow = VerticalWrapMode.Overflow,
+                generationExtents = new Vector2(4000, 200), pivot = Vector2.zero, textAnchor = TextAnchor.UpperLeft,
+            });
+        }
+
         public static Outline AddOutline(Graphic g, Color color, float dist = 2f)
         {
             var o = g.gameObject.AddComponent<Outline>();

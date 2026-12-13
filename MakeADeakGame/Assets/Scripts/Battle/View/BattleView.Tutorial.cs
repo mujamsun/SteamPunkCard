@@ -450,7 +450,7 @@ namespace SteamPunkCard.Battle.View
                              "[전탄 발사]: 모든 적에게 관통 피해 200, [탄약 응집] 1당 피해 +35%. 쓰고 나면 탄약 응집을 전부 써 버려요.\n" +
                              $"지금 탄약 응집 {Battle.Overcharge}" + (Battle.Overcharge >= 5 ? " + 포신 예열(+35%)" : "") +
                              $" → 적마다 피해 약 {Mathf.RoundToInt(200f * (1f + 0.35f * Battle.Overcharge + Battle.CannonBoost) * (Battle.Overcharge >= 5 ? 1.35f : 1f))}!",
-                Task = () => "리더 스킬 버튼을 누르세요 (단축키 V)",
+                Task = () => "리더 스킬 버튼을 누르세요" + (touch ? "" : " (단축키 V)"),
                 Target = LeaderRect, Who = CardLibrary.Cast,
                 Leader = true,
                 Enter = () => { tutLeaderUsed = false; if (Battle.LeaderCooldown > 0f) Battle.LeaderCooldown = 0f; }, // 대기시간이 조금 남았으면 채워 둠 (단계를 건너뛰지 않게)
@@ -461,7 +461,7 @@ namespace SteamPunkCard.Battle.View
                 Title = "버리기",
                 Body = () => $"손패가 마음에 들지 않으면 {Key("버리기")}: 손패를 전부 버리고, 버린 장수의 절반(올림)만큼 새로 뽑아요. 한 번 쓰면 30초 기다려야 해요.\n" +
                              "쓴 카드와 버린 카드는 버린 패(버리기 버튼 귀퉁이의 숫자)에 모이고, 덱이 비면 버린 패를 섞어 다시 덱이 돼요.",
-                Task = () => "버리기 버튼을 누르세요 (단축키 D)",
+                Task = () => "버리기 버튼을 누르세요" + (touch ? "" : " (단축키 D)"),
                 Target = DiscardRect,
                 Discard = true,
                 Skip = () => Battle.Hand.Count == 0 || !Battle.DiscardReady,
@@ -633,9 +633,9 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "오토 설정 열기",
-                Body = () => $"오토 설정은 전투 중 {Key("O")} 키, 또는 일시정지 화면의 [오토 설정]으로 열어요.\n" +
+                Body = () => (touch ? "오토 설정은 일시정지 화면의 [오토 설정]으로 열어요.\n" : $"오토 설정은 전투 중 {Key("O")} 키, 또는 일시정지 화면의 [오토 설정]으로 열어요.\n") +
                              "메인 화면 → 전투 진입 → [오토 조작]에서도 파티의 오토를 고를 수 있어요.",
-                Task = () => "오토 설정을 여세요 (O 또는 아래 버튼)",
+                Task = () => touch ? "아래 버튼으로 오토 설정을 여세요" : "오토 설정을 여세요 (O 또는 아래 버튼)",
                 ActionLabel = "오토 설정 열기 (O)", Action = TutorialOpenAutoEditor,
                 AutoEdit = true,
                 Done = () => autoEditor != null, After = 0.4f,
@@ -719,7 +719,7 @@ namespace SteamPunkCard.Battle.View
                              "직접 조작해도 되고, 오토에 맡겨도 돼요. 남은 적을 쓰러뜨리면 튜토리얼 완료예요.",
                 NextLabel = "실전 시작",
             });
-            s.Add(new GuideStep { Title = "실전", Body = () => "오토(A)를 켜서 내 오토로 싸워 보세요. 직접 조작해도 돼요.", Free = true, Compact = true });
+            s.Add(new GuideStep { Title = "실전", Body = () => (touch ? "오토를 켜서" : "오토(A)를 켜서") + " 내 오토로 싸워 보세요. 직접 조작해도 돼요.", Free = true, Compact = true });
             return s;
         }
 
@@ -780,13 +780,13 @@ namespace SteamPunkCard.Battle.View
                            "• 반짝임은 그 전투에서만. 이벤트 · 정비소 [개조] · 상점으로도 카드와 강화를 얻어요";
                 case Tutorials.Auto:
                     return "배운 것 정리\n" +
-                           $"• {Key("오토")} (A): 오토가 대신 싸움. 켜 두면 다음 전투도 오토\n" +
-                           $"• {Key("오토 설정")} (O · 일시정지 화면): 기본 오토 + 직접 짜는 슬롯 3개, 파티마다 따로 저장\n" +
+                           $"• {Key("오토")}{(touch ? "" : " (A)")}: 오토가 대신 싸움. 켜 두면 다음 전투도 오토\n" +
+                           $"• {Key("오토 설정")} ({(touch ? "" : "O · ")}일시정지 화면): 기본 오토 + 직접 짜는 슬롯 3개, 파티마다 따로 저장\n" +
                            $"• {Key("규칙")}: 카드 + 조건. 위에서부터 확인해서 조건이 맞고 낼 수 있는 첫 카드를 냄\n" +
-                           "• 오른쪽 공통 설정: 리더 스킬 · 조커 · 초강화 · 대상 적 · 버리기 명령. [이 오토 사용하기]로 고름";
+                           (touch ? "• [공통 설정 보기]:" : "• 오른쪽 공통 설정:") + " 리더 스킬 · 조커 · 초강화 · 대상 적 · 버리기 명령. [이 오토 사용하기]로 고름";
                 default:
                     return "배운 것 정리\n" +
-                           $"• {Key("카드")}: 위로 끌어 올리거나 눌러서 사용. 오른쪽 위 숫자가 코스트\n" +
+                           $"• {Key("카드")}: 위로 끌어 올리거나 눌러서 사용. 왼쪽 위 작은 압력계가 코스트\n" +
                            $"• {Key("코스트")}: 시간이 흐르면 차고 15에서 멈춤. 노랑 카드로 더 회복\n" +
                            $"• {Key("자연 드로우")}: 8초마다 1장. 손패 7장 이상이면 멈춤 (카드 효과 드로우는 넘겨도 됨)\n" +
                            $"• {Key("카드 종류")}: {Col(CardColor.Red, "빨강")} 공격 · {Col(CardColor.Blue, "파랑")} 방어 · {Col(CardColor.Green, "초록")} 회복 · {Col(CardColor.Yellow, "노랑")} 자원 · {Col(CardColor.Purple, "보라")} 특수\n" +

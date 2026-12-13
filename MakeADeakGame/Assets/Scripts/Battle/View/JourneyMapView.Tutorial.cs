@@ -150,6 +150,7 @@ namespace SteamPunkCard.Battle.View
                              "파티 전체에 걸리는 장비는 착용자가 전투에서 쓰러지면 효과가 끊겨요.",
                 Task = () => run.PendingLoot == null && modal != null ? "[확인]을 누르세요" : "장비를 받을 전투원의 '여기에 장착' 칸을 누르세요",
                 Target = ModalRect,
+                Avoid = () => modal == null ? null : guide.FindAll(modal.transform, "Slot") ?? ModalRect(), // 말풍선이 장착 칸을 덮지 않게
                 Enter = () =>
                 {
                     // 부품 조립을 고르지 않았으면 장비를 하나 줌 (장비 화면을 꼭 보여 주려고)

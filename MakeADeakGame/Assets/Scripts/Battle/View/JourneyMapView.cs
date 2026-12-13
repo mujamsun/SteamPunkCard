@@ -213,7 +213,7 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 오른쪽 끝부터: [여정 포기] [파티 · 장비] 톱니. 터치: 버튼 높이 = 위 줄 높이 (104, 누르는 범위는 122)
-            float quitW = Touch ? 290f : 190f, partyW = Touch ? 270f : 200f, btnH = Touch ? hh : MenuKit.ButtonH;
+            float quitW = Touch ? (run.IsTutorial ? 350f : 290f) : 190f, partyW = Touch ? 270f : 200f, btnH = Touch ? hh : MenuKit.ButtonH;
             int btnF = Fs(20, TSub);
             var quit = MenuKit.Button(bar, run.IsTutorial ? "튜토리얼 나가기" : abandonArmed ? "한 번 더: 포기" : "여정 포기", MenuKit.Kind.Destructive, new Vector2(W, cy), new Vector2(quitW, btnH), () =>
             {
@@ -1722,6 +1722,7 @@ namespace SteamPunkCard.Battle.View
             // 터치: 글자 13pt (길면 11pt까지), 창과 [확인]을 키움
             float pw = MobileUI.PanelW(900f, 0.6f, 1200f, 1700f), ph = Touch ? 540f : 340f;
             var panel = ModalPanel(ev.Title, new Vector2(pw, ph), out modal, "결과");
+            if (Touch && guide != null) panel.anchoredPosition = new Vector2(960f, ph / 2f + 16f); // 튜토리얼: 위쪽은 말풍선 자리 ([확인]을 가리지 않게)
             var text = UIKit.Label("Result", panel, $"<b>{opt.Label}</b>\n\n<color={SteamKit.BrassHex}>{result}</color>", Fs(24, TFoot), SteamKit.Ink, TextAnchor.MiddleCenter);
             if (Touch)
             {

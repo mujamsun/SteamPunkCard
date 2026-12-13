@@ -15,6 +15,7 @@ namespace SteamPunkCard.Battle.View
         public Func<string> Body;
         public Func<string> Task;               // 할 일 (null = 설명 단계)
         public Func<Rect?> Target;              // 강조할 곳 (stage 좌표, 좌하단 원점)
+        public Func<Rect?> Avoid;               // 터치: 말풍선이 가리면 안 되는 곳 (null = Target과 같음)
         public bool Dim;                        // 강조한 곳 밖을 어둡게
         public string Who;                      // 말풍선에 얼굴을 띄울 전투원
         public Action Enter;
@@ -148,6 +149,21 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 말풍선 ─────────────────────────────
         int GuidedCount => steps.Count(t => !t.Compact);
 
+        /// <summary>
+        /// 터치 말풍선의 폭 (2026-12-13): 보통 1360. 가리키는 것이 화면 높이를 거의 다 쓰면 (이벤트 · 상점의 선택지 열, 장비 장착 칸) 위아래로 피할 곳이 없으므로
+        /// 그 옆의 남는 폭에 맞춰 좁힘 → 눌러야 할 선택지를 덮지 않음
+        /// </summary>
+        float BubbleW(GuideStep s)
+        {
+            const float full = 1360f;
+            var r = AvoidRect(s);
+            if (!r.HasValue || r.Value.height < 620f) return full;
+            float free = Mathf.Max(r.Value.xMin - MobileUI.EdgeL, MobileUI.EdgeR - r.Value.xMax) - 16f;
+            return free >= 620f ? Mathf.Min(full, free) : full;
+        }
+
+        static Rect? AvoidRect(GuideStep s) => s.Avoid != null && MobileUI.Active ? s.Avoid() : s.Target?.Invoke();
+
         void BuildBubble(GuideStep s)
         {
             if (bubble != null) UnityEngine.Object.Destroy(bubble.gameObject);
@@ -156,7 +172,7 @@ namespace SteamPunkCard.Battle.View
             // 2026-12-13 HIG 글자 크기: 터치는 제목 42 · 본문 36 (작은 말풍선 33) · 할 일 36 (컴퓨터 24 · 21 · 22), [다음]은 높이 104.
             // 글자가 커진 만큼 말풍선을 넓혀서 줄 수가 늘지 않게 함 (높이는 글에 맞춰 정해짐)
             bool touch = MobileUI.Active;
-            float W = touch ? (compact ? 980f : 1360f) : compact ? 760f : 1020f;
+            float W = touch ? (compact ? 980f : BubbleW(s)) : compact ? 760f : 1020f;
             var bg = SteamKit.Frame("TutBubble", layer, MenuKit.PanelLook("말풍선"), new Color(0.11f, 0.092f, 0.072f, 0.97f), SteamKit.Brass);
             bg.raycastTarget = true; // 말풍선 아래는 누르지 않게
             bubble = bg.rectTransform;
@@ -193,10 +209,12 @@ namespace SteamPunkCard.Battle.View
             {
                 int taskF = UIKit.FontSize(22, TS.Footnote);
                 var t = UIKit.Label("Task", bubble, "▶ " + s.Task(), taskF, MenuKit.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
-                MenuKit.Top(t.rectTransform, x, y, new Vector2(tw, touch ? 46 : 30));
+                float taskH = touch ? 46f : 30f;
+                MenuKit.Top(t.rectTransform, x, y, new Vector2(tw, taskH));
+                if (touch) { taskH = Mathf.Max(taskH, t.preferredHeight); t.rectTransform.sizeDelta = new Vector2(tw, taskH); } // 좁은 말풍선: 할 일이 두 줄이 될 수 있음
                 UIKit.AddOutline(t, new Color(0, 0, 0, 0.6f), 1f);
                 task = t;
-                y += touch ? 50f : 34f;
+                y += taskH + 4f;
             }
             float btnH = touch ? 104f : 52f;
             bool next = s.Task == null && !compact;
@@ -224,6 +242,7 @@ namespace SteamPunkCard.Battle.View
             Rect? target = DoneAt < 0f ? s.Target?.Invoke() : null;
             bool show = target.HasValue;
             SetHighlight(show, show && s.Dim);
+            if (show && bubble != null && MobileUI.Active && !s.Compact && Mathf.Abs(BubbleW(s) - bubble.sizeDelta.x) > 24f) BuildBubble(s); // 열린 창이 바뀌어 남는 폭이 달라짐
 
             if (bubble != null)
             {
@@ -239,10 +258,11 @@ namespace SteamPunkCard.Battle.View
                         new Vector2(960f, bottom), new Vector2(rightX - W / 2f, bottom), new Vector2(leftX + W / 2f, bottom),
                     };
                     // 겹치지 않는 첫 자리. 큰 창처럼 어디에 둬도 겹치면 가장 적게 가리는 자리
+                    var keep = AvoidRect(s) ?? target.Value;
                     float least = float.MaxValue;
                     foreach (var p in spots)
                     {
-                        float area = OverlapArea(Rect.MinMaxRect(p.x - W / 2f, p.y - bubbleH, p.x + W / 2f, p.y), target.Value);
+                        float area = OverlapArea(Rect.MinMaxRect(p.x - W / 2f, p.y - bubbleH, p.x + W / 2f, p.y), keep);
                         if (area < least - 1f) { least = area; pos = p; }
                         if (area <= 0f) break;
                     }
@@ -272,6 +292,7 @@ namespace SteamPunkCard.Battle.View
             }
             bool above = r.yMax < 880f; // 위쪽에 자리가 있으면 위에서 아래로, 없으면 아래에서 위로 가리킴
             float bob = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) * 12f;
+            if (!above && r.yMin < 70f) arrow.enabled = false; // 위아래 어디에도 화살표 자리가 없으면 테두리만
             arrow.text = above ? "▼" : "▲";
             UIKit.Place(arrow.rectTransform, new Vector2(r.center.x, above ? r.yMax + 34f + bob : r.yMin - 34f - bob), new Vector2(80, 60));
         }

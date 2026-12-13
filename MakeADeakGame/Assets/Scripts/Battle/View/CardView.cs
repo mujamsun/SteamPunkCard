@@ -180,8 +180,9 @@ namespace SteamPunkCard.Battle.View
             UIKit.Stretch(nc.rectTransform);
 
             nameText = UIKit.Label("Name", face.transform, def.Name, 20, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIKit.Place(nameText.rectTransform, new Vector2(12, bigText ? 41 : 39), new Vector2(bigText ? 144 : 140, 28), new Vector2(0, 0.5f));
-            nameText.resizeTextForBestFit = true; nameText.resizeTextMinSize = small; nameText.resizeTextMaxSize = 20; // 긴 이름은 줄어듦 (한 줄)
+            UIKit.Place(nameText.rectTransform, new Vector2(bigText ? 8 : 12, bigText ? 41 : 39), new Vector2(bigText ? 150 : 140, 28), new Vector2(0, 0.5f));
+            if (bigText) nameText.horizontalOverflow = HorizontalWrapMode.Overflow; // 터치: 글자를 더 줄일 수 없어서 가장 긴 이름(오버클럭 증기관 147)이 들어가게 칸을 넓힘. 꺾여서 뒷말이 사라지지 않게 (2026-12-13)
+            nameText.resizeTextForBestFit = !bigText; nameText.resizeTextMinSize = small; nameText.resizeTextMaxSize = 20; // 긴 이름은 줄어듦 (한 줄)
             nameText.verticalOverflow = VerticalWrapMode.Truncate;
             UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.85f), 1.5f);
 

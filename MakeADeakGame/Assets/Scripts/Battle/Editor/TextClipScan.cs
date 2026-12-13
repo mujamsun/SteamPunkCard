@@ -31,6 +31,11 @@ namespace SteamPunkCard.Battle.EditorTools
                 if (t.resizeTextForBestFit) { /* 상자에 맞춰 줄어드는 글자: 최소 크기에서도 안 들어가는지만 */ }
                 else if (t.horizontalOverflow == HorizontalWrapMode.Overflow && pw > r.width + Tol) issue = $"가로 넘침 {pw:0}>{r.width:0}";
                 else if (ph > r.height + Tol) issue = (t.verticalOverflow == VerticalWrapMode.Truncate ? "잘림(줄임)" : "세로 넘침") + $" {ph:0}>{r.height:0}";
+                if (issue == null && t.verticalOverflow == VerticalWrapMode.Truncate) // 줄임 상자: 들어가지 않는 줄은 통째로 안 그려짐 (2026-12-13: 장비 요약의 "-25%"가 사라졌는데 못 잡았음)
+                {
+                    float need = DrawnHeight(t, out float size);
+                    if (need > r.height + size * 0.35f) issue = $"잘림(사라진 줄) {need:0}>{r.height:0}";
+                }
                 string screen = ScreenCut(t);
                 if (issue == null && screen == null) continue;
                 string key = Path(t.transform) + t.text;
@@ -80,6 +85,20 @@ namespace SteamPunkCard.Battle.EditorTools
             }
             return outp;
         }
+
+        /// <summary>지금 그려진 글자 크기(상자에 맞춰 줄어든 크기 포함)로 글 전체를 다 적을 때 필요한 높이</summary>
+        static float DrawnHeight(Text t, out float size)
+        {
+            float ppu = Mathf.Max(0.0001f, t.pixelsPerUnit);
+            size = t.fontSize;
+            if (t.resizeTextForBestFit && t.cachedTextGenerator.fontSizeUsedForBestFit > 0) size = t.cachedTextGenerator.fontSizeUsedForBestFit / ppu;
+            var s = t.GetGenerationSettings(new Vector2(t.rectTransform.rect.width, 0f));
+            s.resizeTextForBestFit = false;
+            s.fontSize = Mathf.FloorToInt(size + 0.01f);
+            s.verticalOverflow = VerticalWrapMode.Overflow;
+            return measure.GetPreferredHeight(t.text, s) / ppu;
+        }
+        static readonly TextGenerator measure = new TextGenerator();
 
         static readonly HashSet<string> seenSmall = new HashSet<string>();
         /// <summary>점검을 새로 시작할 때: 이미 적은 작은 글자 목록을 비움</summary>

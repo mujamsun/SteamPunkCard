@@ -261,8 +261,8 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 장비 도감 ─────────────────────────────
         /// <summary>
         /// 터치 화면의 장비 도감 (2026-12-13 사용자 요청 · 반응형): 화면 폭 전부를 목록과 설명 칸이 나눠 씀.
-        ///   설명 칸   폭의 30% (560 ~ 900), 머리 줄 아래부터 탭 줄 위까지. 효과 글은 칸에 다 들어가는 가장 큰 크기로 (61 ~ 42)
-        ///   목록      남은 폭에 한 칸이 460 이상 되게 열 수를 정함 (16:9는 2열, 19.5:9 ~ 20:9는 3열, 그보다 길면 4열)
+        ///   설명 칸   폭의 24 ~ 31%, 머리 줄 아래부터 탭 줄 위까지. 효과 글은 칸에 다 들어가는 가장 큰 크기로 (61 ~ 42)
+        ///   목록      가장 긴 한 줄 요약이 다 들어가는 칸 폭을 재서 열 수를 정함 (16:9는 2열, 19.5:9 ~ 20:9는 3열, 그보다 길면 4열)
         ///   목록이 짧아서 화면이 남으면 칸을 높여 채우고, 높아진 칸에는 요약 대신 효과 전체를 적음
         /// </summary>
         void BuildEquipmentTouch(RectTransform root)
@@ -278,20 +278,27 @@ namespace SteamPunkCard.Battle.View
             var sel = list.FirstOrDefault(e => e.Id == equipId) ?? list.FirstOrDefault();
             int cap = UIKit.MinFont, foot = UIKit.Pt(TS.Footnote);
 
-            float pw = Mathf.Clamp(EdgeW * 0.30f, 560f, 900f), viewW = R - pw - 24f - L;
+            // 열 수: 가장 긴 한 줄 요약이 잘리지 않는 칸 폭을 재서 (모든 장비 기준: 종류를 바꿔도 열 수가 같게), 설명 칸에 24% 이상 남는 만큼
+            const float gap = 12f, barW = 18f;
+            float minTile = Mathf.Ceil(all.Max(e => Mathf.Max(Measure(e.Short, cap), Measure(e.Name, foot) * 1.08f))) + 44f + 4f;
+            float minPanel = Mathf.Max(540f, EdgeW * 0.24f);
+            int fitCols = Mathf.Max(1, Mathf.FloorToInt((EdgeW - 24f - minPanel - barW + gap) / (minTile + gap)));
+            // 아주 긴 화면인데 (카메라 구멍 등으로) 4열에 조금 모자라면, 4열로 두고 긴 요약은 두 줄로 적음
+            bool twoLine = fitCols < 4 && EdgeW >= 2500f;
+            if (twoLine) { fitCols = 4; minTile = (EdgeW * 0.73f - 24f - barW - 3 * gap) / 4f; }
+            float pw = Mathf.Clamp(EdgeW - 24f - (fitCols * (minTile + gap) - gap + barW), minPanel, Mathf.Max(minPanel, EdgeW * 0.31f)), viewW = R - pw - 24f - L;
             // 종류 탭: 목록 폭을 다 씀
             float segH = MenuKit.SegH + 8f;
             MenuKit.Segmented(root, new Vector2(L, top - segH / 2f), (viewW - 8f) / labels.Count, labels.ToArray(), equipRole + 1, i => { equipRole = i - 1; equipScroll = 0f; Rebuild(); });
 
             // 목록
-            const float gap = 12f, minTile = 460f, baseH = 122f;
+            float baseH = twoLine ? 148f : 122f;
             float listTop = top - segH - 14f, viewH = listTop - bot;
-            int cols = Mathf.Max(1, Mathf.FloorToInt((viewW - 16f + gap) / (minTile + gap)));
-            cols = Mathf.Clamp(cols, 1, Mathf.Max(1, list.Count));
+            int cols = Mathf.Clamp(fitCols, 1, Mathf.Max(1, list.Count));
             int rows = Mathf.Max(1, (list.Count + cols - 1) / cols);
             float tileH = Mathf.Max(baseH, Mathf.Min(rows == 1 ? viewH : 260f, (viewH - (rows - 1) * gap) / rows)); // 다 들어가고도 남으면 칸을 높임 (한 줄뿐이면 칸 전부)
             bool scrolls = rows * (tileH + gap) - gap > viewH + 0.5f;
-            float tileW = (viewW - (scrolls ? 18f : 0f) - (cols - 1) * gap) / cols;
+            float tileW = (viewW - (scrolls ? barW : 0f) - (cols - 1) * gap) / cols;
             var scroll = MenuKit.Scroll("Equipment", root, new Vector2(L, bot), new Vector2(viewW, viewH), out var body);
             bool tall = tileH >= 170f, huge = tileH >= 400f;
             int nameF = huge ? UIKit.Pt(TS.Title1) : tall ? UIKit.Pt(TS.Subhead) : foot, descF = huge ? UIKit.Pt(TS.Title3) : tall ? foot : cap;
@@ -300,11 +307,13 @@ namespace SteamPunkCard.Battle.View
             {
                 var e = list[i];
                 var tile = MenuKit.Row(body, "Equip_" + e.Id, (i % cols) * (tileW + gap), (i / cols) * (tileH + gap), new Vector2(tileW, tileH), e == sel, () => { equipId = e.Id; Rebuild(); }, "장비 줄", MenuKit.Surface);
-                float nameY = huge ? tileH - 84f : tall ? tileH - 44f : tileH / 2 + 22f;
+                float nameY = huge ? tileH - 84f : tall ? tileH - 44f : twoLine ? tileH - 36f : tileH / 2 + 22f;
                 MenuKit.Fit(TouchType.Sans(MenuKit.Label(tile, e.Name, nameF, MenuKit.Text, new Vector2(28, nameY), new Vector2(tileW - 44, nameF + 10), TextAnchor.MiddleLeft, FontStyle.Bold)), cap);
                 if (tall)
                     MenuKit.Fit(MenuKit.Label(tile, e.Desc, descF, MenuKit.Text2, new Vector2(28, tileH - descTop), new Vector2(tileW - 48, tileH - descTop - 14f), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)), cap)
                         .verticalOverflow = VerticalWrapMode.Truncate;
+                else if (twoLine)
+                    MenuKit.Label(tile, e.Short, cap, MenuKit.Text2, new Vector2(28, tileH - 60f), new Vector2(tileW - 44, 78), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
                 else
                     MenuKit.Fit(MenuKit.Label(tile, e.Short, descF, MenuKit.Text2, new Vector2(28, tileH / 2 - 24f), new Vector2(tileW - 44, 40)), cap);
             }

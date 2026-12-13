@@ -17,7 +17,7 @@ namespace SteamPunkCard.Battle.EditorTools
     /// VisualCheck는 전투 흐름 하나를 한 해상도로 보는 것이고, 이것은 메뉴 · 이벤트 · 상점 · 전투 화면을 비율마다 보는 것.
     ///   Run(sizes, only, touch, insetPx)
     ///     sizes    "1920x1080,2340x1080" (비우면 휴대폰 비율 4가지 + 태블릿)
-    ///     only     화면 이름에 이 글이 들어간 묶음만 ("menu", "journey", "battle", "story". 비우면 전부)
+    ///     only     화면 이름에 이 글이 들어간 묶음만 ("menu", "journey", "battle", "story", "modal", "tutorial". 비우면 전부)
     ///     insetPx  왼쪽 카메라 구멍 흉내 (MobileUI.EditorInset, 화면 픽셀)
     /// 결과: Logs/ScreenTour/[폭x높이]/이름.png · report.txt, 끝나면 Logs/ScreenTour/done.txt.
     /// Logs/ScreenTour.request 파일(한 줄: "sizes|only|touch|inset")로도 시작됨. 점검 중에 바뀐 저장 데이터는 끝나면 되돌림
@@ -108,7 +108,8 @@ namespace SteamPunkCard.Battle.EditorTools
 
         // 점검 중에 바뀌는 저장 값 (파티에서 빼기 · 전투 숙련도 · 튜토리얼 표시 …)은 끝나면 되돌림
         static readonly string[] TextKeys = { "SteamPunkCard.Parties.v1", "SteamPunkCard.Saves.v1", "SteamPunkCard.Proficiency.v1", "SteamPunkCard.AutoPresets.v1", "SteamPunkCard.Settings.v1" };
-        static readonly string[] IntKeys = { "SteamPunkCard.StoryDeck.v1", "SteamPunkCard.StoryCleared.v1", "SteamPunkCard.GraftBest.v1", "SteamPunkCard.NayuUnlocked.v1", "SteamPunkCard.TutorialDone" };
+        static readonly string[] IntKeys = { "SteamPunkCard.StoryDeck.v1", "SteamPunkCard.StoryCleared.v1", "SteamPunkCard.GraftBest.v1", "SteamPunkCard.NayuUnlocked.v1", "SteamPunkCard.TutorialDone",
+            "SteamPunkCard.TutorialDone.growth", "SteamPunkCard.TutorialDone.auto", "SteamPunkCard.TutorialDone.journey", "SteamPunkCard.TutorialDone.trial_cast" };
         static string BackupKey(string k) => "ScreenTour.Backup." + k;
 
         static void Backup()
@@ -182,6 +183,8 @@ namespace SteamPunkCard.Battle.EditorTools
                 if (Want("journey")) yield return Journeys();
                 if (Want("battle")) yield return Battles();
                 if (Want("story")) yield return Stories();
+                if (Want("modal")) yield return Modals();
+                if (Want("tutorial")) yield return TutorialRuns();
                 File.WriteAllText(dir + "/report.txt", report.ToString());
                 CloseAll();
                 yield return 0.2f;
@@ -310,6 +313,45 @@ namespace SteamPunkCard.Battle.EditorTools
         }
 
         // ───────────────────────────── 전투 ─────────────────────────────
+        /// <summary>손패를 끌어서 순서 바꾸기 · 내기: 첫 카드를 각 자리로 끌었을 때 그 자리에 들어가는지, 선 위에서 놓으면 나가는지 실제 끌기 이벤트로 확인</summary>
+        static IEnumerator DragCheck(BattleView view)
+        {
+            var b = view.Battle;
+            var views = Object.FindObjectsByType<CardView>(FindObjectsSortMode.None).Where(v => v.Card != null && b.Hand.Contains(v.Card)).OrderBy(v => b.Hand.IndexOf(v.Card)).ToList();
+            if (views.Count < 2) { report.AppendLine("== battle_drag\n  [끌기 확인 못 함] 손패 " + views.Count); yield break; }
+            var canvas = views[0].GetComponentInParent<Canvas>().rootCanvas;
+            var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            var slots = views.Select(v => RectTransformUtility.WorldToScreenPoint(cam, v.transform.position)).ToList();
+            var first = views[0];
+            var e = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left, position = slots[0] };
+            first.OnBeginDrag(e);
+            int wrong = 0;
+            for (int i = slots.Count - 1; i >= 0; i--)
+            {
+                e.position = slots[i];
+                first.OnDrag(e);
+                if (b.Hand.IndexOf(first.Card) != i) { wrong++; report.AppendLine($"  [끌어 놓을 자리가 다름] {i}번째 자리 → {b.Hand.IndexOf(first.Card)}번째"); }
+                yield return null;
+            }
+            e.position = slots[0];
+            first.OnEndDrag(e);
+            yield return 0.3f;
+            var playable = views.FirstOrDefault(v => b.Hand.Contains(v.Card) && b.CanPlay(v.Card));
+            string played = "낼 수 있는 카드 없음";
+            if (playable != null)
+            {
+                e.position = slots[0];
+                playable.OnBeginDrag(e);
+                e.position = new Vector2(Screen.width * 0.5f, Screen.height * 0.6f);
+                playable.OnDrag(e);
+                yield return 0.1f;
+                playable.OnEndDrag(e);
+                played = b.Hand.Contains(playable.Card) ? "[선 위에서 놓았는데 안 나감]" : "선 위에서 놓으면 나감";
+            }
+            report.AppendLine($"== battle_drag\n  손패 {slots.Count}장 · 자리 틀림 {wrong} · {played} · 카드 간격 {slots[1].x - slots[0].x:0}px");
+            yield return 0.5f;
+        }
+
         static IEnumerator Battles()
         {
             CloseAll();
@@ -326,6 +368,7 @@ namespace SteamPunkCard.Battle.EditorTools
             if (WantShot("battle", "start")) yield return Shot("battle_start", 0.9f);
             b.Draw(5); // 손패가 많을 때
             if (WantShot("battle", "hand")) yield return Shot("battle_hand", 1.0f);
+            if (WantShot("battle", "drag")) { yield return 1.0f; yield return DragCheck(view); }
             if (WantShot("battle", "cutin")) // 컷인: 그림의 왼쪽 끝이 화면 안에 보이지 않는지
             {
                 var cut = Object.FindFirstObjectByType<CutinView>();
@@ -411,6 +454,134 @@ namespace SteamPunkCard.Battle.EditorTools
                 CloseAll();
                 yield return 0.1f;
             }
+        }
+
+        // ───────────────────────────── 전투 중 선택 창 ─────────────────────────────
+        static IEnumerator Modals()
+        {
+            CloseAll();
+            yield return 0.1f;
+            var run = MidRun(6);
+            var node = run.Map.Nodes.First(n => n.Kind == NodeKind.Battle && n.Layer > 6);
+            run.Map.CurrentId = node.Id; run.Map.CurrentCleared = false; node.Visited = true;
+            BattleView.StartRun(run);
+            yield return 0.4f;
+            var b = Object.FindFirstObjectByType<BattleView>().Battle;
+            double end = EditorApplication.timeSinceStartup + 6;
+            while (b.InWaveBreak && EditorApplication.timeSinceStartup < end) yield return null;
+            b.Draw(4);
+            yield return 0.8f;
+            if (WantShot("modal", "divine"))
+            {
+                b.Choices.Enqueue(new DivineChoice { Card = run.Party[0].Cards.First(c => c.Id == "c_load") });
+                yield return Shot("modal_divine", 0.6f);
+                b.ResolveDivine(DivineKind.Power);
+                yield return 0.2f;
+            }
+            if (WantShot("modal", "joker"))
+            {
+                b.DiscardCommand(); // 버린 패에도 고를 카드가 있게
+                yield return 0.8f;
+                b.RequestJoker(false);
+                yield return Shot("modal_joker", 0.6f);
+                b.ResolveJoker(null);
+                yield return 0.2f;
+            }
+            if (WantShot("modal", "discard"))
+            {
+                b.RequestDiscardPick(2);
+                yield return Shot("modal_discard", 0.6f);
+            }
+            CloseAll();
+            yield return 0.1f;
+        }
+
+        // ───────────────────────────── 튜토리얼 (끝까지 자동 진행하며 단계마다 한 장) ─────────────────────────────
+        static IEnumerator TutorialRuns()
+        {
+            foreach (var id in new[] { Tutorials.Growth, Tutorials.Auto, Tutorials.Journey, Tutorials.TrialId(CardLibrary.Cast) })
+                if (WantShot("tutorial", id)) yield return TutorialRun(id);
+        }
+
+        static IEnumerator TutorialRun(string id)
+        {
+            CloseAll();
+            yield return 0.2f;
+            Tutorials.Start(id);
+            yield return 1.2f;
+            var battle = Object.FindFirstObjectByType<BattleView>();
+            var map = Object.FindFirstObjectByType<JourneyMapView>();
+            const System.Reflection.BindingFlags priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            TutorialGuide G() => battle != null ? battle.TutorialGuideForCheck : map != null ? (TutorialGuide)typeof(JourneyMapView).GetField("guide", priv).GetValue(map) : null;
+            var guide = G();
+            if (guide == null) { report.AppendLine($"  (튜토리얼 안내가 없음: {id})"); yield break; }
+            for (int n = 0; n < 40 && !guide.Finished; n++)
+            {
+                var s = guide.Current;
+                int at = guide.Index;
+                yield return Shot($"tutorial_{id}_{at:00}", 0.7f);
+                report.AppendLine($"  [{at}] {s.Title}{(s.Task != null ? " (할 일)" : "")}");
+                var hit = s.Target?.Invoke();
+                if (hit.HasValue && (hit.Value.xMin < MobileUI.SafeL - 20f || hit.Value.xMax > MobileUI.SafeR + 20f || hit.Value.width < 10f))
+                    report.AppendLine($"    [강조가 화면 밖] {hit.Value}");
+                if (s.Free) break;
+                if (s.Task == null) { guide.Next(); yield return 0.1f; continue; }
+                double end = EditorApplication.timeSinceStartup + 25;
+                string shown = ModalTitle();
+                while (guide.Index == at && !guide.Finished && EditorApplication.timeSinceStartup < end)
+                {
+                    if (!guide.Busy) TutorialAct(s, battle != null ? battle.Battle : null, map, priv);
+                    yield return 0.5f;
+                    if (guide.Index == at && !guide.Busy && ModalTitle() != shown) // 한 단계 안에서 창이 바뀜 (결과 창 → 장비 장착)
+                    {
+                        shown = ModalTitle();
+                        if (shown != "") yield return Shot($"tutorial_{id}_{at:00}_{shown}", 0.8f);
+                    }
+                }
+                if (guide.Index == at && !guide.Finished) { report.AppendLine($"    [넘어가지 않음] {s.Title}"); break; }
+            }
+            CloseAll();
+            yield return 0.1f;
+        }
+
+        /// <summary>지금 떠 있는 여정 창의 종류 (결과 = result, 장비 장착 = loot, 없으면 빈 글)</summary>
+        static string ModalTitle()
+        {
+            var b = Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(x => x.isActiveAndEnabled).Select(x => x.name).ToList();
+            return b.Contains("Extract") ? "loot" : b.Contains("Ok") ? "result" : "";
+        }
+
+        /// <summary>그 단계의 할 일을 한 번 해 봄 (0.5초마다 불림)</summary>
+        static void TutorialAct(GuideStep s, Battle b, JourneyMapView map, System.Reflection.BindingFlags priv)
+        {
+            Button Named(string name) => Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(x => x.isActiveAndEnabled && x.interactable && x.name == name);
+            Button With(string text, string name = null) => Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+                .FirstOrDefault(x => x.isActiveAndEnabled && x.interactable && (name == null || x.name == name) && x.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text)));
+            if (b != null)
+            {
+                if (b.CurrentChoice is DivineChoice) { if (s.Title.Contains("고르기")) b.ResolveDivine(DivineKind.CostCut); return; }
+                if (s.Card != null) { var c = b.Hand.FirstOrDefault(x => s.Card(x) && b.CanPlay(x)); if (c != null) b.Play(c); return; }
+                if (s.Leader) { b.UseLeader(); return; }
+                if (s.Discard) { b.DiscardCommand(); return; }
+                if (s.Title == "오토 켜기" || s.Title == "오토 끄기") Named("Auto")?.onClick.Invoke();
+                else if (s.AutoEdit) s.Action?.Invoke();
+                else if (s.Title == "슬롯 고르기") With("슬롯 1", "Tab")?.onClick.Invoke();
+                else if (s.Title == "규칙 추가") Named("Add")?.onClick.Invoke();
+                else if (s.Title == "카드 고르기") (With("장전 사격", "Opt") ?? Named("Card"))?.onClick.Invoke();
+                else if (s.Title == "이 오토 사용하기") Named("Use")?.onClick.Invoke();
+                else if (s.Title == "닫기") Named("Close")?.onClick.Invoke();
+                return;
+            }
+            if (map == null) return;
+            if (s.Depart != null)
+            {
+                var m = (JourneyMap)typeof(JourneyMapView).GetField("map", priv).GetValue(map);
+                var node = m.Reachable().FirstOrDefault(s.Depart);
+                if (node != null) typeof(JourneyMapView).GetMethod("Depart", priv).Invoke(map, new object[] { node });
+                return;
+            }
+            var go = Named("Ok") ?? With("여기에 장착") ?? (s.Title == "이벤트" ? With("부품을 받는다") : s.Title == "상점" ? Named("Leave") : s.Title == "정비소" ? With("부품 조립") : Named("PartyButton"));
+            go?.onClick.Invoke();
         }
 
         // ───────────────────────────── 스토리 대화 ─────────────────────────────
