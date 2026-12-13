@@ -39,7 +39,8 @@ namespace SteamPunkCard.Battle.View
             bool touch = MobileUI.Active;
 
             // ── 왼쪽: 상호작용 그림 (절마다 제목 · 설명 · 연결선) ──
-            float viewW = touch ? 800f : 840f, innerW = viewW - 30f;
+            // 2026-12-13 반응형: 터치는 설명 칸(폭의 36%)을 뺀 나머지를 그림이 다 씀 (넓으면 한 줄에 카드가 더 들어감)
+            float guideW = Mathf.Clamp((EdgeR - rx) * 0.36f, 470f, 820f), viewW = touch ? EdgeR - rx - guideW - 20f : 840f, innerW = viewW - 30f;
             float bot = Bot, viewH = CodexTop - bot;
             var scroll = MenuKit.Scroll("Guide", root, new Vector2(rx, bot), new Vector2(viewW, viewH), out var body);
             float y = 6f;
@@ -63,7 +64,7 @@ namespace SteamPunkCard.Battle.View
 
             // ── 오른쪽: 원화 · 누른 카드 설명 (안 눌렀으면 요약) · 체험하기 ──
             // 터치: 글자가 36이라 원화(장식)를 빼고 그 자리까지 글에 씀 (원화는 [소개] 탭에 크게 있음). [체험하기]는 높이 122
-            float px = touch ? rx + viewW + 20f : 1300f, pw = 1860f - px;
+            float px = touch ? rx + viewW + 20f : 1300f, pw = EdgeR - px;
             float ph = viewH, tbH = touch ? 122f : 68f;
             var panel = MenuKit.Panel(root, new Vector2(px, bot), new Vector2(pw, ph), null, "상호작용 설명");
             const float artTop = 20f;
@@ -97,7 +98,7 @@ namespace SteamPunkCard.Battle.View
             }
             var textTop = touch ? 28f : artTop + artH + 16f;
             var text = MenuKit.Scroll("GuideText", panel, new Vector2(28, 40 + tbH), new Vector2(pw - 48, ph - textTop - 40 - tbH), out var tbody);
-            MenuKit.FinishScroll(text, MenuKit.Block(tbody, info, UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Text, 0, 0, pw - 76) + 10);
+            MenuKit.FinishScroll(text, MenuKit.Block(tbody, info, UIKit.FontSize(MenuKit.Body, pw >= 700f ? TS.Subhead : TS.Footnote), MenuKit.Text, 0, 0, pw - 76) + 10);
 
             string trialId = Tutorials.TrialId(ch.Id);
             bool done = Tutorials.IsDone(trialId);
@@ -220,7 +221,8 @@ namespace SteamPunkCard.Battle.View
             MenuKit.Top(head.rectTransform, x + w - 20f, cy - 8f, new Vector2(16, 16));
             if (string.IsNullOrEmpty(label)) return;
             var t = UIKit.Label("EdgeText", body, label, EdgeFont, MenuKit.Text2, TextAnchor.LowerCenter);
-            MenuKit.Top(t.rectTransform, x, cy - 56f, new Vector2(w, 50f));
+            float th = MobileUI.Pick(50f, 76f); // 터치: 30 글자 두 줄
+            MenuKit.Top(t.rectTransform, x, cy - 6f - th, new Vector2(w, th));
         }
     }
 }

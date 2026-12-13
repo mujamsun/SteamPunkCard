@@ -228,14 +228,15 @@ namespace SteamPunkCard.Battle.View
             if (bubble != null)
             {
                 float W = bubble.sizeDelta.x;
+                float leftX = MobileUI.Active ? MobileUI.EdgeL : 20f, rightX = MobileUI.Active ? MobileUI.EdgeR : 1900f; // 터치: 화면 양 끝까지 (2026-12-13)
                 Vector2 pos = new Vector2(960f, 984f);
                 if (show)
                 {
                     float top = 984f, bottom = 20f + bubbleH;
                     var spots = new[]
                     {
-                        new Vector2(960f, top), new Vector2(1900f - W / 2f, top), new Vector2(20f + W / 2f, top),
-                        new Vector2(960f, bottom), new Vector2(1900f - W / 2f, bottom), new Vector2(20f + W / 2f, bottom),
+                        new Vector2(960f, top), new Vector2(rightX - W / 2f, top), new Vector2(leftX + W / 2f, top),
+                        new Vector2(960f, bottom), new Vector2(rightX - W / 2f, bottom), new Vector2(leftX + W / 2f, bottom),
                     };
                     // 겹치지 않는 첫 자리. 큰 창처럼 어디에 둬도 겹치면 가장 적게 가리는 자리
                     float least = float.MaxValue;
@@ -263,10 +264,11 @@ namespace SteamPunkCard.Battle.View
             PlaceRect(frame[3], r.xMax, r.yMin, r.xMax + th, r.yMax);
             if (s.Dim)
             {
-                PlaceRect(dim[0], 0, r.yMax + th, 1920, 1080);
-                PlaceRect(dim[1], 0, 0, 1920, r.yMin - th);
-                PlaceRect(dim[2], 0, r.yMin - th, r.xMin - th, r.yMax + th);
-                PlaceRect(dim[3], r.xMax + th, r.yMin - th, 1920, r.yMax + th);
+                float x0 = 960f - MobileUI.CanvasHalfW, x1 = 960f + MobileUI.CanvasHalfW; // 넓은 화면: 무대 밖 좌우까지
+                PlaceRect(dim[0], x0, r.yMax + th, x1, 1080);
+                PlaceRect(dim[1], x0, 0, x1, r.yMin - th);
+                PlaceRect(dim[2], x0, r.yMin - th, r.xMin - th, r.yMax + th);
+                PlaceRect(dim[3], r.xMax + th, r.yMin - th, x1, r.yMax + th);
             }
             bool above = r.yMax < 880f; // 위쪽에 자리가 있으면 위에서 아래로, 없으면 아래에서 위로 가리킴
             float bob = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) * 12f;

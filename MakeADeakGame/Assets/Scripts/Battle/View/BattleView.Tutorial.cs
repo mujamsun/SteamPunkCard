@@ -163,7 +163,10 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 강조할 곳 (stage 좌표) ─────────────────────────────
         // 2026-12-09 증기 계기판 UI: HUD 자리가 바뀌어서 (압력계 · 덱 다이얼 왼쪽 아래, 일시정지 왼쪽 위, 오토 오른쪽 위) 고정 좌표 대신 BattleView의 배치 값에서 계산
         Rect? CostRect() => Rect.MinMaxRect(GaugePos.x - gaugeD / 2f - 12f, GaugePos.y - gaugeD / 2f - gaugeD * 0.18f, GaugePos.x + gaugeD / 2f + 12f, GaugePos.y + gaugeD / 2f + 12f);
-        Rect? DeckRect() => Rect.MinMaxRect(DeckPos.x - deckD / 2f - 34f, DeckPos.y - deckD / 2f - 50f, DeckPos.x + deckD / 2f + 34f, DeckPos.y + deckD / 2f + 12f);
+        Rect? DeckRect() => touch ? Rect.MinMaxRect(DeckPos.x - deckD / 2f - 20f, DeckPos.y - deckD / 2f, DeckPos.x + deckD / 2f + 20f, DeckPos.y + deckD / 2f + 6f) // 터치: 바로 아래에 드로우 막대가 있음
+            : Rect.MinMaxRect(DeckPos.x - deckD / 2f - 34f, DeckPos.y - deckD / 2f - 50f, DeckPos.x + deckD / 2f + 34f, DeckPos.y + deckD / 2f + 12f);
+        /// <summary>덱이 어디 있는지 (안내 글). 터치는 2026-12-13에 버리기 버튼 위로 옮김</summary>
+        string DeckWhere => touch ? "오른쪽 아래, 버리기 버튼 위" : "왼쪽 아래";
         Rect? DrawRect() => Rect.MinMaxRect(drawBarPos.x - 140f, drawBarPos.y - 14f, drawBarPos.x + 140f, drawBarPos.y + drawTextH + 24f);
         Rect? LeaderRect() { float r = LeaderDialR * leaderK; return Rect.MinMaxRect(LeaderPos.x - r - 10f, LeaderPos.y - r - 34f, LeaderPos.x + r + 10f, LeaderPos.y + r + 10f); }
         Rect? DiscardRect() => Rect.MinMaxRect(DiscardPos.x - discardR - 14f, DiscardPos.y - discardR - 34f, DiscardPos.x + discardR + 14f, DiscardPos.y + discardR + 30f);
@@ -250,7 +253,7 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "파생 카드",
-                Body = () => $"방금 덱(왼쪽 아래)에 [밀도 증가] {TutorialInDeck(CardLibrary.DensityId)}장이 들어갔어요. 이렇게 카드 효과로만 생기는 카드를 {Key("파생 카드")}라고 해요.\n" +
+                Body = () => $"방금 덱({DeckWhere})에 [밀도 증가] {TutorialInDeck(CardLibrary.DensityId)}장이 들어갔어요. 이렇게 카드 효과로만 생기는 카드를 {Key("파생 카드")}라고 해요.\n" +
                              $"기본 덱의 파생 카드는 뽑히는 순간 {Key("손에 들어오지 않고 바로 발동")}해요. 그리고 사라지고({Key("소멸")}), 대신 1장을 더 뽑아 줘요.\n" +
                              "[밀도 증가]: 카스틸의 [탄약 응집] +1. 덱을 굴려서 많이 뽑을수록 탄약 응집이 쌓여요.\n" +
                              Small("파생 카드는 전투가 끝나면 모두 사라져요"),
@@ -332,7 +335,7 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "자연 드로우",
-                Body = () => $"카드 효과가 아니어도, 시간이 흐르면 덱(왼쪽 아래)에서 1장씩 뽑아요. 이게 {Key("자연 드로우")}예요 (8초마다, 로제타 특성으로 30% 빠름).\n" +
+                Body = () => $"카드 효과가 아니어도, 시간이 흐르면 덱({DeckWhere})에서 1장씩 뽑아요. 이게 {Key("자연 드로우")}예요 (8초마다, 로제타 특성으로 30% 빠름).\n" +
                              $"손패가 {Key("7장 이상")}이면 자연 드로우는 멈춰요. 카드 효과로 뽑는 건 7장을 넘겨도 돼요.\n" +
                              "지금 덱 맨 위에는 방금 들어간 [빨강 진공관]이 있어요. [다음]을 누르면 시간을 흐르게 할게요.",
                 Target = DeckRect, Dim = true, Who = CardLibrary.Rose,
@@ -685,9 +688,10 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "공통 설정",
-                Body = () => "오른쪽은 규칙과 따로 정하는 것들: 리더 스킬을 언제 쓸지 · 조커로 가져올 카드 · 초강화 선택 · 카드를 낼 대상 적 ·\n" +
+                Body = () => (touch ? "[공통 설정 보기]에는 규칙과 따로 정하는 것들이 있어요: 리더" : "오른쪽은 규칙과 따로 정하는 것들: 리더") +
+                             " 스킬을 언제 쓸지 · 조커로 가져올 카드 · 초강화 선택 · 카드를 낼 대상 적 ·\n" +
                              "버리기 명령을 쓸 때. [기본 오토 템플릿]을 누르면 기본 오토와 비슷한 규칙부터 시작할 수 있어요.",
-                Target = () => Rect.MinMaxRect(1262, 120, 1712, 862), Dim = true,
+                Target = () => touch ? tutorial.Find(EditorRoot, "Page") : Rect.MinMaxRect(1262, 120, 1712, 862), Dim = true,
                 Skip = () => autoEditor == null,
             });
             s.Add(new GuideStep

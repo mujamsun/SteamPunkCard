@@ -26,6 +26,7 @@ namespace SteamPunkCard.Battle.View
 
         Image dim, pic, recoilFlash;
         RectTransform picRt;
+        float baseX;
         string charId;
         Coroutine running;
         bool holding;
@@ -41,7 +42,9 @@ namespace SteamPunkCard.Battle.View
             UIKit.Stretch(v.dim.rectTransform); MobileUI.Bleed(v.dim); // 넓은 화면: 무대 밖 좌우까지 덮음
             v.pic = UIKit.Img("Pic", root, null, new Color(1, 1, 1, 0));
             v.picRt = v.pic.rectTransform;
-            UIKit.Place(v.picRt, Vector2.zero, new Vector2(1920, 1080), Vector2.zero);
+            // 터치 · 넓은 화면: 그림의 왼쪽 끝을 무대가 아니라 화면 왼쪽 끝에 맞춤 (안 그러면 그림이 잘린 세로선이 화면 안에 보임, 2026-12-13)
+            v.baseX = MobileUI.Active ? 960f - MobileUI.CanvasHalfW : 0f;
+            UIKit.Place(v.picRt, new Vector2(v.baseX, 0f), new Vector2(1920, 1080), Vector2.zero);
             v.pic.enabled = false;
             return v;
         }
@@ -127,7 +130,7 @@ namespace SteamPunkCard.Battle.View
 
         void Set(float x, float alpha, float scale)
         {
-            picRt.anchoredPosition = new Vector2(x, 0);
+            picRt.anchoredPosition = new Vector2(baseX + x, 0);
             picRt.localScale = new Vector3(scale, scale, 1f);
             picRt.localEulerAngles = Vector3.zero; // 반동으로 돌아간 각도를 되돌림
             pic.color = new Color(1, 1, 1, alpha);
@@ -142,7 +145,7 @@ namespace SteamPunkCard.Battle.View
         IEnumerator EnterRoutine(float dimAlpha)
         {
             dimAlpha *= GameSettings.CutinDimScale; // 설정: 컷인 뒤 어둡게 (2026-12-01)
-            float x0 = pic.color.a > 0.01f ? picRt.anchoredPosition.x : -SlideIn;
+            float x0 = pic.color.a > 0.01f ? picRt.anchoredPosition.x - baseX : -SlideIn;
             float d0 = dim.color.a;
             for (float t = 0; t < InTime; t += Time.unscaledDeltaTime)
             {
@@ -216,7 +219,7 @@ namespace SteamPunkCard.Battle.View
         {
             var rot = Quaternion.Euler(0f, 0f, angle);
             Vector2 turned = rot * (Vector3)(CastilShoulder * scale);
-            picRt.anchoredPosition = offset + CastilShoulder - turned;
+            picRt.anchoredPosition = new Vector2(baseX, 0f) + offset + CastilShoulder - turned;
             picRt.localEulerAngles = new Vector3(0f, 0f, angle);
             picRt.localScale = new Vector3(scale, scale, 1f);
             pic.color = Color.white;
@@ -236,7 +239,7 @@ namespace SteamPunkCard.Battle.View
 
         IEnumerator ExitRoutine()
         {
-            float x0 = picRt.anchoredPosition.x, a0 = pic.color.a, d0 = dim.color.a, s0 = picRt.localScale.x;
+            float x0 = picRt.anchoredPosition.x - baseX, a0 = pic.color.a, d0 = dim.color.a, s0 = picRt.localScale.x;
             for (float t = 0; t < OutTime; t += Time.unscaledDeltaTime)
             {
                 float k = UIKit.EaseInCubic(t / OutTime);
@@ -254,7 +257,7 @@ namespace SteamPunkCard.Battle.View
             // 들고 있는 동안: 숨쉬기 (아주 살짝 위아래 + 크기)
             if (!holding || running != null || !pic.enabled) return;
             float t = Time.unscaledTime - holdStart;
-            picRt.anchoredPosition = new Vector2(0, Mathf.Sin(t * 2.4f) * 4f);
+            picRt.anchoredPosition = new Vector2(baseX, Mathf.Sin(t * 2.4f) * 4f);
             float s = 1f + Mathf.Sin(t * 2.4f + 0.6f) * 0.006f;
             picRt.localScale = new Vector3(s, s, 1f);
         }

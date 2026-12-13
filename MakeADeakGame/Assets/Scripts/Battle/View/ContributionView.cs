@@ -69,7 +69,9 @@ namespace SteamPunkCard.Battle.View
             root = dim.gameObject;
 
             var panel = SteamKit.Frame("Panel", dim.transform, SteamKit.PanelLook("기여도"), SteamKit.Panel, SteamKit.Brass).rectTransform; // 2026-12-09 증기 계기판 UI: 쓰임마다 다른 테두리
-            UIKit.Place(panel, new Vector2(960, 540), new Vector2(1860, 1010));
+            // 2026-12-13 반응형: 터치는 화면 양 끝까지 (그래프 열 수도 폭에 따라 2 ~ 4열)
+            float panelW = MobileUI.PanelW(1860f, 1f, 1840f, 4000f);
+            UIKit.Place(panel, new Vector2(MobileUI.CenterX, 540), new Vector2(panelW, MobileUI.Pick(1010f, 1050f)));
 
             var run = battle.Run;
             var stats = runTab ? run.RunStats : battle.Stats;
@@ -150,27 +152,31 @@ namespace SteamPunkCard.Battle.View
         /// </summary>
         void BuildTouch(RectTransform panel, Contribution stats, List<CharacterDef> party, string sub, string legendText, string footer)
         {
-            const float PH = 1010f, barH = 104f;
+            const float PH = 1050f, barH = 104f;
+            float PW = panel.sizeDelta.x;
             float barY = PH - 14f - barH / 2f;
             int tabF = UIKit.Pt(TS.Footnote);
             Label(panel, "기여도", UIKit.Pt(TS.Title3), new Vector2(30, barY), new Vector2(190, 66), TextAnchor.MiddleLeft, FontStyle.Bold);
             Tab(panel, "이번 전투", !runTab, new Vector2(230, barY), () => { runTab = false; Rebuild(); }, 230f, barH, tabF);
             Tab(panel, $"이번 여정 누적 ({battle.Run.RunStats.Battles}전)", runTab, new Vector2(472, barY), () => { runTab = true; Rebuild(); }, 420f, barH, tabF);
             var close = UIKit.Btn("Close", panel, "닫기 (G / Esc)", UIKit.Neutral(0x30343F), Color.white, UIKit.Pt(TS.Subhead));
-            UIKit.Place((RectTransform)close.transform, new Vector2(1830, barY), new Vector2(220, barH), new Vector2(1, 0.5f));
+            UIKit.Place((RectTransform)close.transform, new Vector2(PW - 30, barY), new Vector2(240, barH), new Vector2(1, 0.5f));
             close.onClick.AddListener(() => { Deselect(); Close(); });
 
-            const float viewW = 1800f, innerW = viewW - 20f, gap = 20f, cardH = 366f;
+            float viewW = PW - 60f, innerW = viewW - 20f;
+            const float gap = 20f;
+            int cols = innerW >= 2600f ? 4 : innerW >= 2100f ? 3 : 2;
+            float cardH = cols > 2 ? 400f : 366f; // 칸이 좁으면 설명이 세 줄까지
             float viewTop = barY - barH / 2f - 12f;
             var scroll = MenuKit.Scroll("Body", panel, new Vector2(30, 24), new Vector2(viewW, viewTop - 24f), out var body);
             int capF = UIKit.Pt(TS.Caption2);
             float y = 0f;
             y += MenuKit.Block(body, sub, capF, new Color(1, 1, 1, 0.65f), 0, y, innerW) + 10f;
             y += MenuKit.Block(body, legendText, UIKit.Pt(TS.Caption1), Color.white, 0, y, innerW) + 16f;
-            float cardW = (innerW - gap) / 2f;
+            float cardW = (innerW - gap * (cols - 1)) / cols;
             for (int i = 0; i < Metrics.Length; i++)
-                MetricCardTouch(body, Metrics[i], stats, party, i % 2 * (cardW + gap), y + i / 2 * (cardH + 14f), new Vector2(cardW, cardH));
-            y += (Metrics.Length + 1) / 2 * (cardH + 14f) + 6f;
+                MetricCardTouch(body, Metrics[i], stats, party, i % cols * (cardW + gap), y + i / cols * (cardH + 14f), new Vector2(cardW, cardH));
+            y += (Metrics.Length + cols - 1) / cols * (cardH + 14f) + 6f;
             y += MenuKit.Block(body, footer, capF, Color.white, 0, y, innerW) + 10f;
             MenuKit.FinishScroll(scroll, y);
         }
@@ -190,7 +196,7 @@ namespace SteamPunkCard.Battle.View
             Label(card, $"<b>{m.Title}</b>", nameF, new Vector2(16, size.y - 36), new Vector2(size.x - 280, 46), TextAnchor.MiddleLeft, FontStyle.Normal);
             Label(card, $"합계 <b>{Fmt(total)}</b>", valueF, new Vector2(size.x - 16, size.y - 36), new Vector2(250, 46), TextAnchor.MiddleRight, FontStyle.Normal,
                 UIKit.Hex(0xFFD36B), new Vector2(1, 0.5f));
-            Label(card, m.Note, capF, new Vector2(16, size.y - 62), new Vector2(size.x - 32, 76), TextAnchor.UpperLeft, FontStyle.Normal, UIKit.Hex(0x7D8494), new Vector2(0, 1));
+            Label(card, m.Note, capF, new Vector2(16, size.y - 62), new Vector2(size.x - 32, size.y - 366 + 76), TextAnchor.UpperLeft, FontStyle.Normal, UIKit.Hex(0x7D8494), new Vector2(0, 1));
 
             const float nameW = 152f, trackX = 176f, rowH = 48f, valueW = 224f;
             float trackW = size.x - trackX - valueW - 12f - 16f;
@@ -198,7 +204,7 @@ namespace SteamPunkCard.Battle.View
             {
                 var ch = party[i];
                 float v = values[i];
-                float y = size.y - 172 - i * (rowH + 6);
+                float y = 366 - 172 - i * (rowH + 6);
                 var col = UIKit.Hex(ch.Rgb);
 
                 Label(card, ch.Name, capF, new Vector2(16, y), new Vector2(nameW, 44), TextAnchor.MiddleLeft, FontStyle.Bold, col);

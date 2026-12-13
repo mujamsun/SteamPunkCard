@@ -63,7 +63,7 @@ namespace SteamPunkCard.Battle.View
                 // 살 것이 없는 전투원: 가진 영혼석과 다음 비용만
                 bool anyLeft = !prototype && SoulUnlock.LockedIds(soulBook).Count > 0;
                 string next = prototype ? "" : anyLeft ? $"   <color={MenuKit.Text2Hex}>다음 해금 {cost}개</color>" : $"   <color={MenuKit.Text2Hex}>전투원을 모두 해금했어요</color>";
-                TouchType.Sans(MenuKit.Label(root, have + next, stoneF, MenuKit.Text, new Vector2(1860, MenuKit.NavY), new Vector2(700, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
+                TouchType.Sans(MenuKit.Label(root, have + next, stoneF, MenuKit.Text, new Vector2(EdgeR, MenuKit.NavY), new Vector2(700, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
                 return;
             }
 
@@ -71,11 +71,11 @@ namespace SteamPunkCard.Battle.View
             string id = ch.Id;
             // 세이브 탭에는 대표 버튼(도전 시작)이 따로 있으니 거기서는 회색 버튼으로
             var buy = MenuKit.IconButton(root, Glyph.Lock, $"해금 · 영혼석 {cost}개", codexTab == 2 ? MenuKit.Kind.Secondary : MenuKit.Kind.Primary,
-                new Vector2(1860, MenuKit.NavY), new Vector2(bw, MenuKit.BarH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), UIKit.FontSize(22, TS.Footnote));
+                new Vector2(EdgeR, MenuKit.NavY), new Vector2(bw, MenuKit.BarH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), UIKit.FontSize(22, TS.Footnote));
             buy.name = "UnlockButton";
             MenuKit.SetEnabled(buy, lack == 0);
             string note = lack > 0 ? $"   <color={MenuKit.WarnHex}>{lack}개 모자라요</color>" : "";
-            TouchType.Sans(MenuKit.Label(root, have + note, stoneF, MenuKit.Text, new Vector2(1860 - bw - 24, MenuKit.NavY), new Vector2(560, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
+            TouchType.Sans(MenuKit.Label(root, have + note, stoneF, MenuKit.Text, new Vector2(EdgeR - bw - 24, MenuKit.NavY), new Vector2(560, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
         }
 
         /// <summary>해금 확인 창 (화면 점검 스크립트에서도 씀)</summary>

@@ -28,7 +28,8 @@ namespace SteamPunkCard.Battle.View
 
         void BuildCharacters(RectTransform root)
         {
-            MenuKit.NavBar(root, "전투원 보기", Back);
+            float L = EdgeL, R = EdgeR;
+            MenuKit.NavBar(root, "전투원 보기", Back, L);
             var ch = roster.FirstOrDefault(r => r.Id == codexChar) ?? roster[0];
             var p = Sel;
             // 2026-12-13 HIG 글자 크기: 터치는 목록 글자 36 · 30 (컴퓨터 20 · 16) → 목록을 넓히고 줄을 높임 (한 화면에 5줄쯤, 나머지는 스크롤)
@@ -36,11 +37,11 @@ namespace SteamPunkCard.Battle.View
 
             // 왼쪽: 전투원 목록 (얼굴마다 그 캐릭터의 고리)
             const float rowGap = 6f;
-            float lw = touch ? 440f : 340f;
+            float lw = touch ? Mathf.Clamp(EdgeW * 0.24f, 440f, 600f) : 340f; // 2026-12-13 반응형: 화면이 길면 목록도 넓어짐
             float bot = Bot, rowH = touch ? 150f : 84f;
             float faceX = touch ? 62f : 56f, textX = touch ? 116f : 104f, textW = lw - 30f - textX - 12f;
-            MenuKit.Panel(root, new Vector2(60, bot), new Vector2(lw, 940 - bot), null, "전투원 명부");
-            var list = MenuKit.Scroll("CharacterList", root, new Vector2(68, bot + 8), new Vector2(lw - 16, 940 - bot - 16), out var lbody);
+            MenuKit.Panel(root, new Vector2(L, bot), new Vector2(lw, 940 - bot), null, "전투원 명부");
+            var list = MenuKit.Scroll("CharacterList", root, new Vector2(L + 8, bot + 8), new Vector2(lw - 16, 940 - bot - 16), out var lbody);
             for (int i = 0; i < roster.Count; i++)
             {
                 var c = roster[i];
@@ -75,12 +76,12 @@ namespace SteamPunkCard.Battle.View
             int[] order = hasGuide ? new[] { 0, GuideTab, 1, 2 } : new[] { 0, 1, 2 };
             string[] names = order.Select(t => t == 0 ? "소개" : t == GuideTab ? "상호작용" : t == 1 ? "카드" : "세이브 데이터").ToArray();
             // 터치: 탭 글자가 30 이상이라 칸을 넓히고, 탭 틀의 위 끝을 내용 위 끝(940)에 맞춤 (탭 높이가 바뀌어도 아래 줄과 겹치지 않게)
-            float segW = touch ? (hasGuide ? 170f : 200f) : hasGuide ? 150f : 176f;
-            float segLeft = 1860 - segW * order.Length - 8;
+            float rx = touch ? L + lw + 24f : lw + 100f;
+            float segW = touch ? Mathf.Clamp((R - rx) * 0.52f / order.Length, hasGuide ? 170f : 200f, 280f) : hasGuide ? 150f : 176f;
+            float segLeft = R - segW * order.Length - 8;
             float segY = touch ? 940f - (MenuKit.SegH + 8f) / 2f : 880f;
 
             // 오른쪽 위: 이름 · 한 줄 소개 · 탭
-            float rx = lw + 100f;
             string hex = ColorUtility.ToHtmlStringRGB(UIKit.Hex(ch.Rgb));
             // 2026-12-01: 잠긴 전투원은 이름 옆에 "잠김", 한 줄 소개 옆에 푸는 방법. 위 줄 오른쪽에 영혼석 · 해금 버튼 (MainMenuView.Unlock.cs)
             bool locked = CharLocked(ch.Id);
@@ -95,10 +96,10 @@ namespace SteamPunkCard.Battle.View
                 // 한 줄 소개는 탭 왼쪽까지만 (넘치면 30까지 줄어듦), 푸는 방법은 숙련도 줄의 오른쪽 끝으로 옮김
                 MenuKit.Fit(TouchType.Sans(MenuKit.Label(root, stat, UIKit.Pt(TS.Footnote), MenuKit.Text2, new Vector2(rx + 4, 838), new Vector2(segLeft - rx - 24, 46))), UIKit.MinFont);
                 if (locked)
-                    MenuKit.Label(root, how.Trim(), UIKit.Pt(TS.Caption2), MenuKit.Text, new Vector2(1860, 786), new Vector2(370, 40), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+                    MenuKit.Label(root, how.Trim(), UIKit.Pt(TS.Caption2), MenuKit.Text, new Vector2(R, 786), new Vector2(370, 40), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
             }
             else MenuKit.Label(root, stat + how, MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(790, 30));
-            BuildProficiencyBar(root, ch.Id, new Vector2(rx + 4, touch ? 786 : 816));
+            BuildProficiencyBar(root, ch.Id, new Vector2(rx + 4, touch ? 786 : 816), R - rx - (locked ? 400f : 20f));
             BuildUnlockBar(root, ch);
             MenuKit.Segmented(root, new Vector2(segLeft, segY), segW, names, System.Array.IndexOf(order, codexTab), i => { codexTab = order[i]; codexGuideCard = null; Rebuild(); });
 
@@ -109,7 +110,7 @@ namespace SteamPunkCard.Battle.View
         }
 
         /// <summary>숙련도 단계 · 경험치 막대 (2026-12-09). 5단계 = 지금 게임 수치</summary>
-        void BuildProficiencyBar(RectTransform root, string charId, Vector2 left)
+        void BuildProficiencyBar(RectTransform root, string charId, Vector2 left, float width)
         {
             long exp = ProficiencyStore.ExpOf(charId);
             int lv = Proficiency.LevelForExp(exp);
@@ -118,7 +119,7 @@ namespace SteamPunkCard.Battle.View
             float ratio = max ? 1f : Mathf.Clamp01((float)(exp - from) / Mathf.Max(1f, to - from));
             // 터치: 글자 36 · 30 (컴퓨터 20 · 16). 글자 칸을 넓히고 막대는 조금 짧고 굵게 (오른쪽 끝에 잠긴 전투원의 푸는 방법이 들어감)
             bool touch = MobileUI.Active;
-            float barW = touch ? 260f : 360f, barH = touch ? 20f : 14f, barX = touch ? 226f : 150f;
+            float barW = touch ? Mathf.Clamp(width - 226f - 16f - 430f, 240f, 900f) : 360f, barH = touch ? 20f : 14f, barX = touch ? 226f : 150f;
             var barSprite = SteamKit.Sprites(FrameLook.All(Corner.Chamfer, 4f, 0f)).Fill;
             var bg = UIKit.Img("ProfBg", root, barSprite, SteamKit.Track, true);
             UIKit.Place(bg.rectTransform, left + new Vector2(barX, 0), new Vector2(barW, barH), new Vector2(0, 0.5f));
@@ -137,7 +138,7 @@ namespace SteamPunkCard.Battle.View
         void BuildCharacterIntro(RectTransform root, CharacterDef ch, float rx)
         {
             // 소개 원화: 있는 전투원만 오른쪽에 (왼쪽의 글 쪽을 보게 좌우 반전)
-            float textW = 1860f - rx - 40f; // 컴퓨터 1380, 터치는 목록이 넓어서 1280
+            float R = EdgeR, textW = R - rx - 40f; // 컴퓨터 1380
             var profile = CharacterArt.Profile(ch.Id);
             float bot = Bot, viewH = CodexTop - bot;
             if (profile != null)
@@ -146,16 +147,18 @@ namespace SteamPunkCard.Battle.View
                 float artW = artH * profile.rect.width / profile.rect.height;
                 var rgb = UIKit.Hex(ch.Rgb);
                 var glow = UIKit.Img("ProfileGlow", root, UIKit.Glow, new Color(rgb.r, rgb.g, rgb.b, 0.2f));
-                UIKit.Place(glow.rectTransform, new Vector2(1860 - artW / 2, bot + artH / 2), new Vector2(artW * 1.7f, artH));
+                UIKit.Place(glow.rectTransform, new Vector2(R - artW / 2, bot + artH / 2), new Vector2(artW * 1.7f, artH));
                 var pic = UIKit.Img("Profile", root, profile, Color.white);
                 pic.preserveAspect = true;
-                UIKit.Place(pic.rectTransform, new Vector2(1860 - artW / 2, bot + artH / 2), new Vector2(artW, artH));
+                UIKit.Place(pic.rectTransform, new Vector2(R - artW / 2, bot + artH / 2), new Vector2(artW, artH));
                 pic.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
                 textW -= artW + 40f;
             }
 
             // 글자 (2026-12-13 HIG): 터치는 본문 36 · 이름 42 · 꼬리표 30 (컴퓨터 20 · 24 · 16). 높이는 글에 맞춰 쌓이고 넘치면 스크롤
-            int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), headF = UIKit.FontSize(MenuKit.Headline, TS.Subhead), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
+            // 화면이 길어서 글 칸이 넓으면 한 단계 크게 (본문 42 · 이름 55 · 꼬리표 36): 넓은 칸에 작은 글이 한 줄로 길게 늘어지지 않게
+            bool roomy = MobileUI.Active && textW >= 1150f;
+            int bodyF = UIKit.FontSize(MenuKit.Body, roomy ? TS.Subhead : TS.Footnote), headF = UIKit.FontSize(MenuKit.Headline, roomy ? TS.Title3 : TS.Subhead), capF = UIKit.FontSize(MenuKit.Caption, roomy ? TS.Footnote : TS.Caption2);
             var scroll = MenuKit.Scroll("Intro", root, new Vector2(rx, bot), new Vector2(textW + 30, viewH), out var body);
             float y = 0f;
             y += MenuKit.Block(body, $"“{ch.Quote}”", bodyF, MenuKit.Text2, 4, y, textW, FontStyle.Italic) + 36;
@@ -190,6 +193,26 @@ namespace SteamPunkCard.Battle.View
             return cards;
         }
 
+        /// <summary>
+        /// 터치 카드 목록의 열 수 · 배율 (전투원 보기 · 전투 중 전체 카드). availW = 설명 칸까지 포함한 폭, noteH = 카드 아래 글 높이
+        /// </summary>
+        public static void FitCards(int count, float availW, float viewH, out int cols, out float scale, float noteH = 0f)
+        {
+            const float gap = 28f, side = 56f, rowGap = 50f;
+            int Cols(float s, float panel) => Mathf.FloorToInt((availW - panel - 20f - side + gap) / (CardView.Size.x * s + gap));
+            for (float s = 2.4f; s >= 1.599f; s -= 0.1f)
+            {
+                int c = Cols(s, Mathf.Max(470f, availW * 0.24f));
+                if (c < 1) continue;
+                int r = (count + c - 1) / c;
+                if (46f + r * (CardView.Size.y * s + noteH) + (r - 1) * rowGap + 16f > viewH) continue;
+                cols = Mathf.Min(c, count); scale = s;
+                return;
+            }
+            scale = 1.6f;
+            cols = Mathf.Max(2, Cols(1.6f, Mathf.Max(470f, availW * 0.32f)));
+        }
+
         void BuildCharacterCards(RectTransform root, CharacterDef ch, float rx)
         {
             var cards = CodexCards(ch);
@@ -200,8 +223,13 @@ namespace SteamPunkCard.Battle.View
             // 2026-12-13 HIG 글자 크기: 카드 앞면의 글자는 카드 좌표로 19~20이라 터치에서는 1.6배로 놓아야 30이 됨 → 한 줄 4장 → 2장, 나머지는 세로 스크롤.
             // 카드가 커진 만큼 위 여백 · 줄 간격도 넓힘 (카드 위로 솟은 얼굴 핀이 잘리거나 윗줄 카드를 덮지 않게)
             bool touch = MobileUI.Active;
-            int cols = touch ? 2 : 4;
-            float scale = touch ? 1.6f : 0.95f, topPad = touch ? 46f : 16f, gapY = touch ? 50f : 26f;
+            // 2026-12-13 반응형: 설명 칸(폭의 1/4 ~ 1/3, 470 이상)을 뺀 폭에 카드를 놓음. 스크롤 없이 다 들어가는 배율이 있으면 그중 가장 크게,
+            // 없으면 1.6배로 몇 장 들어가는지로 열 수를 정함. 남는 폭은 설명 칸이 가짐
+            float availW = EdgeR - rx;
+            int cols = 4;
+            float scale = 0.95f;
+            if (touch) FitCards(cards.Count, availW, CodexTop - Bot, out cols, out scale);
+            float topPad = touch ? 46f : 16f, gapY = touch ? 50f : 26f;
             const float gap = 26f;
             float bot = Bot, viewH = CodexTop - bot;
             Vector2 size = CardView.Size * scale;
@@ -218,7 +246,7 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 누른 카드의 설명 (터치: 카드 칸이 좁아진 만큼 넓어짐)
-            float px = rx + viewW + (touch ? 20f : 40f), pw = 1860f - px;
+            float px = rx + viewW + (touch ? 20f : 40f), pw = EdgeR - px;
             float ph = viewH;
             var panel = MenuKit.Panel(root, new Vector2(px, bot), new Vector2(pw, ph), null, "카드 설명");
             string tag;
@@ -227,73 +255,150 @@ namespace SteamPunkCard.Battle.View
             else if (sel.IsLeaderCard) tag = $"<color={MenuKit.AccentHex}>리더가 되면 리더 스킬 (코스트 없음)</color>";
             else tag = prototype ? null : $"<color={MenuKit.Text2Hex}>시작 카드 후보 · 나머지는 여정 중 발현으로 모아요</color>";
             var text = MenuKit.Scroll("CardText", panel, new Vector2(36, 30), new Vector2(pw - 60, ph - 60), out var tbody);
-            MenuKit.FinishScroll(text, MenuKit.Block(tbody, MenuKit.CardText(sel, tag), UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Text, 0, 0, pw - 84) + 10);
+            MenuKit.FinishScroll(text, MenuKit.Block(tbody, MenuKit.CardText(sel, tag), UIKit.FontSize(MenuKit.Body, pw >= 760f ? TS.Subhead : TS.Footnote), MenuKit.Text, 0, 0, pw - 84) + 10);
         }
 
         // ───────────────────────────── 장비 도감 ─────────────────────────────
-        void BuildEquipment(RectTransform root)
+        /// <summary>
+        /// 터치 화면의 장비 도감 (2026-12-13 사용자 요청 · 반응형): 화면 폭 전부를 목록과 설명 칸이 나눠 씀.
+        ///   설명 칸   폭의 30% (560 ~ 900), 머리 줄 아래부터 탭 줄 위까지. 효과 글은 칸에 다 들어가는 가장 큰 크기로 (61 ~ 42)
+        ///   목록      남은 폭에 한 칸이 460 이상 되게 열 수를 정함 (16:9는 2열, 19.5:9 ~ 20:9는 3열, 그보다 길면 4열)
+        ///   목록이 짧아서 화면이 남으면 칸을 높여 채우고, 높아진 칸에는 요약 대신 효과 전체를 적음
+        /// </summary>
+        void BuildEquipmentTouch(RectTransform root)
         {
-            MenuKit.NavBar(root, "장비 도감", Back);
-            // 2026-12-13 HIG 글자 크기: 터치는 이름 36 · 요약 30 (컴퓨터 22 · 16) → 3열 → 2열, 칸 높이 122, 설명 칸은 넓히고 글이 길면 스크롤
-            bool touch = MobileUI.Active;
+            float L = EdgeL, R = EdgeR, bot = Bot;
+            const float top = 940f;
+            MenuKit.NavBar(root, "장비 도감", Back, L);
             var all = Equipment.All;
             var roles = (EquipRole[])System.Enum.GetValues(typeof(EquipRole));
             var labels = new List<string> { $"전체 {all.Count}" };
             labels.AddRange(roles.Select(r => $"{MenuKit.RoleName(r)} {all.Count(e => e.Role == r)}"));
-            float segH = MenuKit.SegH + 8f, segY = touch ? 940f - segH / 2f : 888f; // 터치: 탭 틀의 위 끝을 내용 위 끝(940)에
-            MenuKit.Segmented(root, new Vector2(60, segY), touch ? 200 : 170, labels.ToArray(), equipRole + 1, i => { equipRole = i - 1; equipScroll = 0f; Rebuild(); });
+            var list = equipRole < 0 ? all : all.Where(e => (int)e.Role == equipRole).ToList();
+            var sel = list.FirstOrDefault(e => e.Id == equipId) ?? list.FirstOrDefault();
+            int cap = UIKit.MinFont, foot = UIKit.Pt(TS.Footnote);
+
+            float pw = Mathf.Clamp(EdgeW * 0.30f, 560f, 900f), viewW = R - pw - 24f - L;
+            // 종류 탭: 목록 폭을 다 씀
+            float segH = MenuKit.SegH + 8f;
+            MenuKit.Segmented(root, new Vector2(L, top - segH / 2f), (viewW - 8f) / labels.Count, labels.ToArray(), equipRole + 1, i => { equipRole = i - 1; equipScroll = 0f; Rebuild(); });
+
+            // 목록
+            const float gap = 12f, minTile = 460f, baseH = 122f;
+            float listTop = top - segH - 14f, viewH = listTop - bot;
+            int cols = Mathf.Max(1, Mathf.FloorToInt((viewW - 16f + gap) / (minTile + gap)));
+            cols = Mathf.Clamp(cols, 1, Mathf.Max(1, list.Count));
+            int rows = Mathf.Max(1, (list.Count + cols - 1) / cols);
+            float tileH = Mathf.Max(baseH, Mathf.Min(rows == 1 ? viewH : 260f, (viewH - (rows - 1) * gap) / rows)); // 다 들어가고도 남으면 칸을 높임 (한 줄뿐이면 칸 전부)
+            bool scrolls = rows * (tileH + gap) - gap > viewH + 0.5f;
+            float tileW = (viewW - (scrolls ? 18f : 0f) - (cols - 1) * gap) / cols;
+            var scroll = MenuKit.Scroll("Equipment", root, new Vector2(L, bot), new Vector2(viewW, viewH), out var body);
+            bool tall = tileH >= 170f, huge = tileH >= 400f;
+            int nameF = huge ? UIKit.Pt(TS.Title1) : tall ? UIKit.Pt(TS.Subhead) : foot, descF = huge ? UIKit.Pt(TS.Title3) : tall ? foot : cap;
+            float descTop = huge ? 150f : 76f;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var e = list[i];
+                var tile = MenuKit.Row(body, "Equip_" + e.Id, (i % cols) * (tileW + gap), (i / cols) * (tileH + gap), new Vector2(tileW, tileH), e == sel, () => { equipId = e.Id; Rebuild(); }, "장비 줄", MenuKit.Surface);
+                float nameY = huge ? tileH - 84f : tall ? tileH - 44f : tileH / 2 + 22f;
+                MenuKit.Fit(TouchType.Sans(MenuKit.Label(tile, e.Name, nameF, MenuKit.Text, new Vector2(28, nameY), new Vector2(tileW - 44, nameF + 10), TextAnchor.MiddleLeft, FontStyle.Bold)), cap);
+                if (tall)
+                    MenuKit.Fit(MenuKit.Label(tile, e.Desc, descF, MenuKit.Text2, new Vector2(28, tileH - descTop), new Vector2(tileW - 48, tileH - descTop - 14f), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)), cap)
+                        .verticalOverflow = VerticalWrapMode.Truncate;
+                else
+                    MenuKit.Fit(MenuKit.Label(tile, e.Short, descF, MenuKit.Text2, new Vector2(28, tileH / 2 - 24f), new Vector2(tileW - 44, 40)), cap);
+            }
+            MenuKit.FinishScroll(scroll, rows * (tileH + gap) - gap, equipScroll);
+            scroll.onValueChanged.AddListener(_ => equipScroll = body.anchoredPosition.y);
+
+            // 누른 장비의 설명
+            float ph = top - bot;
+            var panel = MenuKit.Panel(root, new Vector2(R - pw, bot), new Vector2(pw, ph), null, "장비 설명");
+            if (sel == null) return;
+            const float pad = 40f;
+            float w = pw - pad * 2f;
+            bool roomy = pw >= 640f;
+            // 아래 안내는 글 높이만큼, 그 위에 가는 선
+            var note = MenuKit.Label(panel, $"여정 중 정예 전투 · 이벤트 · 정비소에서 얻어요.\n전투원 1명이 {Equipment.Slots}개까지 낄 수 있어요.",
+                roomy ? foot : cap, MenuKit.Text3, new Vector2(pad, 34), new Vector2(w, 10), TextAnchor.LowerLeft, FontStyle.Normal, Vector2.zero);
+            float noteH = note.preferredHeight;
+            note.rectTransform.sizeDelta = new Vector2(w, noteH);
+            float ruleY = 34f + noteH + 20f;
+            var rule = UIKit.Img("Rule", panel, null, MenuKit.LineDim);
+            UIKit.Place(rule.rectTransform, new Vector2(pad, ruleY), new Vector2(w, 2), Vector2.zero);
+
+            float infoH = ph - 34f - ruleY - 18f;
+            var infoScroll = MenuKit.Scroll("Info", panel, new Vector2(pad, ruleY + 18f), new Vector2(w + 16, infoH), out var info);
+            float Build(TS descStyle)
+            {
+                float y = 0f;
+                y += MenuKit.Block(info, sel.Name, UIKit.Pt(roomy ? TS.Title1 : TS.Title2), MenuKit.Text, 0, y, w, FontStyle.Bold) + 10;
+                y += MenuKit.Block(info, $"{MenuKit.RoleName(sel.Role)} 장비 · {MenuKit.RoleHint(sel.Role)}", roomy ? foot : UIKit.Pt(TS.Caption1), MenuKit.Text2, 0, y, w) + 34;
+                y += MenuKit.Block(info, sel.Desc, UIKit.Pt(descStyle), MenuKit.Text, 0, y, w) + 30;
+                if (sel.Hp > 0)
+                    y += MenuKit.Block(info, $"착용자 최대 체력 +{sel.Hp}", UIKit.Pt(roomy ? TS.Title3 : TS.Body), UIKit.Hex(0x7CFF9B), 0, y, w);
+                return y;
+            }
+            float contentH = 0f;
+            foreach (var style in new[] { TS.Title2, TS.Title3, TS.Body, TS.Subhead })
+            {
+                for (int k = info.childCount - 1; k >= 0; k--) { var old = info.GetChild(k).gameObject; old.SetActive(false); Destroy(old); }
+                contentH = Build(style);
+                if (contentH <= infoH) break;
+            }
+            foreach (var t in info.GetComponentsInChildren<Text>()) if (t.fontSize < UIKit.Pt(TS.Title2)) t.font = UIKit.Font;
+            MenuKit.FinishScroll(infoScroll, Mathf.Max(contentH, 10f));
+        }
+
+        void BuildEquipment(RectTransform root)
+        {
+            if (MobileUI.Active) { BuildEquipmentTouch(root); return; }
+            MenuKit.NavBar(root, "장비 도감", Back);
+            var all = Equipment.All;
+            var roles = (EquipRole[])System.Enum.GetValues(typeof(EquipRole));
+            var labels = new List<string> { $"전체 {all.Count}" };
+            labels.AddRange(roles.Select(r => $"{MenuKit.RoleName(r)} {all.Count(e => e.Role == r)}"));
+            float segH = MenuKit.SegH + 8f, segY = 888f;
+            MenuKit.Segmented(root, new Vector2(60, segY), 170, labels.ToArray(), equipRole + 1, i => { equipRole = i - 1; equipScroll = 0f; Rebuild(); });
 
             var list = equipRole < 0 ? all : all.Where(e => (int)e.Role == equipRole).ToList();
             var sel = list.FirstOrDefault(e => e.Id == equipId) ?? list.FirstOrDefault();
 
             // 장비 목록: 이름 + 한 줄 요약
-            int cols = touch ? 2 : 3;
+            int cols = 3;
             const float gap = 14f;
-            float viewW = touch ? 1100f : 1180f;
-            float bot = Bot, tileH = touch ? 122f : 96f, viewH = segY - segH / 2f - 16f - bot;
+            float viewW = 1180f;
+            float bot = Bot, tileH = 96f, viewH = segY - segH / 2f - 16f - bot;
             float tileW = (viewW - 18f - (cols - 1) * gap) / cols;
-            int fitMin = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
+            int fitMin = MenuKit.Caption;
             var scroll = MenuKit.Scroll("Equipment", root, new Vector2(60, bot), new Vector2(viewW, viewH), out var body);
             for (int i = 0; i < list.Count; i++)
             {
                 var e = list[i];
                 bool on = e == sel;
                 var tile = MenuKit.Row(body, "Equip_" + e.Id, (i % cols) * (tileW + gap), (i / cols) * (tileH + gap), new Vector2(tileW, tileH), on, () => { equipId = e.Id; Rebuild(); }, "장비 줄", MenuKit.Surface);
-                MenuKit.Fit(TouchType.Sans(MenuKit.Label(tile, e.Name, UIKit.FontSize(22, TS.Footnote), MenuKit.Text, new Vector2(28, tileH / 2 + (touch ? 22 : 16)), new Vector2(tileW - 44, touch ? 46 : 30), TextAnchor.MiddleLeft, FontStyle.Bold)), fitMin);
-                MenuKit.Fit(MenuKit.Label(tile, e.Short, UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text2, new Vector2(28, tileH / 2 - (touch ? 24 : 18)), new Vector2(tileW - 44, touch ? 40 : 24)), fitMin);
+                MenuKit.Fit(TouchType.Sans(MenuKit.Label(tile, e.Name, 22, MenuKit.Text, new Vector2(28, tileH / 2 + 16), new Vector2(tileW - 44, 30), TextAnchor.MiddleLeft, FontStyle.Bold)), fitMin);
+                MenuKit.Fit(MenuKit.Label(tile, e.Short, MenuKit.Caption, MenuKit.Text2, new Vector2(28, tileH / 2 - 18), new Vector2(tileW - 44, 24)), fitMin);
             }
             int rows = (list.Count + cols - 1) / cols;
             MenuKit.FinishScroll(scroll, rows * (tileH + gap), equipScroll);
             scroll.onValueChanged.AddListener(_ => equipScroll = body.anchoredPosition.y);
 
             // 누른 장비의 설명
-            float px = 60f + viewW + (touch ? 30f : 40f), pw = 1860f - px;
+            float px = 60f + viewW + 40f, pw = 1860f - px;
             var panel = MenuKit.Panel(root, new Vector2(px, bot), new Vector2(pw, viewH), null, "장비 설명");
             if (sel == null) return;
-            float w = pw - 80f, noteH = touch ? 80f : 56f;
-            // 터치: 글자가 커서 설명이 길면 아래 안내와 겹침 → 안내 위쪽을 스크롤 칸으로 (컴퓨터는 예전처럼 그대로 쌓음)
-            RectTransform info;
-            ScrollRect infoScroll = null;
+            float w = pw - 80f, noteH = 56f;
             float x0 = 40f, y = 40f;
-            if (touch)
-            {
-                float infoBot = 40f + noteH + 16f;
-                infoScroll = MenuKit.Scroll("Info", panel, new Vector2(40, infoBot), new Vector2(w + 16, viewH - infoBot - 36f), out info);
-                x0 = 0f; y = 0f;
-            }
-            else
-            {
-                info = UIKit.Rect("Info", panel);
-                UIKit.Stretch(info);
-            }
-            y += MenuKit.Block(info, sel.Name, UIKit.FontSize(MenuKit.Title, TS.Title3), MenuKit.Text, x0, y, w, FontStyle.Bold) + 8;
-            y += MenuKit.Block(info, $"{MenuKit.RoleName(sel.Role)} 장비 · {MenuKit.RoleHint(sel.Role)}", UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text2, x0, y, w) + 32;
-            y += MenuKit.Block(info, sel.Desc, UIKit.FontSize(MenuKit.Headline, TS.Subhead), MenuKit.Text, x0, y, w) + 20;
+            var info = UIKit.Rect("Info", panel);
+            UIKit.Stretch(info);
+            y += MenuKit.Block(info, sel.Name, MenuKit.Title, MenuKit.Text, x0, y, w, FontStyle.Bold) + 8;
+            y += MenuKit.Block(info, $"{MenuKit.RoleName(sel.Role)} 장비 · {MenuKit.RoleHint(sel.Role)}", MenuKit.Caption, MenuKit.Text2, x0, y, w) + 32;
+            y += MenuKit.Block(info, sel.Desc, MenuKit.Headline, MenuKit.Text, x0, y, w) + 20;
             if (sel.Hp > 0)
-                y += MenuKit.Block(info, $"착용자 최대 체력 +{sel.Hp}", UIKit.FontSize(MenuKit.Body, TS.Footnote), UIKit.Hex(0x7CFF9B), x0, y, w) + 20;
-            if (infoScroll != null) MenuKit.FinishScroll(infoScroll, y + 10);
+                y += MenuKit.Block(info, $"착용자 최대 체력 +{sel.Hp}", MenuKit.Body, UIKit.Hex(0x7CFF9B), x0, y, w) + 20;
             MenuKit.Label(panel, $"여정 중 정예 전투 · 이벤트 · 정비소에서 얻어요.\n전투원 1명이 {Equipment.Slots}개까지 낄 수 있어요.",
-                UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text3, new Vector2(40, 40), new Vector2(w, noteH), TextAnchor.LowerLeft, FontStyle.Normal, new Vector2(0, 0));
+                MenuKit.Caption, MenuKit.Text3, new Vector2(40, 40), new Vector2(w, noteH), TextAnchor.LowerLeft, FontStyle.Normal, new Vector2(0, 0));
         }
     }
 

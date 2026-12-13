@@ -59,11 +59,12 @@ namespace SteamPunkCard.Battle.View
             // 대사 · 이름은 터치에서 34를 넘어도 고딕 그대로 (TouchType.Sans)
             bool touch = MobileUI.Active;
             int capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
-            TouchType.Sans(MenuKit.Label(stage, header ?? "", UIKit.FontSize(MenuKit.Headline, TS.Subhead), MenuKit.Text2, new Vector2(MenuKit.Margin, MenuKit.NavY), new Vector2(1200, touch ? 56 : 40), TextAnchor.MiddleLeft, FontStyle.Bold));
-            MenuKit.IconButton(stage, Glyph.Flag, "건너뛰기 (Esc)", MenuKit.Kind.Secondary, new Vector2(1860, MenuKit.NavY), new Vector2(touch ? 300 : 260, MenuKit.BarH), Finish, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Footnote), "건너뛰기");
+            TouchType.Sans(MenuKit.Label(stage, header ?? "", UIKit.FontSize(MenuKit.Headline, TS.Subhead), MenuKit.Text2, new Vector2(MobileUI.EdgeL, MenuKit.NavY), new Vector2(1200, touch ? 56 : 40), TextAnchor.MiddleLeft, FontStyle.Bold));
+            MenuKit.IconButton(stage, Glyph.Flag, "건너뛰기 (Esc)", MenuKit.Kind.Secondary, new Vector2(MobileUI.EdgeR, MenuKit.NavY), new Vector2(touch ? 300 : 260, MenuKit.BarH), Finish, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Footnote), "건너뛰기");
 
             // 대사 칸
-            const float bx = 160f, by = 60f, bw = 1600f;
+            // 2026-12-13 반응형: 터치는 화면 양 끝까지
+            float bx = touch ? MobileUI.EdgeL : 160f, by = touch ? 36f : 60f, bw = touch ? MobileUI.EdgeR - bx : 1600f;
             float bh = touch ? 400f : 280f, nameY = bh - (touch ? 58f : 52f), bodyTop = touch ? 98f : 92f, footY = touch ? 38f : 34f;
             // 바탕색 칸을 한 겹 깔아서 뒤의 인물 그림이 비치지 않게 (둥근 칸 그림 자체가 조금 비침)
             var under = MenuKit.Panel(stage, new Vector2(bx, by), new Vector2(bw, bh), MenuKit.Bg, "대사 칸");
@@ -72,12 +73,11 @@ namespace SteamPunkCard.Battle.View
             nameBar = UIKit.Img("NameBar", box, null, MenuKit.Accent);
             UIKit.Place(nameBar.rectTransform, new Vector2(40, nameY), new Vector2(8, touch ? 50 : 40), new Vector2(0, 0.5f));
             nameText = TouchType.Sans(MenuKit.Label(box, "", UIKit.FontSize(30, TS.Subhead), MenuKit.Text, new Vector2(64, nameY), new Vector2(900, touch ? 56 : 44), TextAnchor.MiddleLeft, FontStyle.Bold));
-            bodyText = TouchType.Sans(MenuKit.Label(box, "", UIKit.FontSize(28, TS.Callout), MenuKit.Text, new Vector2(64, bh - bodyTop), new Vector2(bw - 128, bh - bodyTop - (touch ? 62 : 48)), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)));
+            bodyText = TouchType.Sans(MenuKit.Label(box, "", UIKit.FontSize(28, bw >= 2200f ? TS.Title3 : TS.Body), MenuKit.Text, new Vector2(64, bh - bodyTop), new Vector2(bw - 128, bh - bodyTop - (touch ? 62 : 48)), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)));
             bodyText.lineSpacing = touch ? 1.15f : 1.25f; // 터치: 글자가 커서 줄 간격을 조금 좁혀 네 줄 (240)
             hintText = MenuKit.Label(box, "", capF, MenuKit.Text3, new Vector2(bw - 40, footY), new Vector2(500, touch ? 38 : 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
             countText = MenuKit.Label(box, "", capF, MenuKit.Text3, new Vector2(40, footY), new Vector2(300, touch ? 38 : 24));
 
-            MobileUI.Spread(stage); // 휴대폰: 화면 양 끝까지 펼침 (2026-12-07)
             Next();
         }
 
@@ -140,6 +140,14 @@ namespace SteamPunkCard.Battle.View
             ShowArt(ch, narration);
         }
 
+        /// <summary>말하는 사람이 서는 자리. 터치는 화면 폭의 1/4쯤 안쪽</summary>
+        static float SpeakerX(bool left)
+        {
+            if (!MobileUI.Active) return left ? 420f : 1500f;
+            float w = MobileUI.EdgeR - MobileUI.EdgeL;
+            return left ? MobileUI.EdgeL + w * 0.24f : MobileUI.EdgeR - w * 0.24f;
+        }
+
         /// <summary>말하는 사람 그림. 분대 4명(기본덱)은 왼쪽, 그 밖의 전투원은 오른쪽. 해설 · 전투원이 아닌 이름은 그림 없음</summary>
         void ShowArt(CharacterDef ch, bool narration)
         {
@@ -153,14 +161,14 @@ namespace SteamPunkCard.Battle.View
             if (profile != null)
             {
                 // 소개 원화: 대사 칸 뒤에서 위로 올라오게 (아래쪽은 대사 칸에 가려짐)
-                UIKit.Place(holder, new Vector2(left ? 420 : 1500, 160), new Vector2(680, 820), new Vector2(0.5f, 0f));
+                UIKit.Place(holder, new Vector2(SpeakerX(left), 160), new Vector2(680, 820), new Vector2(0.5f, 0f));
                 var img = UIKit.Img("Profile", holder, profile, Color.white);
                 img.preserveAspect = true;
                 UIKit.Stretch(img.rectTransform);
             }
             else
             {
-                UIKit.Place(holder, new Vector2(left ? 420 : 1500, MobileUI.Pick(560f, 680f)), new Vector2(320, 320)); // 터치: 대사 칸이 높아진 만큼 위로
+                UIKit.Place(holder, new Vector2(SpeakerX(left), MobileUI.Pick(560f, 680f)), new Vector2(320, 320)); // 터치: 대사 칸이 높아진 만큼 위로
                 var face = CharacterArt.Portrait(holder, ch, 270);
                 face.anchorMin = face.anchorMax = face.pivot = new Vector2(0.5f, 0.5f);
                 face.anchoredPosition = Vector2.zero;

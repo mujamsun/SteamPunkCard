@@ -21,7 +21,8 @@ namespace SteamPunkCard.Battle.View
 
         void BuildStory(RectTransform root)
         {
-            MenuKit.NavBar(root, "스토리", Back);
+            float L = EdgeL, R = EdgeR;
+            MenuKit.NavBar(root, "스토리", Back, L);
             var chapters = Story.Chapters;
             int N = chapters.Length;
             if (storyChapter < 0 || storyChapter >= N) storyChapter = StoryStore.NextChapter;
@@ -35,16 +36,18 @@ namespace SteamPunkCard.Battle.View
             bool touch = MobileUI.Active;
             int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2), headF = UIKit.FontSize(MenuKit.Headline, TS.Subhead);
             TouchType.Sans(MenuKit.Label(root, $"<color={MenuKit.AccentHex}><b>{StoryStore.ClearedCount}/{N}장 완료</b></color>", headF, MenuKit.Text,
-                new Vector2(1860, MenuKit.NavY), new Vector2(300, touch ? 56 : 34), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
+                new Vector2(R, MenuKit.NavY), new Vector2(300, touch ? 56 : 34), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
             MenuKit.Label(root, "카스틸 분대의 이야기. 장마다 대화 → 전투 → 대화 순서로 흘러가요. 세이브 데이터 · 저장 파티는 바뀌지 않아요.",
-                UIKit.FontSize(MenuKit.Body, TS.Caption1), MenuKit.Text2, new Vector2(MenuKit.Margin + 4, touch ? 926 : 930), new Vector2(touch ? 1796 : 1500, touch ? 44 : 30));
+                UIKit.FontSize(MenuKit.Body, TS.Caption1), MenuKit.Text2, new Vector2(L + 4, touch ? 926 : 930), new Vector2(touch ? R - L - 8 : 1500, touch ? 44 : 30));
 
             // 왼쪽: 장 목록
-            const float lw = 600f, rowGap = 8f;
-            float bot = Bot, lh = 904f - bot, rowH = touch ? 132f : 100f;
+            // 2026-12-13 반응형: 터치는 화면 폭을 장 목록(28%, 500 ~ 800)과 장 소개가 나눠 다 씀. 소개 안은 전투(55%) · 덱(45%) 두 열
+            float lw = touch ? Mathf.Clamp((R - L) * 0.28f, 500f, 800f) : 600f;
+            const float rowGap = 8f;
+            float bot = Bot, lh = (touch ? 896f : 904f) - bot, rowH = touch ? 132f : 100f;
             float faceX = touch ? 66f : 60f, textX = touch ? 124f : 112f;
-            MenuKit.Panel(root, new Vector2(60, bot), new Vector2(lw, lh), null, "장 목록");
-            var list = MenuKit.Scroll("Chapters", root, new Vector2(68, bot + 8), new Vector2(lw - 16, lh - 16), out var lbody);
+            MenuKit.Panel(root, new Vector2(L, bot), new Vector2(lw, lh), null, "장 목록");
+            var list = MenuKit.Scroll("Chapters", root, new Vector2(L + 8, bot + 8), new Vector2(lw - 16, lh - 16), out var lbody);
             for (int i = 0; i < N; i++)
             {
                 int idx = i;
@@ -70,7 +73,9 @@ namespace SteamPunkCard.Battle.View
             MenuKit.FinishScroll(list, N * (rowH + rowGap));
 
             // 오른쪽: 고른 장. 위에 소개, 아래는 두 열 (왼쪽 = 전투의 적, 오른쪽 = 덱 고르기 · 시작)
-            const float px = 700f, pw = 1160f, colW = 520f, col2 = 600f;
+            float px = touch ? L + lw + 20f : 700f, pw = touch ? R - px : 1160f;
+            float colW = touch ? (pw - 80f - 44f) * 0.55f : 520f, col2 = touch ? 40f + colW + 44f : 600f, col2W = touch ? pw - 40f - col2 : 520f;
+            int colF = touch && colW >= 760f ? bodyF : touch ? capF : MenuKit.Body; // 두 열의 글: 열이 넓으면 (긴 화면) 한 단계 크게
             float ph = lh;
             float ruleY = touch ? ph - 196f : ph - 158f;   // 머리 세 줄 아래의 가는 선
             float headY = touch ? ph - 232f : ph - 190f;   // [전투] · [덱] 머리글 줄
@@ -78,7 +83,7 @@ namespace SteamPunkCard.Battle.View
             var chap = chapters[storyChapter];
             bool unlocked = StoryStore.IsUnlocked(storyChapter);
             MenuKit.Label(panel, chap.Label, capF, MenuKit.Accent, new Vector2(40, ph - (touch ? 44 : 40)), new Vector2(400, touch ? 38 : 22), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(panel, unlocked ? chap.Title : "???", UIKit.FontSize(MenuKit.Title, TS.Title3), MenuKit.Text, new Vector2(40, ph - (touch ? 100 : 82)), new Vector2(touch ? 700 : 760, touch ? 66 : 50), TextAnchor.MiddleLeft, FontStyle.Bold)
+            MenuKit.Label(panel, unlocked ? chap.Title : "???", UIKit.FontSize(MenuKit.Title, TS.Title3), MenuKit.Text, new Vector2(40, ph - (touch ? 100 : 82)), new Vector2(touch ? pw - 80 - 340 : 760, touch ? 66 : 50), TextAnchor.MiddleLeft, FontStyle.Bold)
                 .font = UIKit.TitleFont; // 칸 제목은 터치(55)에서도 명조 (MenuKit은 터치에서 61 이상만 명조로 봄)
             MenuKit.Fit(TouchType.Sans(MenuKit.Label(panel, unlocked ? chap.Summary : "앞 장을 마치면 열려요.", bodyF, MenuKit.Text2, new Vector2(40, ph - (touch ? 160 : 128)), new Vector2(touch ? pw - 80 : pw - 320, touch ? 46 : 30))), capF);
             var who = CardLibrary.Character(chap.Focus);
@@ -117,14 +122,14 @@ namespace SteamPunkCard.Battle.View
                     if (w > 0) sb.AppendLine();
                     sb.AppendLine($"<color={MenuKit.AccentHex}><b>WAVE {w + 1}</b></color>  <color={MenuKit.Text2Hex}>{waves[w].Count}기</color>");
                     foreach (var g in waves[w].GroupBy(u => (ChallengeBaseName(u.Name), u.MaxHp, u.Gimmick)))
-                        sb.AppendLine(ChallengeUnitLine(g.First(), g.Key.Item1, g.Count()));
+                        sb.AppendLine(ChallengeUnitLine(g.First(), g.Key.Item1, g.Count(), touch && colW < 1150f));
                 }
             float colTop = touch ? headY - 23f - 10f : ph - 216f; // 두 열의 내용이 시작하는 위 끝 (머리글 줄 아래)
             var detail = MenuKit.Scroll("StoryDetail", panel, new Vector2(40, 36), new Vector2(colW, colTop - 36), out var dbody);
-            MenuKit.FinishScroll(detail, MenuKit.Block(dbody, sb.ToString(), touch ? capF : MenuKit.Body, MenuKit.Text, 0, 0, colW - 24) + 10, storyDetailScroll);
+            MenuKit.FinishScroll(detail, MenuKit.Block(dbody, sb.ToString(), colF, MenuKit.Text, 0, 0, colW - 24) + 10, storyDetailScroll);
             detail.onValueChanged.AddListener(_ => storyDetailScroll = dbody.anchoredPosition.y);
             var split = UIKit.Img("Split", panel, null, MenuKit.LineDim);
-            UIKit.Place(split.rectTransform, new Vector2(col2 - 20, 36), new Vector2(2, ruleY - 16 - 36), Vector2.zero);
+            UIKit.Place(split.rectTransform, new Vector2(col2 - (touch ? 23 : 20), 36), new Vector2(2, ruleY - 16 - 36), Vector2.zero);
 
             // 덱 고르기
             float segH = MenuKit.SegH + 8f, segY = touch ? colTop - segH / 2f : ph - 190 - 26 - segH / 2f;
@@ -138,15 +143,15 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Icon(panel, Glyph.Cards, 24, MenuKit.Accent, new Vector2(col2 + 12, ph - 190));
                 MenuKit.Label(panel, "<b>덱</b>", MenuKit.Body, MenuKit.Text, new Vector2(col2 + 36, ph - 190), new Vector2(200, 28));
             }
-            MenuKit.Segmented(panel, new Vector2(col2, segY), touch ? (colW - 8f) / 2f : 170f, new[] { "렌탈덱", "내 세이브 파티" }, own ? 1 : 0, i =>
+            MenuKit.Segmented(panel, new Vector2(col2, segY), touch ? (col2W - 8f) / 2f : 170f, new[] { "렌탈덱", "내 세이브 파티" }, own ? 1 : 0, i =>
             {
                 StoryStore.UseOwnDeck = i == 1;
                 Rebuild();
             });
             float sh = touch ? 122f : 68f;
-            float pickW = touch ? 180f : 160f, startW = touch ? (own ? colW - pickW - 16f : 340f) : 340f;
+            float pickW = touch ? Mathf.Max(190f, (col2W - 16f) * 0.38f) : 160f, startW = touch ? (own ? col2W - pickW - 16f : col2W) : 340f;
             if (own)
-                MenuKit.Button(panel, "파티 고르기", MenuKit.Kind.Secondary, touch ? new Vector2(col2 + colW - startW - 16, 36 + sh / 2) : new Vector2(col2 + colW, segY), new Vector2(pickW, touch ? sh : segH),
+                MenuKit.Button(panel, "파티 고르기", MenuKit.Kind.Secondary, touch ? new Vector2(col2 + col2W - startW - 16, 36 + sh / 2) : new Vector2(col2 + col2W, segY), new Vector2(pickW, touch ? sh : segH),
                     () => Go(Page.Saves), new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Caption2));
             string deckText;
             if (!own) deckText = RentalDeckText();
@@ -161,19 +166,19 @@ namespace SteamPunkCard.Battle.View
             bool ready = unlocked && (!own || team.Count > 0);
             string why = !unlocked ? $"{chapters[storyChapter - 1].Label}을(를) 먼저 마치면 열려요" : own && team.Count == 0 ? "도전 파티를 먼저 골라 주세요"
                 : StoryStore.IsCleared(storyChapter) ? "이미 마친 장이에요 · 다시 볼 수 있어요" : "";
-            MenuKit.Fit(MenuKit.Label(panel, why, capF, ready ? MenuKit.Text2 : MenuKit.Warn, new Vector2(col2 + colW, 36 + sh + (touch ? 27 : 20)), new Vector2(colW, touch ? 38 : 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), capF);
+            MenuKit.Fit(MenuKit.Label(panel, why, capF, ready ? MenuKit.Text2 : MenuKit.Warn, new Vector2(col2 + col2W, 36 + sh + (touch ? 27 : 20)), new Vector2(col2W, touch ? 38 : 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), capF);
             // 대표 버튼: 터치는 높이 122, 글자 36부터 (TouchGrow가 칸이 허락하면 더 키움)
-            var start = MenuKit.IconButton(panel, Glyph.Play, StoryStore.IsCleared(storyChapter) ? "다시 보기" : "이야기 시작", MenuKit.Kind.Primary, new Vector2(col2 + colW, 36 + sh / 2), new Vector2(startW, sh), () =>
+            var start = MenuKit.IconButton(panel, touch && startW < 380f ? null : SteamIcons.Get(Glyph.Play), StoryStore.IsCleared(storyChapter) ? "다시 보기" : "이야기 시작", MenuKit.Kind.Primary, new Vector2(col2 + col2W, 36 + sh / 2), new Vector2(startW, sh), () =>
             {
                 if (!ready) return;
                 StopRename(true);
                 StoryFlow.Begin(storyChapter, own ? team : null);
                 Destroy(gameObject);
-            }, new Vector2(1, 0.5f), UIKit.FontSize(24, TS.Footnote));
+            }, new Vector2(1, 0.5f), UIKit.FontSize(24, TS.Body));
             MenuKit.SetEnabled(start, ready);
             float deckBot = 36 + sh + (touch ? 54 : 44), deckTop = segY - segH / 2f - 14f;
-            var deck = MenuKit.Scroll("StoryDeck", panel, new Vector2(col2, deckBot), new Vector2(colW, deckTop - deckBot), out var kbody);
-            MenuKit.FinishScroll(deck, MenuKit.Block(kbody, deckText, capF, MenuKit.Text, 0, 0, colW - 24) + 10);
+            var deck = MenuKit.Scroll("StoryDeck", panel, new Vector2(col2, deckBot), new Vector2(col2W, deckTop - deckBot), out var kbody);
+            MenuKit.FinishScroll(deck, MenuKit.Block(kbody, deckText, touch ? colF : capF, MenuKit.Text, 0, 0, col2W - 24) + 10);
         }
 
         /// <summary>렌탈덱 소개: 전투원마다 장비 3개 + 초강화 3종 (두 줄씩)</summary>

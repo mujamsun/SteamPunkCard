@@ -58,41 +58,41 @@ namespace SteamPunkCard.Battle.View
             if (g != null && Active) g.raycastPadding = new Vector4(-pad, -pad, -pad, -pad);
         }
 
-        /// <summary>
-        /// 가로로 긴 휴대폰에서 1920 무대 밖 좌우로 펼치는 배율 (화면 폭 ÷ 1920, 노치 등 안전 영역은 뺌). 터치가 아니거나 16:9 이하면 1
-        /// </summary>
-        public static float SpreadK
+        // ───────── 화면 폭 (2026-12-13 반응형: 요소를 밀어내지 않고 처음부터 실제 폭으로 배치) ─────────
+        /// <summary>화면 점검용: 왼쪽에 카메라 구멍이 있는 휴대폰 흉내 (화면 픽셀). 에디터에서만 씀</summary>
+        public static int EditorInset;
+
+        /// <summary>노치 · 카메라 구멍 · 둥근 모서리를 뺀 영역 (화면 픽셀)</summary>
+        public static Rect SafeArea
         {
             get
             {
-                if (!Active || Screen.height <= 0) return 1f;
-                float k = 1080f / Screen.height; // 화면 1px → 캔버스 단위
                 var sa = Screen.safeArea;
-                float usable = 1080f * Screen.width / Screen.height - (sa.xMin + (Screen.width - sa.xMax)) * k;
-                return Mathf.Max(1f, usable / 1920f);
+                if (Application.isEditor && EditorInset > 0) sa.xMin = Mathf.Max(sa.xMin, EditorInset);
+                return sa;
             }
         }
 
+        /// <summary>화면 1px이 캔버스 몇 단위인지 (캔버스는 1920x1080 Expand라 화면이 1920x1080보다 작아지지 않는 쪽에 맞춤)</summary>
+        public static float UnitsPerPx => Mathf.Max(1920f / Mathf.Max(1, Screen.width), 1080f / Mathf.Max(1, Screen.height));
+
+        /// <summary>화면 가운데(무대 x 960)에서 화면 끝까지의 폭 (무대 좌표). 16:9 이하면 960</summary>
+        public static float CanvasHalfW => Mathf.Max(960f, Screen.width * 0.5f * UnitsPerPx);
+
+        /// <summary>안전 영역의 왼쪽 · 오른쪽 끝 (무대 좌표: 화면 한가운데가 960). 컴퓨터 화면은 무대 그대로 0 · 1920</summary>
+        public static float SafeL => Active ? 960f - Screen.width * 0.5f * UnitsPerPx + SafeArea.xMin * UnitsPerPx : 0f;
+        public static float SafeR => Active ? 960f - Screen.width * 0.5f * UnitsPerPx + SafeArea.xMax * UnitsPerPx : 1920f;
+
         /// <summary>
-        /// 메뉴 화면을 화면 양 끝까지 (2026-12-07 사용자 요청). root 바로 아래 요소들의 가로 가운데를 무대 가운데에서 SpreadK배만큼 바깥으로 밀어냄.
-        /// 크기는 그대로라 요소 사이 간격만 넓어지고 새로 겹치지는 않음. 부모를 꽉 채우는 칸(배경 · 막)과 패널 안의 내용은 그대로
+        /// 내용을 놓는 왼쪽 · 오른쪽 끝 (무대 좌표). 컴퓨터는 60 · 1860.
+        /// 터치: 화면 끝에서 40 (둥근 모서리), 카메라 구멍 등으로 이미 안전 영역이 들어와 있으면 거기서 20만 더
         /// </summary>
-        public static void Spread(RectTransform root)
-        {
-            float s = SpreadK;
-            if (root == null || s <= 1.001f) return;
-            foreach (RectTransform c in root)
-            {
-                if (c.anchorMin.x != c.anchorMax.x) continue; // 가로로 늘어나는 칸
-                float w = c.sizeDelta.x;
-                float center = c.anchorMin.x * 1920f + c.anchoredPosition.x + (0.5f - c.pivot.x) * w;
-                float moved = 960f + (center - 960f) * s;
-                // 화면 폭 대부분을 쓰는 큰 틀(여정 지도 판 등)은 폭도 같이 넓힘: 안의 칸들이 펼쳐진 만큼 틀도 따라감
-                float nw = w >= 1200f ? w * s : w;
-                c.sizeDelta = new Vector2(nw, c.sizeDelta.y);
-                c.anchoredPosition = new Vector2(moved - c.anchorMin.x * 1920f - (0.5f - c.pivot.x) * nw, c.anchoredPosition.y);
-            }
-        }
+        public static float EdgeL => Active ? SafeL + Mathf.Max(20f, 40f - SafeArea.xMin * UnitsPerPx) : 60f;
+        /// <summary>쓸 수 있는 폭의 한가운데 (카메라 구멍이 한쪽에만 있으면 화면 한가운데와 조금 다름). 화면을 거의 다 쓰는 큰 창은 여기에 맞춤</summary>
+        public static float CenterX => (EdgeL + EdgeR) * 0.5f;
+        /// <summary>큰 창의 폭: 컴퓨터 화면은 pc 그대로, 터치는 쓸 수 있는 폭의 share배 (min ~ max)</summary>
+        public static float PanelW(float pc, float share, float min, float max) => Active ? Mathf.Clamp((EdgeR - EdgeL) * share, min, max) : pc;
+        public static float EdgeR => Active ? SafeR - Mathf.Max(20f, 40f - (Screen.width - SafeArea.xMax) * UnitsPerPx) : 1860f;
 
         /// <summary>
         /// 화면 전체를 덮는 어두운 막을 1920 무대 밖 좌우까지 늘림. 가로로 긴 휴대폰 화면에서는 전장이 무대 밖까지 넓어져서 (BattleView.FieldW)

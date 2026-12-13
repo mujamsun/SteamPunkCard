@@ -34,25 +34,28 @@ namespace SteamPunkCard.Battle.View
         static float RowHeight => MobileUI.Pick(36f, 106f);
         /// <summary>규칙 줄 안의 버튼 · 칸 높이</summary>
         static float CellH => MobileUI.Pick(31f, 88f);
-        static float ListWidth => MobileUI.Pick(1045f, 1800f);
+        /// <summary>터치 창의 폭: 화면에서 쓸 수 있는 폭 전부 (적어도 1880). 1880보다 넓으면 남는 폭(Extra)을 카드 · 조건 칸이 나눠 가짐 (2026-12-13 반응형)</summary>
+        static float TouchW => Mathf.Max(1880f, MobileUI.EdgeR - MobileUI.EdgeL + 30f);
+        static float Extra => MobileUI.Active ? TouchW - 1880f : 0f;
+        static float ListWidth => MobileUI.Pick(1045f, 1800f + Extra);
         static float ListHeight => MobileUI.Pick(668f, 578f);
         // 규칙 줄의 칸 자리 (줄 왼쪽 끝에서부터의 x · 폭). 터치는 버튼 사이를 20 이상 띄움 (TouchGrow가 누르는 범위를 122까지 넓혀도 이웃 버튼의 그림을 덮지 않게)
         static float WHandle => MobileUI.Pick(50f, 96f);
         static float XToggle => MobileUI.Pick(60f, 112f);
         static float WToggle => MobileUI.Pick(70f, 100f);
         static float XCard => MobileUI.Pick(140f, 224f);
-        static float WCard => MobileUI.Pick(250f, 320f);
-        static float XCond => MobileUI.Pick(400f, 556f);
-        static float WCond => MobileUI.Pick(285f, 432f);
-        static float WCondWide => MobileUI.Pick(330f, 536f);
-        static float XPlus => MobileUI.Pick(690f, 1008f);
-        static float XMinus => MobileUI.Pick(740f, 1112f);
-        static float XValue => MobileUI.Pick(785f, 1196f);
+        static float WCard => MobileUI.Pick(250f, 320f + Extra * 0.28f);
+        static float XCond => MobileUI.Pick(400f, 556f + Extra * 0.28f);
+        static float WCond => MobileUI.Pick(285f, 432f + Extra * 0.57f);
+        static float WCondWide => MobileUI.Pick(330f, 536f + Extra * 0.57f);
+        static float XPlus => MobileUI.Pick(690f, 1008f + Extra * 0.85f);
+        static float XMinus => MobileUI.Pick(740f, 1112f + Extra * 0.85f);
+        static float XValue => MobileUI.Pick(785f, 1196f + Extra * 0.85f);
         static float WValue => MobileUI.Pick(60f, 72f);
-        static float XValuePlus => MobileUI.Pick(850f, 1268f);
-        static float XUp => MobileUI.Pick(900f, 1484f);
-        static float XDown => MobileUI.Pick(945f, 1588f);
-        static float XDel => MobileUI.Pick(990f, 1692f);
+        static float XValuePlus => MobileUI.Pick(850f, 1268f + Extra * 0.85f);
+        static float XUp => MobileUI.Pick(900f, 1484f + Extra);
+        static float XDown => MobileUI.Pick(945f, 1588f + Extra);
+        static float XDel => MobileUI.Pick(990f, 1692f + Extra);
         static float SmallW => MobileUI.Pick(40f, 84f);
         /// <summary>터치: 슬롯 탭 안에서 [규칙 목록] 대신 [공통 설정]을 보고 있음 (컴퓨터는 두 가지가 한 화면에 나란히)</summary>
         bool settingsPage;
@@ -171,15 +174,16 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 터치 화면 (2026-12-13 HIG 글자 크기) ─────────────────────────────
         /// <summary>
         /// 터치 배치: 글자가 전부 30 이상 · 누르는 칸 높이 88~96이라 컴퓨터 배치(규칙 18줄 + 오른쪽 공통 설정)가 한 화면에 안 들어감.
-        /// 창을 화면 가득 (1880x1060) 쓰고, 위에서부터 제목 줄(이름 바꾸기 · 닫기) → 설명 두 줄 → 탭 줄(기본 오토 · 슬롯 3개 · 이 오토 사용하기)
+        /// 창을 화면 가득 (TouchW x 1060) 쓰고, 위에서부터 제목 줄(이름 바꾸기 · 닫기) → 설명 두 줄 → 탭 줄(기본 오토 · 슬롯 3개 · 이 오토 사용하기)
         /// → 규칙 목록 (화면 폭 전부, 세로 스크롤) → 아래 줄 (규칙 추가 · 템플릿 · 모두 지우기 · [공통 설정 보기]).
         /// 공통 설정(리더 스킬 · 조커 · 초강화 · 대상 · 버리기 명령)은 아래 줄 오른쪽 버튼으로 규칙 목록과 바꿔 봄 (세 열).
         /// 버튼 이름(Tab · Use · Add · Card · Row · Close)은 컴퓨터와 같음: 튜토리얼이 이름으로 찾음
         /// </summary>
         void BuildTouch(RectTransform panel)
         {
-            const float W = 1880f, H = 1060f, barH = 96f;
-            UIKit.Place(panel, new Vector2(960, 540), new Vector2(W, H));
+            const float H = 1060f, barH = 96f;
+            float W = TouchW;
+            UIKit.Place(panel, new Vector2(Extra > 0f ? MobileUI.CenterX : 960f, 540), new Vector2(W, H));
             int capF = UIKit.Pt(TS.Caption2);
             float topY = H - 16f - barH / 2f;
 
@@ -204,7 +208,8 @@ namespace SteamPunkCard.Battle.View
 
             // 탭: 기본 오토 + 슬롯 3개, 오른쪽 끝에 [이 오토 사용하기]
             float tabY = helpY - 38f - 10f - barH / 2f;
-            const float tabW = 330f, useW = 380f;
+            const float useW = 380f;
+            float tabW = Mathf.Min(460f, (W - 80f - useW - 4 * 12f) / 4f);
             for (int i = -1; i < AutoPresetBook.SlotCount; i++)
             {
                 int slot = i;
@@ -276,8 +281,9 @@ namespace SteamPunkCard.Battle.View
         {
             var head = UIKit.Hex(0xFFD36B);
             int headF = UIKit.Pt(TS.Caption1), capF = UIKit.Pt(TS.Caption2);
-            const float colW = 560f, ch = 84f, step = 94f, labelH = 44f;
-            float[] colX = { 40f, 660f, 1280f };
+            const float ch = 84f, step = 94f, labelH = 44f;
+            float colW = (TouchW - 80f - 2 * 60f) / 3f;
+            float[] colX = { 40f, 40f + colW + 60f, 40f + (colW + 60f) * 2f };
             float labelY = top - 10f - labelH / 2f;         // 열의 첫 머리글 (가운데)
             float firstY = labelY - labelH / 2f - 8f - ch / 2f; // 그 아래 첫 칸 (가운데)
             var cell = new Vector2(colW, ch);
@@ -775,16 +781,18 @@ namespace SteamPunkCard.Battle.View
 
             // 2026-12-13 HIG 글자 크기: 터치는 글자 30 이상 · 칸 348x88이라 창을 화면 가득 쓰고, 칸이 많으면 세로 스크롤 (컴퓨터는 240x50 칸이 한 화면에 다 들어감)
             bool touch = MobileUI.Active;
-            float pw = touch ? 1860f : 1300f, ph = touch ? 1040f : 760f;
+            int pickCols = touch ? Mathf.FloorToInt((TouchW - 80f + 10f) / 358f) : 5; // 터치: 화면 폭에 들어가는 만큼 여러 열
+            float pw = touch ? TouchW - 20f : 1300f, ph = touch ? 1040f : 760f;
             var panel = SteamKit.Frame("Panel", dim.transform, SteamKit.PanelLook("오토 고르기"), SteamKit.Panel2, SteamKit.Brass).rectTransform;
-            UIKit.Place(panel, new Vector2(960, 540), new Vector2(pw, ph));
+            UIKit.Place(panel, new Vector2(Extra > 0f ? MobileUI.CenterX : 960f, 540), new Vector2(pw, ph));
             Label(panel, title, UIKit.FontSize(28, TS.Subhead), new Vector2(pw / 2f, ph - (touch ? 52 : 40)), new Vector2(pw - 100, touch ? 56 : 40), TextAnchor.MiddleCenter, FontStyle.Bold);
 
             RectTransform area;
             if (touch)
             {
                 // 스크롤 칸: 위 = 제목 아래, 아래 = [취소] 위. 내용(Grid)의 높이는 칸 수에 맞춰 저절로 정해짐
-                const float gridW = 5 * 348f + 4 * 10f, cancelH = 104f;
+                const float cancelH = 104f;
+                float gridW = pickCols * 358f - 10f;
                 float viewBot = 24f + cancelH + 16f, viewTop = ph - 96f;
                 var viewport = UIKit.Rect("GridView", panel);
                 UIKit.Place(viewport, new Vector2((pw - gridW) / 2f, viewBot), new Vector2(gridW, viewTop - viewBot), Vector2.zero);
@@ -814,7 +822,7 @@ namespace SteamPunkCard.Battle.View
             grid.cellSize = touch ? new Vector2(348, 88) : new Vector2(240, 50);
             grid.spacing = touch ? new Vector2(10, 18) : new Vector2(8, 8);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 5;
+            grid.constraintCount = pickCols;
 
             int optF = UIKit.FontSize(17, TS.Caption2), ownerF = UIKit.FontSize(13, TS.Caption2);
             var options = new List<(string id, string label, Color color)>();
@@ -827,6 +835,15 @@ namespace SteamPunkCard.Battle.View
                 options.Add((def.Id, $"{def.Name} <size={ownerF}><color=#B8AA9B>{owner}</color></size>", UIKit.CardColorOf(def.Color)));
             }
 
+            if (touch)
+            {
+                // 2026-12-13 반응형: 칸들이 창을 채우게. 다섯 줄쯤으로 나뉘는 열 수를 고르고, 남는 폭 · 높이는 칸이 나눠 가짐 (칸이 많으면 예전처럼 88 높이로 스크롤)
+                var view = ((RectTransform)area.parent).sizeDelta;
+                int cols = Mathf.Clamp(Mathf.CeilToInt(options.Count / 5f), 4, pickCols), rows = Mathf.CeilToInt(options.Count / (float)cols);
+                grid.constraintCount = cols;
+                grid.cellSize = new Vector2((view.x - (cols - 1) * 10f) / cols, Mathf.Clamp((view.y - (rows - 1) * 18f) / rows, 88f, 160f));
+                if (grid.cellSize.x >= 420f) { optF = UIKit.Pt(TS.Footnote); }
+            }
             foreach (var o in options)
             {
                 bool selected = o.id == (current ?? "");

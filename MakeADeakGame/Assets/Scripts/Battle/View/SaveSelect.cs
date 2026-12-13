@@ -47,8 +47,8 @@ namespace SteamPunkCard.Battle.View
                 // 터치 (2026-12-13, HIG 글자 크기): 창 1500, 제목 61 · 안내 33 · 이름 42 · 칸 설명 30, 칸 330 × 310, 대표 버튼 480 × 144.
                 // 아래에서부터 쌓음: 버튼 36~180 · 칸 204~514 · 안내 글 · 제목
                 bool touch = MobileUI.Active;
-                float W = touch ? 1500f : 1240f, bh = touch ? 144f : MenuKit.H(64);
-                float tileW = touch ? 330f : 270f, tileH = touch ? 310f : 300f, gap = 18f;
+                float W = MobileUI.PanelW(1240f, 0.8f, 1500f, 2200f), bh = touch ? 144f : MenuKit.H(64);
+                float gap = 18f, tileW = touch ? (W - 80f - (run.Party.Count - 1) * gap) / Mathf.Max(1, run.Party.Count) : 270f, tileH = touch ? 310f : 300f;
                 float tilesY = touch ? 36 + bh + 24 : 66 + bh;
                 float descH = touch ? (prof.Length > 0 ? 160f : 120f) : (prof.Length > 0 ? 84f : 56f);
                 float H = touch ? tilesY + tileH + 20 + descH + 16 + 92 : 576f + bh;

@@ -100,6 +100,12 @@ namespace SteamPunkCard.Battle.EditorTools
                 ((RectTransform)b.transform).GetWorldCorners(c);
                 var r = Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
                 if (r.width * r.height > screenArea * 0.5f || r.width < 2f) continue;
+                foreach (var m in b.GetComponentsInParent<RectMask2D>()) // 목록(스크롤) 밖으로 나간 부분은 눌리지 않으므로 뺌 (2026-12-13)
+                {
+                    ((RectTransform)m.transform).GetWorldCorners(c);
+                    r = Rect.MinMaxRect(Mathf.Max(r.xMin, c[0].x), Mathf.Max(r.yMin, c[0].y), Mathf.Min(r.xMax, c[2].x), Mathf.Min(r.yMax, c[2].y));
+                }
+                if (r.width < 2f || r.height < 2f) continue;
                 list.Add((b, r));
             }
             var outp = new List<string>();
@@ -108,12 +114,21 @@ namespace SteamPunkCard.Battle.EditorTools
                 {
                     var a = list[i]; var d = list[j];
                     if (a.b.transform.IsChildOf(d.b.transform) || d.b.transform.IsChildOf(a.b.transform)) continue;
+                    if (Top(a.b.transform) != Top(d.b.transform)) continue; // 창이 떠 있으면 뒤 화면은 막이 막아 줌 (2026-12-13)
                     float ox = Mathf.Min(a.r.xMax, d.r.xMax) - Mathf.Max(a.r.xMin, d.r.xMin);
                     float oy = Mathf.Min(a.r.yMax, d.r.yMax) - Mathf.Max(a.r.yMin, d.r.yMin);
                     if (ox > 2f && oy > 2f)
                         outp.Add($"    [버튼 겹침 {ox:0}x{oy:0}px] {Label(a.b)} ↔ {Label(d.b)}\n");
                 }
             return outp;
+        }
+
+        /// <summary>그 버튼이 들어 있는 창 (가장 안쪽). 어두운 막이 있는 창이 뒤의 버튼을 막으므로, 창이 서로 다르면 겹쳐도 문제 아님</summary>
+        static Transform Top(Transform t)
+        {
+            for (; t != null; t = t.parent)
+                if (t.name == "CardPicker" || t.name == "PauseCodex" || t.name == "Tutorial" || t.name == "Modal" || t.name == "Pause") return t;
+            return null;
         }
 
         static string Label(UnityEngine.UI.Button b)

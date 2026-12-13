@@ -13,7 +13,8 @@ namespace SteamPunkCard.Battle.View
     /// </summary>
     public class SettingsView
     {
-        const float PanelW = 1500f, PanelH = 980f, RowGap = 8f;
+        const float PanelH = 980f, RowGap = 8f;
+        static float PanelW => MobileUI.PanelW(1500f, 0.78f, 1500f, 2200f); // 2026-12-13 반응형: 긴 휴대폰에서는 창도 넓게 (설명이 덜 꺾임)
         /// <summary>구역 제목 줄의 높이 · 고르는 칸 하나의 폭. 터치 (2026-12-13, HIG 글자 크기): 제목 55가 들어가는 높이, 칸 글자가 36~44로 들어가는 폭</summary>
         static float HeadH => MobileUI.Active ? 78f : 54f;
         static float SegW => MobileUI.Active ? 184f : 150f;

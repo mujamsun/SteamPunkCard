@@ -287,9 +287,9 @@ namespace SteamPunkCard.Battle.View
         /// 터치 화면의 파티 편성. 글자를 HIG 크기(30 이상)로 키우면 컴퓨터 화면의 배치(세로 칸 4개 + 한 줄 9명 명단 + 오른쪽 열 6단)에는 들어가지 않아서 다시 짬.
         /// 할 수 있는 일은 컴퓨터 화면과 같음:
         ///   위 줄      [뒤로] 제목 · 오른쪽에 [이름 바꾸기] [기본덱으로 채우기] [모두 빼기] (이름을 바꾸는 중에는 안내 글 + [확정])
-        ///   왼쪽       전투원 칸 2 × 2 (가로 칸: 얼굴 · 이름 · 체력 · 역할 · 장비 / 아래 줄에 시작 카드 칸 · [리더로] · [빼기]) + 명단 (한 줄 4명, 세로 스크롤)
+        ///   왼쪽       전투원 칸 2 × 2 (가로 칸: 얼굴 · 이름 · 체력 · 역할 · 장비 / 아래 줄에 시작 카드 칸 · [리더로] · [빼기]) + 명단 (폭에 따라 한 줄에 4명부터, 세로 스크롤)
         ///   오른쪽 열  저장 파티 고르기 (이름을 바꾸는 중에는 이름 칸) · 리더 스킬과 덱 요약 · 오토 조작 · [이 파티로 출발] (144 = 52pt)
-        /// 좌표 계산 (16:9, L 60 · R 1860 · 아래 탭 줄 위 140 ~ 위 940): 명단 140~380 · 명단 제목 380~432 · 칸 442~684 / 698~940
+        /// 좌표 계산 (16:9, L 40 · R 1880 · 아래 탭 줄 위 140 ~ 위 940): 명단 140~380 · 명단 제목 380~432 · 칸 442~684 / 698~940
         /// </summary>
         void BuildPartyTouch(RectTransform root)
         {
@@ -323,10 +323,33 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Button(w, "이름 바꾸기", MenuKit.Kind.Secondary, new Vector2(bx, MenuKit.NavY), new Vector2(230, barH), StartRename, new Vector2(1, 0.5f), foot);
             }
 
-            const float cw = 520f, top = 940f, gap = 12f;
-            float cx = R - cw, lw = cx - 24f - L;
+            const float top = 940f;
+            float cw = SideW, cx = R - cw, lw = cx - 20f - L;
+            BuildSideColumnTouch(w, p, cx, cw, top, bot, prototype ? "이 파티로 전투" : "이 파티로 출발");
 
-            // ── 오른쪽 열: 위에서부터 저장 파티 (이름) · 리더 스킬 · 오토 · 출발 ──
+            // ── 왼쪽: 전투원 칸 2 × 2 + 아래 명단 ──
+            const float rosterViewH = 240f, headH = 52f, sgap = 14f;
+            float sy = bot + rosterViewH + headH + 10f;
+            float slotW = (lw - sgap) / 2f, slotH = (top - sy - sgap) / 2f;
+            for (int i = 0; i < PartyBook.PartySize; i++)
+                BuildPartySlotTouch(w, p, i, new Vector2(L + (i % 2) * (slotW + sgap), sy + (1 - i / 2) * (slotH + sgap)), new Vector2(slotW, slotH));
+
+            float hy = bot + rosterViewH + headH / 2f;
+            MenuKit.Label(w, "전투원", UIKit.Pt(UIKit.TypeStyle.Body), MenuKit.Text, new Vector2(L, hy), new Vector2(150, headH), TextAnchor.MiddleLeft, FontStyle.Bold);
+            MenuKit.Label(w, $"파티원 {p.members.Count}/{PartyBook.PartySize}명 · 눌러서 넣거나 빼요", cap, MenuKit.Text2, new Vector2(L + 160, hy - 3), new Vector2(lw - 160, 36));
+            BuildRosterTouch(w, p, new Vector2(L, bot), new Vector2(lw, rosterViewH));
+        }
+
+        /// <summary>터치 화면 오른쪽 열의 폭 (파티 편성 · 전투 진입): 화면 폭의 28%쯤, 520 ~ 760</summary>
+        static float SideW => Mathf.Clamp(EdgeW * 0.275f, 520f, 760f);
+
+        /// <summary>
+        /// 터치 화면 오른쪽 열 (파티 편성 · 전투 진입이 같이 씀): 위에서부터 저장 파티 (이름을 바꾸는 중이면 이름 칸) · 리더 스킬과 덱 요약 · 오토 조작 · 대표 버튼
+        /// </summary>
+        void BuildSideColumnTouch(RectTransform w, PartyPreset p, float cx, float cw, float top, float bot, string goLabel)
+        {
+            const float gap = 12f;
+            int cap = UIKit.Pt(UIKit.TypeStyle.Caption2), foot = UIKit.Pt(UIKit.TypeStyle.Footnote), sub = UIKit.Pt(UIKit.TypeStyle.Subhead);
             const float selH = 122f, autoH = 122f, goH = 144f;
             float y = top;
             if (renaming)
@@ -355,7 +378,7 @@ namespace SteamPunkCard.Battle.View
             float by = bot;
             var lockedNames = LockedMemberNames(p);
             bool ready = p.IsComplete && lockedNames.Count == 0;
-            var go = MenuKit.IconButton(w, Glyph.Play, prototype ? "이 파티로 전투" : "이 파티로 출발", MenuKit.Kind.Primary, new Vector2(cx, by), new Vector2(cw, goH), StartJourney, Vector2.zero, UIKit.Pt(UIKit.TypeStyle.Body));
+            var go = MenuKit.IconButton(w, Glyph.Play, goLabel, MenuKit.Kind.Primary, new Vector2(cx, by), new Vector2(cw, goH), StartJourney, Vector2.zero, UIKit.Pt(UIKit.TypeStyle.Body));
             go.name = "StartButton";
             MenuKit.SetEnabled(go, ready);
             by += goH + gap;
@@ -377,25 +400,13 @@ namespace SteamPunkCard.Battle.View
             if (leader?.LeaderCard != null)
             {
                 MenuKit.Fit(MenuKit.Label(info, leader.LeaderCard.Name, sub, MenuKit.Accent, new Vector2(26, ih - 78), new Vector2(cw - 52, 52), TextAnchor.MiddleLeft, FontStyle.Bold));
-                MenuKit.Label(info, leader.LeaderConditionDesc, cap, MenuKit.Text2, new Vector2(26, ih - 106), new Vector2(cw - 52, Mathf.Max(36f, ih - 106 - 16 - deckH - 2)), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
+                MenuKit.Fit(MenuKit.Label(info, leader.LeaderConditionDesc, cw >= 640f ? foot : cap, MenuKit.Text2, new Vector2(26, ih - 108), new Vector2(cw - 52, Mathf.Max(36f, ih - 108 - 16 - deckH - 2)), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)), cap);
             }
             else MenuKit.Label(info, "리더가 없어요", foot, MenuKit.Text3, new Vector2(26, ih - 78), new Vector2(cw - 52, 44));
             if (lockedNames.Count > 0)
                 MenuKit.Label(info, $"<color={MenuKit.WarnHex}>잠긴 전투원: {string.Join(" · ", lockedNames)}\n해금하거나 파티에서 빼 주세요</color>", cap, MenuKit.Text, new Vector2(26, 16), new Vector2(cw - 52, deckH), TextAnchor.LowerLeft, FontStyle.Normal, Vector2.zero);
             else
                 MenuKit.Label(info, DeckSummary(p), foot, MenuKit.Text, new Vector2(26, 16), new Vector2(cw - 52, deckH), TextAnchor.LowerLeft, FontStyle.Normal, Vector2.zero);
-
-            // ── 왼쪽: 전투원 칸 2 × 2 + 아래 명단 ──
-            const float rosterViewH = 240f, headH = 52f, sgap = 14f;
-            float sy = bot + rosterViewH + headH + 10f;
-            float slotW = (lw - sgap) / 2f, slotH = (top - sy - sgap) / 2f;
-            for (int i = 0; i < PartyBook.PartySize; i++)
-                BuildPartySlotTouch(w, p, i, new Vector2(L + (i % 2) * (slotW + sgap), sy + (1 - i / 2) * (slotH + sgap)), new Vector2(slotW, slotH));
-
-            float hy = bot + rosterViewH + headH / 2f;
-            MenuKit.Label(w, "전투원", UIKit.Pt(UIKit.TypeStyle.Body), MenuKit.Text, new Vector2(L, hy), new Vector2(150, headH), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(w, $"파티원 {p.members.Count}/{PartyBook.PartySize}명 · 눌러서 넣거나 빼요", cap, MenuKit.Text2, new Vector2(L + 160, hy - 3), new Vector2(lw - 160, 36));
-            BuildRosterTouch(w, p, new Vector2(L, bot), new Vector2(lw, rosterViewH));
         }
 
         /// <summary>
@@ -428,8 +439,9 @@ namespace SteamPunkCard.Battle.View
             var slot = slotImg.rectTransform;
 
             // 아래 줄 (조작): 시작 카드 칸 · [리더로] · [빼기]
-            const float pad = 14f, bh = 98f, bw = 122f, bgap = 10f;
-            float cardW = sw - pad * 2 - (bw + bgap) * 2;
+            // 2026-12-13 사용자 요청: [리더로] · [빼기]를 옆으로 넓게. 시작 카드 칸은 글이 들어가는 만큼만 (줄 폭의 44%, 290 ~ 520), 나머지를 두 버튼이 반씩
+            const float pad = 14f, bh = 98f, bgap = 10f;
+            float rowW = sw - pad * 2 - bgap * 2, cardW = Mathf.Clamp(rowW * 0.44f, 290f, 520f), bw = (rowW - cardW) / 2f;
 
             // 위쪽: 얼굴 (고리 104) + 글 세 줄. 글 줄의 가운데 높이는 위에서부터 (칸 높이 242일 때 209 · 169 · 134)
             float infoBot = pad + bh + 10f, infoTop = sh - 10f;
@@ -486,7 +498,7 @@ namespace SteamPunkCard.Battle.View
             if (isLeader)
             {
                 var mark = MenuKit.Plate(slot, "LeaderMark", new Vector2(bx, pad), new Vector2(bw, bh), "리더 표시", new Color(0, 0, 0, 0), MenuKit.LineSoft);
-                MenuKit.Label(mark.transform, "★ 리더", UIKit.Pt(UIKit.TypeStyle.Caption1), MenuKit.Accent, new Vector2(bw / 2, bh / 2), new Vector2(bw, 40), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
+                MenuKit.Label(mark.transform, "★ 리더", UIKit.Pt(UIKit.TypeStyle.Subhead), MenuKit.Accent, new Vector2(bw / 2, bh / 2), new Vector2(bw, 54), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
             }
             else
                 MenuKit.Button(slot, "리더로", MenuKit.Kind.Secondary, new Vector2(bx, byc), new Vector2(bw, bh), () => { Sel.leader = id; Save(); Rebuild(); }, null, foot);
@@ -494,14 +506,16 @@ namespace SteamPunkCard.Battle.View
         }
 
         /// <summary>
-        /// 터치 화면의 전투원 명단: 한 줄에 4명 (가로 칸: 왼쪽 얼굴, 오른쪽에 이름 36 · 상태 30), 넘치면 세로 스크롤.
+        /// 터치 화면의 전투원 명단: 화면 폭에 따라 한 줄에 4명부터 (가로 칸: 왼쪽 얼굴, 오른쪽에 이름 36 · 상태 30), 넘치면 세로 스크롤.
         /// 리더는 얼굴에 별 표시를 얹고 상태 글은 "✓ 파티 · 리더" (컴퓨터 화면의 "✓ 파티 · ★ 리더"는 30 크기로는 칸 폭을 넘음)
         /// </summary>
         void BuildRosterTouch(Transform parent, PartyPreset p, Vector2 pos, Vector2 view)
         {
-            const int cols = 4;
             const float gap = 8f, tileH = 108f, ringD = 84f, faceD = ringD / 1.28f;
             int cap = UIKit.Pt(UIKit.TypeStyle.Caption2), foot = UIKit.Pt(UIKit.TypeStyle.Footnote);
+            // 화면 폭에 따라 한 줄에 4명부터 (칸 하나가 300 이상). 두 줄로 다 보이는 열 수를 넘기면 칸을 넓히는 쪽으로
+            int cols = Mathf.Max(3, Mathf.FloorToInt((view.x - 16f + gap) / (300f + gap)));
+            cols = Mathf.Min(cols, Mathf.Max(4, (roster.Count + 1) / 2));
             float tileW = (view.x - 16f - (cols - 1) * gap) / cols;
             int rows = (roster.Count + cols - 1) / cols;
             float contentH = rows * tileH + (rows - 1) * gap + 8f;

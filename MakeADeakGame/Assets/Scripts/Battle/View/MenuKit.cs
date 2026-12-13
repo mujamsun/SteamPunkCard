@@ -210,7 +210,7 @@ namespace SteamPunkCard.Battle.View
         {
             bool only = string.IsNullOrEmpty(text);
             var b = Button(parent, text ?? "", kind, pos, size, onClick, pivot, fontSize, look ?? (only ? "아이콘" + (icon != null ? icon.name : "") : null));
-            AddIcon(b, icon, flip);
+            if (icon != null) AddIcon(b, icon, flip);
             return b;
         }
 

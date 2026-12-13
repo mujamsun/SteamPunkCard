@@ -59,17 +59,19 @@ namespace SteamPunkCard.Battle.View
             bool touch = MobileUI.Active;
             int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2), btnF = UIKit.FontSize(MenuKit.Body, TS.Subhead);
             float barH = touch ? 122f : MenuKit.ButtonH;
+            float L = MobileUI.EdgeL, R = MobileUI.EdgeR, bot = Bot; // 2026-12-13 반응형: 터치는 화면 양 끝까지
 
+            float btnW = touch ? 280f : 230f;
             // 위 줄: 제목 + 닫기 / 계속 (대표 동작은 [계속] 하나)
-            MenuKit.Label(root, "전체 카드", UIKit.FontSize(MenuKit.Title, TS.Title2), MenuKit.Text, new Vector2(MenuKit.Margin, MenuKit.NavY), new Vector2(600, touch ? 74 : 50), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Button(root, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(1860, MenuKit.NavY), new Vector2(230, barH), () => onResume?.Invoke(), new Vector2(1, 0.5f), btnF);
-            MenuKit.Button(root, "닫기 (C / Esc)", MenuKit.Kind.Secondary, new Vector2(1618, MenuKit.NavY), new Vector2(230, barH), () => onClose?.Invoke(), new Vector2(1, 0.5f), btnF);
+            MenuKit.Label(root, "전체 카드", UIKit.FontSize(MenuKit.Title, TS.Title2), MenuKit.Text, new Vector2(L, MenuKit.NavY), new Vector2(600, touch ? 74 : 50), TextAnchor.MiddleLeft, FontStyle.Bold);
+            MenuKit.Button(root, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(R, MenuKit.NavY), new Vector2(btnW, barH), () => onResume?.Invoke(), new Vector2(1, 0.5f), btnF);
+            MenuKit.Button(root, "닫기 (C / Esc)", MenuKit.Kind.Secondary, new Vector2(R - btnW - 12, MenuKit.NavY), new Vector2(btnW, barH), () => onClose?.Invoke(), new Vector2(1, 0.5f), btnF);
 
             // 왼쪽: 파티 전투원
             const float rowGap = 8f;
-            float lw = touch ? 440f : 340f, rowH = touch ? 150f : 96f;
+            float lw = touch ? Mathf.Clamp((R - L) * 0.24f, 440f, 600f) : 340f, rowH = touch ? Mathf.Max(150f, (940f - bot - 16f - 3 * rowGap) / 4f) : 96f;
             float faceX = touch ? 62f : 56f, faceD = touch ? 76f : 64f, textX = touch ? 116f : 102f, textW = touch ? lw - 16f - textX - 12f : lw - 130f;
-            var list = MenuKit.Panel(root, new Vector2(60, 60), new Vector2(lw, 880));
+            var list = MenuKit.Panel(root, new Vector2(L, bot), new Vector2(lw, 940 - bot));
             for (int i = 0; i < party.Count; i++)
             {
                 int idx = i;
@@ -88,17 +90,21 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 오른쪽 위: 고른 전투원 + 탭 (터치: 탭 틀의 위 끝을 940에 맞춤)
-            float rx = lw + 100f;
-            const float segX = 1500f;
+            float rx = touch ? L + lw + 24f : lw + 100f;
+            float segW = touch ? 220f : 176f, segX = touch ? R - segW * 2f - 8f : 1500f;
             string hex = ColorUtility.ToHtmlStringRGB(UIKit.Hex(ch.Rgb));
             MenuKit.Label(root, $"<color=#{hex}>{ch.Name}</color>", UIKit.FontSize(MenuKit.LargeTitle, TS.Title2), MenuKit.Text, new Vector2(rx, touch ? 903 : 900), new Vector2(700, touch ? 74 : 64), TextAnchor.MiddleLeft, FontStyle.Bold);
             var stat = TouchType.Sans(MenuKit.Label(root, $"{ch.Title} · {HpText(b, ch)}", bodyF, MenuKit.Text2, new Vector2(rx + 4, touch ? 838 : 850), new Vector2(touch ? segX - rx - 24 : 1000, touch ? 46 : 30)));
             if (touch) MenuKit.Fit(stat, capF); // 탭 왼쪽까지만, 넘치면 30까지 줄어듦
-            MenuKit.Segmented(root, new Vector2(segX, touch ? 940f - (MenuKit.SegH + 8f) / 2f : 880f), 176, new[] { "카드", "소개" }, state.Tab, i => { state.Tab = i; rebuild(); });
+            MenuKit.Segmented(root, new Vector2(segX, touch ? 940f - (MenuKit.SegH + 8f) / 2f : 880f), segW, new[] { "카드", "소개" }, state.Tab, i => { state.Tab = i; rebuild(); });
 
             if (state.Tab == 0) BuildCards(root, b, ch, state, rebuild, rx);
             else BuildIntro(root, b, ch, rx);
         }
+
+        /// <summary>내용이 놓이는 아래 끝 · 이름 줄 아래에서 시작하는 위 끝까지의 높이 (컴퓨터 60 · 740)</summary>
+        static float Bot => MobileUI.Pick(60f, 36f);
+        static float ViewH => 800f - Bot;
 
         static string HpText(Battle b, CharacterDef ch)
         {
@@ -127,15 +133,18 @@ namespace SteamPunkCard.Battle.View
             // 2026-12-13 HIG 글자 크기: 카드 앞면의 글자는 카드 좌표로 19~20이라 터치에서는 1.6배로 놓아야 30이 됨 → 한 줄 4장 → 2장 (세로 스크롤),
             // 카드 아래 글도 30 (두 줄). 카드가 커진 만큼 위 여백 · 줄 간격을 넓힘 (카드 위로 솟은 얼굴 핀 자리)
             bool touch = MobileUI.Active;
-            int cols = touch ? 2 : 4;
-            float scale = touch ? 1.6f : 0.9f, noteH = touch ? 86f : 52f, gapY = touch ? 50f : 18f, topPad = touch ? 46f : 16f;
-            const float gapX = 28f, viewH = 740f;
+            int cols = 4;
+            float scale = 0.9f;
+            if (touch) MainMenuView.FitCards(cards.Count, MobileUI.EdgeR - rx, ViewH, out cols, out scale, 86f);
+            float noteH = touch ? 86f : 52f, gapY = touch ? 50f : 18f, topPad = touch ? 46f : 16f;
+            const float gapX = 28f;
+            float viewH = ViewH;
             Vector2 size = CardView.Size * scale;
             float viewW = touch ? 16 + cols * size.x + (cols - 1) * gapX + 40 : 780f;
             int rows = (cards.Count + cols - 1) / cols;
             float cellH = size.y + noteH + gapY;
             float contentH = topPad + rows * cellH;
-            var grid = MenuKit.Scroll("Cards", root, new Vector2(rx, 60), new Vector2(viewW, viewH), out var body);
+            var grid = MenuKit.Scroll("Cards", root, new Vector2(rx, Bot), new Vector2(viewW, viewH), out var body);
             MenuKit.FinishScroll(grid, contentH);
             for (int i = 0; i < cards.Count; i++)
             {
@@ -148,11 +157,11 @@ namespace SteamPunkCard.Battle.View
             }
 
             // 누른 카드의 설명 (터치: 카드 칸이 좁아진 만큼 넓어짐)
-            const float ph = 740f;
-            float px = rx + viewW + (touch ? 20f : 40f), pw = 1860f - px;
-            var panel = MenuKit.Panel(root, new Vector2(px, 60), new Vector2(pw, ph));
+            float ph = viewH;
+            float px = rx + viewW + (touch ? 20f : 40f), pw = MobileUI.EdgeR - px;
+            var panel = MenuKit.Panel(root, new Vector2(px, Bot), new Vector2(pw, ph));
             var text = MenuKit.Scroll("CardText", panel, new Vector2(36, 30), new Vector2(pw - 60, ph - 60), out var tbody);
-            MenuKit.FinishScroll(text, MenuKit.Block(tbody, Detail(b, sel), UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Text, 0, 0, pw - 84) + 10);
+            MenuKit.FinishScroll(text, MenuKit.Block(tbody, Detail(b, sel), UIKit.FontSize(MenuKit.Body, pw >= 760f ? TS.Subhead : TS.Footnote), MenuKit.Text, 0, 0, pw - 84) + 10);
         }
 
         static bool IsLeaderSkill(Battle b, CardDef def) => def.IsLeaderCard && b.Leader != null && b.Leader.LeaderCard != null && b.Leader.LeaderCard.Id == def.Id;
@@ -226,10 +235,10 @@ namespace SteamPunkCard.Battle.View
         // ───────────────────────────── 소개 탭: 패시브 · 리더 스킬 · 장비 ─────────────────────────────
         static void BuildIntro(RectTransform root, Battle b, CharacterDef ch, float rx)
         {
-            float textW = 1860f - rx - 40f; // 컴퓨터 1380, 터치는 목록이 넓어서 1280
+            float textW = MobileUI.EdgeR - rx - 40f; // 컴퓨터 1380
             // 글자 (2026-12-13 HIG): 터치는 본문 36 · 이름 42 · 꼬리표 30 (컴퓨터 20 · 24 · 16)
             int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), headF = UIKit.FontSize(MenuKit.Headline, TS.Subhead), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
-            var scroll = MenuKit.Scroll("Intro", root, new Vector2(rx, 60), new Vector2(textW + 30, 740), out var body);
+            var scroll = MenuKit.Scroll("Intro", root, new Vector2(rx, Bot), new Vector2(textW + 30, ViewH), out var body);
             float y = 0f;
             y += MenuKit.Block(body, "패시브", capF, MenuKit.Accent, 4, y, textW, FontStyle.Bold) + 4;
             y += MenuKit.Block(body, ch.PassiveName, headF, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;

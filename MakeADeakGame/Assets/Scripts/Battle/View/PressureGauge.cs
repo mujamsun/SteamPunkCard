@@ -185,7 +185,7 @@ namespace SteamPunkCard.Battle.View
                 if (major)
                 {
                     var num = UIKit.Label("Num", root, i.ToString(), Mathf.Max(UIKit.MinFont, Mathf.RoundToInt(D * 0.075f)), SteamKit.Ink3, TextAnchor.MiddleCenter, FontStyle.Bold);
-                    UIKit.Place(num.rectTransform, new Vector2(R, R) + dir * R * 0.47f, new Vector2(D * 0.2f, D * 0.1f));
+                    UIKit.Place(num.rectTransform, new Vector2(R, R) + dir * R * 0.47f, new Vector2(D * 0.2f, Mathf.Max(D * 0.1f, UIKit.MinFont * 1.25f)));
                 }
             }
 
@@ -200,7 +200,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.Place(valueText.rectTransform, new Vector2(R, D * 0.27f), new Vector2(D * 0.6f, D * 0.24f));
             UIKit.AddOutline(valueText, new Color(0, 0, 0, 0.85f), 1.5f);
             capText = UIKit.Label("Cap", root, "", Mathf.Max(UIKit.MinFont, Mathf.RoundToInt(D * 0.08f)), SteamKit.Ink3, TextAnchor.MiddleCenter);
-            UIKit.Place(capText.rectTransform, new Vector2(R, D * 0.115f), new Vector2(D * 0.6f, D * 0.1f));
+            UIKit.Place(capText.rectTransform, new Vector2(R, D * 0.115f), new Vector2(D * 0.6f, Mathf.Max(D * 0.1f, UIKit.MinFont * 1.25f)));
 
             needleImg = UIKit.Img("Needle", root, SteamKit.Needle, SteamKit.Ink);
             needleRt = needleImg.rectTransform;

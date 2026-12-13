@@ -31,12 +31,12 @@ namespace SteamPunkCard.Battle.View
             // 2026-12-13 HIG 글자 크기: 터치는 본문 36 · 꼬리표 30 (컴퓨터 20 · 16), [도전 시작]은 높이 104.
             // 글자가 커진 만큼 도전 파티 줄은 두 줄까지, 세이브 줄은 세 줄 (156), 목록은 좁히고 내용 칸을 넓힘
             bool touch = MobileUI.Active;
-            float bot = Bot, sbH = touch ? 104f : 48f, lineY = CodexTop - sbH / 2f, startW = touch ? 520f : 400f;
+            float bot = Bot, sbH = touch ? 104f : 48f, lineY = CodexTop - sbH / 2f, startW = touch ? 600f : 400f;
             string teamText = $"<b>도전 파티 {challengePick.Count}/{PartyBook.PartySize}</b>   {team}";
-            if (touch) MenuKit.Label(root, teamText, UIKit.Pt(TS.Caption1), MenuKit.Text, new Vector2(rx, lineY), new Vector2(1860 - startW - 20 - rx, sbH));
+            if (touch) MenuKit.Label(root, teamText, UIKit.Pt(TS.Caption1), MenuKit.Text, new Vector2(rx, lineY), new Vector2(EdgeR - startW - 20 - rx, sbH));
             else MenuKit.Fit(MenuKit.Label(root, teamText, MenuKit.Body, MenuKit.Text, new Vector2(rx, lineY), new Vector2(1000, 30)));
             // 2026-12-01: 바로 전투로 가지 않고 스테이지 고르기 화면으로 (MainMenuView.Challenge.cs, 스테이지 13개)
-            var startBtn = MenuKit.IconButton(root, Glyph.Swords, "도전 시작 · 스테이지 고르기", MenuKit.Kind.Primary, new Vector2(1860, lineY), new Vector2(startW, sbH), () =>
+            var startBtn = MenuKit.IconButton(root, Glyph.Swords, "도전 시작 · 스테이지 고르기", MenuKit.Kind.Primary, new Vector2(EdgeR, lineY), new Vector2(startW, sbH), () =>
             {
                 if (challengePick.Count == 0) return;
                 GoOrBack(Page.Challenge, Page.Challenge);
@@ -47,14 +47,17 @@ namespace SteamPunkCard.Battle.View
             if (mine.Count == 0)
             {
                 TouchType.Sans(MenuKit.Label(root, $"{ch.Name}의 세이브 데이터가 아직 없어요.\n여정이 끝날 때 남길 전투원으로 고르면 여기에 기록돼요.\n<color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요 (남기지 않은 전투원 1명당 1개).</color>",
-                    UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Text2, new Vector2(rx + 4, lineY - sbH / 2f - 30f), new Vector2(1860 - rx - 40, touch ? 220 : 100), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)));
+                    UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Text2, new Vector2(rx + 4, lineY - sbH / 2f - 30f), new Vector2(EdgeR - rx - 40, touch ? 220 : 100), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)));
                 return;
             }
             if (!mine.Contains(saveSel)) saveSel = mine[0];
 
             // 왼쪽: 이 전투원의 세이브 목록
             const float gap = 10f;
-            float viewW = touch ? 560f : 780f;
+            // 2026-12-13 반응형: 터치는 내용 칸(폭의 42%, 640 ~ 880)을 뺀 나머지가 목록, 목록이 넓으면 (긴 화면) 두 열
+            float viewW = touch ? EdgeR - rx - 20f - Mathf.Clamp((EdgeR - rx) * 0.42f, 640f, 880f) : 780f;
+            int cols = touch ? Mathf.Max(1, Mathf.FloorToInt((viewW - 18f + gap) / (520f + gap))) : 1;
+            float tileW = (viewW - 18f - (cols - 1) * gap) / cols;
             float tileH = touch ? 156f : 92f, viewH = lineY - sbH / 2f - 14f - bot;
             int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
             var scroll = MenuKit.Scroll("Saves", root, new Vector2(rx, bot), new Vector2(viewW, viewH), out var body);
@@ -63,7 +66,7 @@ namespace SteamPunkCard.Battle.View
                 int idx = mine[k];
                 var s = saves[idx];
                 bool on = idx == saveSel;
-                var tile = MenuKit.Row(body, "Save", 0, k * (tileH + gap), new Vector2(viewW - 18f, tileH), on, () => { saveSel = idx; saveDeleteArmed = false; Rebuild(); }, "세이브 줄", MenuKit.Surface);
+                var tile = MenuKit.Row(body, "Save", (k % cols) * (tileW + gap), (k / cols) * (tileH + gap), new Vector2(tileW, tileH), on, () => { saveSel = idx; saveDeleteArmed = false; Rebuild(); }, "세이브 줄", MenuKit.Surface);
                 string mark = challengePick.Contains(idx) ? $"  <color={MenuKit.AccentHex}>도전 파티</color>" : "";
                 string when = $"{s.date}" + (string.IsNullOrEmpty(s.partyName) ? "" : $" · {MenuKit.Escape(s.partyName)}") + (s.cleared ? $"  <color={MenuKit.AccentHex}>완주</color>" : "");
                 if (touch)
@@ -72,20 +75,20 @@ namespace SteamPunkCard.Battle.View
                     string sum = s.Summary();
                     int cut = sum.IndexOf(" · 카드 ");
                     string head = cut > 0 ? sum.Substring(0, cut) : sum, rest = cut > 0 ? sum.Substring(cut + 3) : "";
-                    MenuKit.Fit(TouchType.Sans(MenuKit.Label(tile.transform, head + mark, bodyF, MenuKit.Text, new Vector2(30, tileH / 2 + 46), new Vector2(viewW - 60, 46), TextAnchor.MiddleLeft, FontStyle.Bold)), capF);
-                    MenuKit.Fit(MenuKit.Label(tile.transform, rest, capF, MenuKit.Text2, new Vector2(30, tileH / 2), new Vector2(viewW - 60, 38)), capF);
-                    MenuKit.Label(tile.transform, when, capF, MenuKit.Text2, new Vector2(30, tileH / 2 - 40), new Vector2(viewW - 60, 38));
+                    MenuKit.Fit(TouchType.Sans(MenuKit.Label(tile.transform, head + mark, bodyF, MenuKit.Text, new Vector2(30, tileH / 2 + 46), new Vector2(tileW - 42, 46), TextAnchor.MiddleLeft, FontStyle.Bold)), capF);
+                    MenuKit.Fit(MenuKit.Label(tile.transform, rest, capF, MenuKit.Text2, new Vector2(30, tileH / 2), new Vector2(tileW - 42, 38)), capF);
+                    MenuKit.Label(tile.transform, when, capF, MenuKit.Text2, new Vector2(30, tileH / 2 - 40), new Vector2(tileW - 42, 38));
                     continue;
                 }
-                MenuKit.Fit(MenuKit.Label(tile.transform, s.Summary() + mark, 20, MenuKit.Text, new Vector2(30, tileH / 2 + 15), new Vector2(viewW - 60, 28), TextAnchor.MiddleLeft, FontStyle.Bold));
-                MenuKit.Label(tile.transform, when, MenuKit.Caption, MenuKit.Text2, new Vector2(30, tileH / 2 - 18), new Vector2(viewW - 60, 24));
+                MenuKit.Fit(MenuKit.Label(tile.transform, s.Summary() + mark, 20, MenuKit.Text, new Vector2(30, tileH / 2 + 15), new Vector2(tileW - 42, 28), TextAnchor.MiddleLeft, FontStyle.Bold));
+                MenuKit.Label(tile.transform, when, MenuKit.Caption, MenuKit.Text2, new Vector2(30, tileH / 2 - 18), new Vector2(tileW - 42, 24));
             }
-            MenuKit.FinishScroll(scroll, mine.Count * (tileH + gap), saveScroll);
+            MenuKit.FinishScroll(scroll, (mine.Count + cols - 1) / cols * (tileH + gap), saveScroll);
             scroll.onValueChanged.AddListener(_ => saveScroll = body.anchoredPosition.y);
 
             // 오른쪽: 고른 세이브의 덱
             var sel = saves[saveSel];
-            float px = rx + viewW + (touch ? 20f : 40f), pw = 1860f - px;
+            float px = rx + viewW + (touch ? 20f : 40f), pw = EdgeR - px;
             var panel = MenuKit.Panel(root, new Vector2(px, bot), new Vector2(pw, viewH), null, "세이브 내용");
             float y = 30f, w = pw - 80f;
             string header = $"{sel.date}  <color={MenuKit.Text2Hex}>최대 체력 {sel.maxHp}</color>";
@@ -136,7 +139,7 @@ namespace SteamPunkCard.Battle.View
             bool full = !inTeam && challengePick.Count >= PartyBook.PartySize;
             // 버튼 글자: 터치는 30부터 (TouchGrow가 칸이 허락하면 44까지 키움). 두 버튼이 칸 폭을 나눠 씀
             int btnF = UIKit.FontSize(MenuKit.Body, TS.Caption2);
-            float delW = touch ? 290f : 236f, teamW = touch ? w - delW - 16f : 270f;
+            float delW = touch ? (w - 16f) * 0.46f : 236f, teamW = touch ? w - delW - 16f : 270f;
             var teamBtn = MenuKit.Button(panel, inTeam ? "도전 파티에서 빼기" : sameChar ? "이 전투원은 이미 있어요" : full ? "도전 파티가 꽉 찼어요" : "도전 파티에 넣기",
                 MenuKit.Kind.Secondary, new Vector2(w + 40, 30 + abH / 2), new Vector2(teamW, abH), () =>
                 {

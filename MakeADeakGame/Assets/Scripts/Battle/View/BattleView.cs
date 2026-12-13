@@ -146,33 +146,39 @@ namespace SteamPunkCard.Battle.View
         /// </summary>
         /// <summary>
         /// 터치 조작 배치 (2026-12-07 모바일, 사용자 요청: 손패 · 리더 스킬 · 버리기를 더 크게, 모든 것이 화면 양 끝까지).
-        /// 가로로 긴 휴대폰은 1920 무대 밖 좌우에 빈 폭이 생겨서, 덱 · 일시정지 · AUTO는 왼쪽 끝으로, 리더 스킬 · 버리기 · 콤보는 오른쪽 끝으로 붙이고
+        /// 가로로 긴 휴대폰은 1920 무대 밖 좌우에 빈 폭이 생겨서, 압력계 · 일시정지 · 명부는 왼쪽 끝으로, 리더 스킬 · 버리기 · 덱 · 오토 · 콤보는 오른쪽 끝으로 붙이고
         /// 그 사이 전부를 손패가 씀. 노치 · 둥근 모서리(Screen.safeArea)는 피함
         /// </summary>
         void LayoutForTouch()
         {
-            float h = Mathf.Max(1, Screen.height);
-            float extra = Mathf.Max(0f, (1080f * Screen.width / h - 1920f) / 2f); // 무대 밖 한쪽 폭 (캔버스 단위)
-            float k = 1080f / h;                                                  // 화면 1px → 캔버스 단위
-            var sa = Screen.safeArea;
-            marginL = Mathf.Max(-60f, extra - sa.xMin * k);
-            marginR = Mathf.Max(-60f, extra - (Screen.width - sa.xMax) * k);
+            marginL = Mathf.Max(-60f, -MobileUI.SafeL);
+            marginR = Mathf.Max(-60f, MobileUI.SafeR - 1920f);
 
             leaderK = 1.3f;   // 지름 140 → 182 (둘레 고리까지 255)
             discardR = 80f;   // 지름 104 → 160
             LeaderPos = new Vector2(1920f + marginR - 140f, 184f);
             DiscardPos = new Vector2(LeaderPos.x - LeaderDialR * leaderK - 22f - discardR, 160f);
-            // 2026-12-13 사용자 요청: 덱은 화면 왼쪽 아래 끝, 압력계는 그 오른쪽에 크게 (200 → 290. 파티 상태 글이 있던 높이까지 올라옴).
-            // (2026-12-09에는 압력계가 덱의 왼쪽이었음)
+            // 2026-12-13 사용자 요청: 덱을 버리기 버튼 위로 옮기고, 왼쪽에는 압력계만 남김.
+            // 버리기 위에 아래에서부터: 드로우 막대 · "드로우 3.3초" (240 ~ 306) → 덱 더미 (310 ~ 434) → 소멸 장수 (있을 때만)
             deckD = 124f;
-            DeckPos = new Vector2(16f - marginL + deckD / 2f, 118f);
+            DeckPos = new Vector2(DiscardPos.x, 374f);
             gaugeD = 290f;
-            GaugePos = new Vector2(DeckPos.x + deckD / 2f + 14f + gaugeD / 2f, 52f + gaugeD / 2f); // 아래 52 = 회복 속도 한 줄 자리
-            // 손패: 화면 정중앙(무대 x 960)에 놓고 (2026-12-07 사용자 요청), 왼쪽(덱 + 압력계)과 오른쪽(버리기) 중 가까운 쪽까지 좌우 같은 폭
-            float leftLimit = GaugePos.x + gaugeD / 2f + 14f, rightLimit = DiscardPos.x - discardR - 24f;
-            float half = Mathf.Max(300f, Mathf.Min(960f - leftLimit, rightLimit - 960f));
+            GaugePos = new Vector2(16f - marginL + gaugeD / 2f, 52f + gaugeD / 2f); // 아래 52 = 회복 속도 한 줄 자리
+            // 손패: 압력계와 버리기 사이 전부를 씀. 카드가 적을 때는 화면 한가운데(무대 x 960, 2026-12-07 사용자 요청)에 모이고, 많아지면 넓은 쪽(왼쪽)으로 더 펼쳐짐 (HandCenter)
+            handL = GaugePos.x + gaugeD / 2f + 14f;
+            handR = DiscardPos.x - discardR - 24f;
             HandCenterX = 960f;
-            handWidth = half * 2f;
+            handWidth = Mathf.Max(600f, handR - handL);
+        }
+        float handL, handR;
+
+        /// <summary>손패 n장이 놓이는 가운데 x. 터치: 화면 한가운데에서 시작해, 한쪽 끝에 닿으면 남는 쪽으로 밀림. 컴퓨터는 늘 HandCenterX</summary>
+        float HandCenter(int n, float spacing)
+        {
+            if (!touch) return HandCenterX;
+            float half = (Mathf.Max(0, n - 1) * spacing + CardView.Size.x * HandScale) / 2f;
+            float lo = handL + half, hi = handR - half;
+            return lo > hi ? (lo + hi) / 2f : Mathf.Clamp(HandCenterX, lo, hi);
         }
 
         // ───────── 왼쪽 명부 (2026-12-07 사용자 요청: 이름 · HP 바도 왼쪽 칸에 / 2026-12-09: 키트 모양, PC에도) ─────────
@@ -521,7 +527,7 @@ namespace SteamPunkCard.Battle.View
         /// 전장(배경 그림 · 바닥 · 선로) 폭. PC는 1920. 터치 조작이고 화면이 16:9보다 가로로 길면 (요즘 휴대폰 19.5:9 ~ 20:9)
         /// 무대 밖 좌우의 검은 띠까지 전장을 넓혀 채움 (2026-12-07 모바일). 전투원 · 손패 · HUD 배치는 1920 무대 그대로
         /// </summary>
-        float FieldW => touch ? Mathf.Max(1920f, 1080f * Screen.width / Mathf.Max(1, Screen.height)) : 1920f;
+        float FieldW => touch ? MobileUI.CanvasHalfW * 2f : 1920f;
         float fieldLeft; // 선로 침목이 다시 오른쪽으로 돌아가는 왼쪽 끝 (무대 좌표)
 
         /// <summary>
@@ -582,7 +588,13 @@ namespace SteamPunkCard.Battle.View
                 unitViews.Remove(old.Key);
             }
             var enemyPos = EnemyPositions(Battle.Enemies);
-            if (touch) for (int i = 0; i < enemyPos.Length; i++) enemyPos[i].x += marginR * 0.6f; // 터치: 적은 오른쪽으로 펼침
+            if (touch)
+            {
+                // 터치: 오른쪽 여백만큼 펼침 (맨 왼쪽 적은 조금, 오른쪽 적일수록 많이 → 서로 간격도 넓어짐, 2026-12-13). 그다음 버리기 위의 덱 자리를 비켜 세움
+                for (int i = 0; i < enemyPos.Length; i++)
+                    enemyPos[i].x += marginR * Mathf.Lerp(0.35f, 0.9f, Mathf.InverseLerp(1105f, 1800f, enemyPos[i].x));
+                for (int i = 0; i < enemyPos.Length; i++) enemyPos[i].x = ClearOfDeck(enemyPos, i, EnemySize(Battle.Enemies[i]));
+            }
             for (int i = 0; i < Battle.Enemies.Count; i++)
             {
                 var e = Battle.Enemies[i];
@@ -590,6 +602,31 @@ namespace SteamPunkCard.Battle.View
                 unitViews[e] = view;
                 if (enter) view.EnterFrom(new Vector2(760f + i * 140f, 0f), 0.5f + i * 0.1f);
             }
+        }
+
+        /// <summary>
+        /// 터치 (2026-12-13): 덱 더미가 버리기 위로 올라와서, 거기에 겹치는 적은 덱의 왼쪽이나 오른쪽 (리더 스킬 다이얼 위) 중 가까운 쪽으로 비켜 세움.
+        /// 몸과 머리 위 이름 · 체력 묶음(폭 220 · 높이 150)을 따로 봄. 그 자리에 다른 적이 이미 서 있으면 반대쪽으로. all = 컴퓨터 배치의 몸 가운데
+        /// </summary>
+        float ClearOfDeck(Vector2[] all, int me, float size)
+        {
+            float x = all[me].x, y = all[me].y;
+            float body = size * TouchUnitK, feet = UnitSpot(new Vector2(x, y), size).y - body / 2f, head = feet + body;
+            float deckHalf = deckD / 2f + 12f, deckBot = DiscardPos.y + discardR, deckTop = DeckPos.y + deckD / 2f;
+            float need = 0f;
+            if (feet < deckTop && head > deckBot) need = body / 2f;
+            if (head < deckTop && head + 150f > deckBot) need = Mathf.Max(need, 110f);
+            if (need <= 0f || Mathf.Abs(x - DeckPos.x) >= deckHalf + need) return x;
+            float left = DeckPos.x - deckHalf - need, right = DeckPos.x + deckHalf + need;
+            bool fits = right + need <= 1920f + marginR + 20f;
+            float Crowd(float at) // 같은 줄의 다른 적과 200보다 가까우면 그만큼 벌점
+            {
+                float worst = 0f;
+                for (int k = 0; k < all.Length; k++)
+                    if (k != me && Mathf.Abs(all[k].y - y) < 130f) worst = Mathf.Max(worst, 200f - Mathf.Abs(all[k].x - at));
+                return worst * 3f;
+            }
+            return fits && right - x + Crowd(right) <= x - left + Crowd(left) + 60f ? right : left;
         }
 
         static float EnemySize(Unit e) => e.IsBoss ? 220 : e.IsElite ? 150 : 90;
@@ -703,19 +740,19 @@ namespace SteamPunkCard.Battle.View
             for (int i = 0; i < comboRows.Length; i++)
             {
                 var t = UIKit.Label("Combo" + i, uiLayer, "", UIKit.FontSize(22, UIKit.TypeStyle.Caption1), Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
-                UIKit.Place(t.rectTransform, new Vector2(1890 + marginR, 920 - i * (touch ? 50 : 40)), new Vector2(touch ? 640 : 380, touch ? 50 : 38), new Vector2(1, 0.5f));
+                UIKit.Place(t.rectTransform, new Vector2(1890 + marginR, (touch ? 930 : 920) - i * (touch ? 46 : 40)), new Vector2(touch ? 640 : 380, touch ? 46 : 38), new Vector2(1, 0.5f));
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
                 UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 1.5f);
                 comboRows[i] = t;
             }
 
             burstText = UIKit.Label("Burst", uiLayer, "", 64, Color.white, TextAnchor.MiddleRight, FontStyle.BoldAndItalic);
-            UIKit.Place(burstText.rectTransform, new Vector2(1890 + marginR, touch ? 416 : 344), new Vector2(600, 80), new Vector2(1, 0.5f));
+            UIKit.Place(burstText.rectTransform, new Vector2(1890 + marginR, touch ? 744 : 344), new Vector2(600, 80), new Vector2(1, 0.5f));
             UIKit.AddOutline(burstText, new Color(0.6f, 0.1f, 0.1f, 0.9f), 3f);
             burstLabel = UIKit.Label("BurstLabel", uiLayer, "즉시 피해", UIKit.FontSize(18, UIKit.TypeStyle.Caption2), Color.white, TextAnchor.MiddleRight);
-            UIKit.Place(burstLabel.rectTransform, new Vector2(1890 + marginR, touch ? 356 : 290), new Vector2(260, touch ? 38 : 24), new Vector2(1, 0.5f));
+            UIKit.Place(burstLabel.rectTransform, new Vector2(1890 + marginR, touch ? 694 : 290), new Vector2(260, touch ? 38 : 24), new Vector2(1, 0.5f));
 
-            // ── 왼쪽 아래: 코스트 압력계 (화면 끝) + 덱 다이얼 (그 오른쪽) ──
+            // ── 코스트 압력계 (왼쪽 아래) · 덱 더미 (컴퓨터: 압력계 왼쪽, 터치: 버리기 버튼 위) ──
             gauge = PressureGauge.Create(uiLayer, GaugePos, gaugeD, (int)BattleConfig.CostSoftCap);
             gauge.RateText.supportRichText = true;
 
@@ -736,9 +773,9 @@ namespace SteamPunkCard.Battle.View
                 var back = UIKit.Img("Back", rim.transform, UIKit.CardBack, i == 2 ? Color.white : new Color(0.62f, 0.60f, 0.58f, 1f));
                 UIKit.Stretch(back.rectTransform, 3f);
             }
-            // 리사이클: 나유시우스가 있을 때만 (진행도가 자원이라서). 덱 아래 한 줄
+            // 리사이클: 나유시우스가 있을 때만 (진행도가 자원이라서). 덱 아래 한 줄 (터치: 덱이 버리기 위에 있으므로 "버리기" 글 아래 한 줄)
             recycleText = UIKit.Label("Recycle", uiLayer, "", UIKit.FontSize(12, UIKit.TypeStyle.Caption2), SteamKit.Ink2);
-            UIKit.Place(recycleText.rectTransform, DeckPos + new Vector2(touch ? deckD * 0.5f : 0f, -deckD / 2f - (touch ? 26f : 16f)), new Vector2(touch ? 360f : deckD + 60f, touch ? 38 : 20), new Vector2(touch ? 0.25f : 0.5f, 0.5f));
+            UIKit.Place(recycleText.rectTransform, touch ? new Vector2(DiscardPos.x - 16f, 21f) : DeckPos + new Vector2(0f, -deckD / 2f - 16f), new Vector2(touch ? 360f : deckD + 60f, touch ? 38 : 20));
             recycleText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(recycleText, new Color(0, 0, 0, 0.85f), 1f);
 
@@ -801,7 +838,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.AddOutline(discardLabel, new Color(0, 0, 0, 0.85f), 1f);
 
             // 드로우 표시 (2026-12-13 사용자 요청: 덱 아래에 있던 것을 버리기 위로): 다음 자연 드로우까지 차오르는 막대 + "드로우 3.3초".
-            // 손패 한도에 걸려 멈추면 주황으로 깜빡임. 그 위에 소멸된 장수 (1장 이상일 때만)
+            // 손패 한도에 걸려 멈추면 주황으로 깜빡임. 그 위에 소멸된 장수 (1장 이상일 때만. 터치는 그 위가 덱이라 덱 위에)
             int drawFont = UIKit.FontSize(14, UIKit.TypeStyle.Caption2);
             float drawBarW = touch ? 190f : 96f, drawBarH = touch ? 10f : 6f;
             drawBarPos = DiscardPos + new Vector2(0, discardR + (touch ? 18f : 12f));
@@ -820,7 +857,7 @@ namespace SteamPunkCard.Battle.View
             drawTimerText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(drawTimerText, new Color(0, 0, 0, 0.9f), 1.2f);
             exhaustText = UIKit.Label("Exhaust", uiLayer, "", UIKit.FontSize(13, UIKit.TypeStyle.Caption2), SteamKit.Ink3);
-            UIKit.Place(exhaustText.rectTransform, drawTimerText.rectTransform.anchoredPosition + new Vector2(0, drawTextH), new Vector2(220, drawTextH));
+            UIKit.Place(exhaustText.rectTransform, touch ? DeckPos + new Vector2(0f, deckD / 2f + 22f) : drawTimerText.rectTransform.anchoredPosition + new Vector2(0, drawTextH), new Vector2(220, drawTextH));
             UIKit.AddOutline(exhaustText, new Color(0, 0, 0, 0.85f), 1f);
 
             // 리더 스킬 다이얼
@@ -1045,12 +1082,12 @@ namespace SteamPunkCard.Battle.View
         {
             var hand = Battle.Hand;
             int n = hand.Count;
-            float spacing = HandSpacing(n, 0f);
+            float spacing = HandSpacing(n, 0f), center = HandCenter(n, spacing);
             for (int i = 0; i < n; i++)
             {
                 if (!views.TryGetValue(hand[i].Uid, out var v)) continue;
                 float off = i - (n - 1) / 2f;
-                float x = HandCenterX + off * spacing;
+                float x = center + off * spacing;
                 float y = HandY - Mathf.Abs(off) * Mathf.Abs(off) * 0.9f;
                 float rot = -off * 1.3f;
                 float scale = HandScale;
@@ -1431,7 +1468,7 @@ namespace SteamPunkCard.Battle.View
             {
                 int n = Battle.Hand.Count;
                 float spacing = HandSpacing(n, 1f);
-                float firstX = HandCenterX - (n - 1) / 2f * spacing;
+                float firstX = HandCenter(n, spacing) - (n - 1) / 2f * spacing;
                 int idx = Mathf.Clamp(Mathf.RoundToInt((p.x - firstX) / spacing), 0, n - 1);
                 if (Battle.Hand.IndexOf(v.Card) != idx) Battle.MoveInHand(v.Card, idx);
             }
@@ -2350,11 +2387,13 @@ namespace SteamPunkCard.Battle.View
             modalK = 1f;
             if (!touch) return;
             var size = panel.sizeDelta;
-            modalK = Mathf.Min(1.875f, Mathf.Min(1880f / size.x, 1050f / size.y));
+            modalK = Mathf.Min(1.875f, Mathf.Min(ModalMaxW / size.x, 1050f / size.y));
             panel.localScale = new Vector3(modalK, modalK, 1f);
             if (!keepPos) panel.anchoredPosition = new Vector2(960f, 540f);
         }
         float modalK = 1f;
+        /// <summary>터치: 키운 창이 쓸 수 있는 폭 (16:9에서 1880, 긴 화면은 양 끝까지)</summary>
+        static float ModalMaxW => Mathf.Max(1880f, MobileUI.EdgeR - MobileUI.EdgeL);
         /// <summary>키운 창 안의 글자 크기: 컴퓨터는 pc 그대로, 터치는 창 배율을 곱했을 때 30 이상이 되는 크기</summary>
         int Mf(int pc) => touch ? Mathf.Max(pc, Mathf.CeilToInt(UIKit.MinFont / modalK)) : pc;
         /// <summary>키운 창 안의 버튼: 창째로 커졌으니 TouchGrow가 또 키우지 않게</summary>
@@ -2505,7 +2544,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.Stretch(dim.rectTransform); MobileUI.Bleed(dim); // 넓은 화면: 무대 밖 좌우까지 덮음
             dim.raycastTarget = true; // 필드 클릭(적 대상 지정, 리더 스킬, 버리기 등)을 막음
 
-            const float pw = 1560f; // 2026-12-01: [설정] 버튼이 들어가서 1360 → 1560
+            float pw = touch ? ModalMaxW / 1.205f : 1560f; // 2026-12-01: [설정] 버튼이 들어가서 1360 → 1560. 터치는 화면 폭 전부 (ZoomModal로 1.2배)
             float ph = pauseHelp ? (touch ? 470f : 376f) : 204f;
             var panel = SteamKit.Frame("PausePanel", dim.transform, SteamKit.PanelLook("일시정지"), new Color(SteamKit.Panel.r, SteamKit.Panel.g, SteamKit.Panel.b, 0.97f), SteamKit.Brass).rectTransform;
             UIKit.Place(panel, new Vector2(960, touch ? 1060 : 920), new Vector2(pw, ph), new Vector2(0.5f, 1f));
@@ -2516,7 +2555,8 @@ namespace SteamPunkCard.Battle.View
                 new Vector2(pw - 40, ph - 48), new Vector2(touch ? 1150 : 700, touch ? 34 : 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
 
             // 대표 동작 하나(강조색) + 다른 화면으로 가는 버튼들(회색)
-            const float by = 56f, bh = 64f, gap = 12f, sw = 190f;
+            const float by = 56f, bh = 64f, gap = 12f;
+            float sw = touch ? (pw - 80f - 252f - 6 * gap) / 6f : 190f;
             MenuKit.Button(panel, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(40, by), new Vector2(252, bh), () => userPaused = false, null, 22);
             float bx = 40 + 252 + gap;
             MenuKit.Button(panel, "전체 카드 (C)", MenuKit.Kind.Secondary, new Vector2(bx, by), new Vector2(sw, bh), OpenCodex);

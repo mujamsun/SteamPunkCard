@@ -239,7 +239,13 @@ namespace SteamPunkCard.Battle.View
                 UIKit.AddOutline(trait, new Color(0, 0, 0, 0.9f), 1f);
                 trait.rectTransform.sizeDelta = new Vector2(tw, 0f);
                 float th = Mathf.Min(trait.preferredHeight, traitFont * 2.6f);
-                UIKit.Place(trait.rectTransform, new Vector2(barW / 2f, y), new Vector2(tw, th), new Vector2(0.5f, 0f));
+                float tx = barW / 2f;
+                if (touchUi) // 터치: 긴 설명이 화면 오른쪽 끝에서 잘리지 않게 안쪽으로 당김 (2026-12-13)
+                {
+                    float half = Mathf.Min(tw, trait.preferredWidth) / 2f + 6f;
+                    tx -= Mathf.Max(0f, HomePos.x + half - (MobileUI.SafeR - 8f));
+                }
+                UIKit.Place(trait.rectTransform, new Vector2(tx, y), new Vector2(tw, th), new Vector2(0.5f, 0f));
                 y += th + 2f;
             }
 
