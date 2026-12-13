@@ -20,18 +20,18 @@ namespace SteamPunkCard.Battle.View
         // ───────── 배치 ─────────
         // PC 배치. 터치 조작이면 Start에서 화면 양 끝(안전 영역 안)으로 옮기고 키움 (LayoutForTouch, 2026-12-07 모바일)
         // 2026-12-09 증기 계기판 UI (사용자 요청): 화면 왼쪽 아래에 코스트 압력계와 덱 다이얼.
-        // 2026-12-13 사용자 요청: 덱을 화면 왼쪽 끝으로 보내고, 압력계는 그 오른쪽(손패 바로 옆)에 한눈에 들어오게 크게 (168 → 230). 파티 상태 글은 안 보임 (ShowPartyStatus)
-        Vector2 GaugePos = new Vector2(243, 158);
-        float gaugeD = 230f;
+        // 2026-12-13 사용자 요청: 모든 화면에서 덱은 버리기 버튼 위, 압력계는 덱이 있던 왼쪽 아래 구석까지 채움 (지름 230 → 300). 파티 상태 글은 안 보임 (ShowPartyStatus)
+        Vector2 GaugePos = new Vector2(166, 204);
+        float gaugeD = 300f;
         /// <summary>덱 다이얼 가운데 (카드가 날아드는 자리) · 지름</summary>
-        Vector2 DeckPos = new Vector2(66, 106);
-        float deckD = 100f;
+        Vector2 DeckPos = new Vector2(1640, 302); // 버리기 위: 드로우 막대 · "드로우 3.3초" (211 ~ 242) 바로 위
+        float deckD = 110f;
         /// <summary>파티 상태 글 (오버클럭 · 탄약 응집 · 연료 …)을 보여 줄지. 2026-12-13 사용자 요청: 잡다한 상태는 표시하지 않고 그 자리를 압력계가 씀</summary>
         static readonly bool ShowPartyStatus = false;
         Vector2 DiscardPos = new Vector2(1640, 150);
         Vector2 LeaderPos = new Vector2(1810, 164);
-        float HandCenterX = 970f;   // 2026-12-13: 압력계가 커져서 손패 왼쪽 끝 322 → 368 (오른쪽 끝 1572는 그대로)
-        float handWidth = 1204f;
+        float HandCenterX = 951f;   // 2026-12-13: 손패는 압력계 오른쪽 330 ~ 1572
+        float handWidth = 1242f;
         /// <summary>무대(1920) 밖으로 쓸 수 있는 왼쪽 · 오른쪽 폭 (가로로 긴 휴대폰 화면, 노치 등 안전 영역은 뺌). PC는 0</summary>
         float marginL, marginR;
         /// <summary>리더 스킬 버튼 배율 · 버리기 버튼 반지름</summary>
@@ -69,6 +69,8 @@ namespace SteamPunkCard.Battle.View
         bool autoOn { get => autoKept; set => autoKept = value; }
 
         Canvas canvas;
+        /// <summary>터치: 적 이름표 묶음이 있는 층 (모든 몸의 위, 이펙트의 아래). PC는 null (이름표가 몸에 붙어 있음)</summary>
+        public RectTransform EnemyHudLayer { get; private set; }
         RectTransform stage, railLayer, unitLayer, fxLayer, handLayer, flyLayer, uiLayer, pauseLayer, modalLayer;
         readonly Dictionary<int, CardView> views = new Dictionary<int, CardView>();
         readonly Dictionary<Unit, UnitView> unitViews = new Dictionary<Unit, UnitView>();
@@ -449,6 +451,7 @@ namespace SteamPunkCard.Battle.View
             BuildField();
             impacts = ImpactGate.Create(transform, Battle); // 캐릭터 이펙트보다 먼저 (같은 이벤트에서 타격 묶음을 먼저 열어야 이펙트가 받아 감)
             unitLayer = Layer("Units");
+            if (touch) EnemyHudLayer = Layer("EnemyHud");
             fxLayer = Layer("Fx");
             // 로제타 이펙트는 Fx 맨 아래 (오버클럭 열기 테두리 위로 공통 입자 · 숫자가 보이게). 코스트 구슬은 압력계 가운데로 (2026-12-09, 압력계는 BuildHud에서 GaugePos에 생김)
             rosettaFx = RosettaFx.Create(fxLayer, Battle, () => AllyView(CardLibrary.Rose),
@@ -588,6 +591,8 @@ namespace SteamPunkCard.Battle.View
             if (touch)
             {
                 float first = allyPos.Take(Mathf.Max(1, Battle.Allies.Count)).Min(p => p.x), k = 1f + Mathf.Max(0f, marginL) / 1600f;
+                // 16:9처럼 좁은 화면에서 적이 4기 이상 나오는 전투: 이름표 세 묶음이 나란히 들어가게 아군이 조금 모여 섬
+                if (marginR < 150f && Enumerable.Range(0, Battle.WaveCount).Any(w => Battle.Encounter.WaveUnits(w).Count >= 4)) k = 0.86f;
                 for (int i = 0; i < allyPos.Length; i++) allyPos[i].x = RosterRight + 106f + (allyPos[i].x - first) * k;
             }
             for (int i = 0; i < Battle.Allies.Count; i++)
@@ -605,36 +610,172 @@ namespace SteamPunkCard.Battle.View
                 unitViews.Remove(old.Key);
             }
             var enemyPos = EnemyPositions(Battle.Enemies);
-            if (touch)
-            {
-                // 터치: 오른쪽 여백만큼 펼침 (맨 왼쪽 적은 조금, 오른쪽 적일수록 많이 → 서로 간격도 넓어짐, 2026-12-13). 그다음 버리기 위의 덱 자리를 비켜 세움
-                for (int i = 0; i < enemyPos.Length; i++)
-                    enemyPos[i].x += marginR * Mathf.Lerp(0.35f, 0.9f, Mathf.InverseLerp(1105f, 1800f, enemyPos[i].x));
-                for (int i = 0; i < enemyPos.Length; i++) enemyPos[i].x = ClearOfDeck(enemyPos, i, EnemySize(Battle.Enemies[i]));
-                SpreadFront(enemyPos);
-            }
-            for (int i = 0; i < Battle.Enemies.Count; i++)
+            int n = Battle.Enemies.Count;
+            var spots = new Vector2[n];
+            var sizes = new float[n];
+            var upper = new bool[n]; // 터치: 이름표가 위 칸에 있는 적 (뒷줄)
+            if (touch) TouchEnemySpots(enemyPos, spots, sizes, upper);
+            else for (int i = 0; i < n; i++) { spots[i] = enemyPos[i]; sizes[i] = EnemySize(Battle.Enemies[i]); }
+            foreach (int i in Enumerable.Range(0, n).OrderBy(i => upper[i] ? 0 : 1)) // 뒷줄부터 그려서 앞줄이 앞에 보이게
             {
                 var e = Battle.Enemies[i];
-                var view = UnitView.Create(this, unitLayer, e, UnitSpot(enemyPos[i], EnemySize(e)), UnitSize(EnemySize(e)));
+                var view = UnitView.Create(this, unitLayer, e, spots[i], sizes[i]);
                 unitViews[e] = view;
                 if (enter) view.EnterFrom(new Vector2(760f + i * 140f, 0f), 0.5f + i * 0.1f);
             }
+            if (touch) LayoutEnemyHuds(upper);
         }
 
-        /// <summary>
-        /// 터치 · 적 4기 이상: 앞줄에서 덱 왼쪽에 선 적들이 덱을 비키느라 서로 붙었으면 (16:9), 그 사이를 고르게 다시 벌림.
-        /// 왼쪽은 뒷줄 맨 왼쪽 적보다 조금 앞까지 (아군 쪽에 자리가 있음)
-        /// </summary>
-        void SpreadFront(Vector2[] all)
+        // ───────── 터치: 적이 설 자리와 이름표 자리 (2026-12-13) ─────────
+        // 이름표 묶음(딱지 · 게이지 · 체력 · 이름 · 공격 예고)은 폭 260 ~ 300 · 높이 155 ~ 237이라 몸보다 훨씬 큼.
+        // 3기까지는 옆으로 나란히, 4 ~ 6기는 위 칸(뒷줄)과 아래 칸(앞줄) 두 층으로 나눠서 어느 묶음도 서로 · 위쪽 막대와 겹치지 않게 함
+        const float HudSplitY = 714f;               // 아래 칸과 위 칸의 경계
+        const float BackFeet = 520f, MidFeet = 414f, FrontFeet = 300f, BossFeet = 290f;
+        /// <summary>콤보 · 즉시 피해 숫자 자리의 오른쪽 끝 (터치: 아군 머리 위. 오른쪽은 적 이름표가 씀)</summary>
+        float ComboRight => RosterRight + 460f;
+
+        /// <summary>이름표가 넘지 않을 위 끝: 적 체력 막대와 웨이브 칸 아래, 오른쪽 끝에서는 오토 스위치 아래</summary>
+        float HudCeiling(float x0, float x1)
         {
-            if (all.Length < 4) return;
-            var idx = Enumerable.Range(0, all.Length).Where(i => !Battle.Enemies[i].IsBoss && all[i].y - EnemySize(Battle.Enemies[i]) / 2f < 500f && all[i].x < DeckPos.x).OrderBy(i => all[i].x).ToList();
-            if (idx.Count < 2) return;
-            float lo = all[idx[0]].x, hi = all[idx[idx.Count - 1]].x, want = 270f * (idx.Count - 1);
-            if (hi - lo >= want) return;
-            lo = Mathf.Max(1060f, hi - want);
-            for (int k = 0; k < idx.Count; k++) all[idx[k]].x = Mathf.Lerp(lo, hi, k / (float)(idx.Count - 1));
+            float y = x1 > 1920f + marginR - 16f - 276f - 6f ? 954f : 1066f;
+            return x1 > 500f && x0 < 1420f ? Mathf.Min(y, 978f) : y;
+        }
+
+        void TouchEnemySpots(Vector2[] pc, Vector2[] spots, float[] sizes, bool[] upper)
+        {
+            var es = Battle.Enemies;
+            int n = es.Count;
+            void Put(int i, float x, float feet, float headMax)
+            {
+                float full = UnitSize(EnemySize(es[i])), s = Mathf.Clamp((headMax - feet) / UnitView.HeadPerSize(es[i]), full * 0.75f, full);
+                sizes[i] = s;
+                spots[i] = new Vector2(x, feet + s / 2f);
+            }
+            if (n < UnitView.FoldTraitAt)
+            {
+                // 오른쪽 여백만큼 펼침 (맨 왼쪽 적은 조금, 오른쪽 적일수록 많이 → 서로 간격도 넓어짐). 그다음 버리기 위의 덱 자리를 비켜 세움
+                for (int i = 0; i < n; i++)
+                    pc[i].x += marginR * Mathf.Lerp(0.35f, 0.9f, Mathf.InverseLerp(1105f, 1800f, pc[i].x));
+                if (Battle.Rules != null && n == 1) pc[0].x = RuleIconRight + 175f; // 규칙 아이콘 줄의 오른쪽
+                for (int i = 0; i < n; i++) pc[i].x = ClearOfDeck(pc, i, EnemySize(es[i]));
+                for (int i = 0; i < n; i++)
+                {
+                    float feet = pc[i].y - EnemySize(es[i]) / 2f - TouchUnitDrop;
+                    if (es[i].IsBoss) feet = Mathf.Min(feet, 300f);
+                    Put(i, pc[i].x, feet, 978f - UnitView.HudHeightGuess(es[i])); // 큰 적은 이름표가 들어갈 만큼만 작게
+                }
+                return;
+            }
+            // 4 ~ 6기: 뒷줄 = 보스 · 정예부터 절반(올림), 앞줄 = 나머지. 보스는 오른쪽 끝
+            int back = (n + 1) / 2, boss = es.FindIndex(e => e.IsBoss);
+            var byBig = Enumerable.Range(0, n).OrderByDescending(i => EnemySize(es[i])).ThenBy(i => i).ToList();
+            var top = byBig.Take(back).OrderBy(i => i == boss ? 1 : 0).ToList();
+            var low = byBig.Skip(back).OrderBy(i => i).ToList();
+            float xl = 1090f + 0.35f * marginR, xr = 1710f + 0.9f * marginR, step = (xr - xl) / Mathf.Max(1, top.Count - 1);
+            for (int k = 0; k < top.Count; k++)
+            {
+                int i = top[k];
+                upper[i] = true;
+                float feet = es[i].IsBoss ? BossFeet : es[i].IsElite ? MidFeet : BackFeet;
+                Put(i, xl + step * k, feet, HudSplitY + 28f);
+            }
+            for (int k = 0; k < low.Count; k++)
+            {
+                float x = boss >= 0 ? Mathf.Lerp(xl + 80f, xr - 70f, low.Count == 1 ? 0.5f : k / (float)(low.Count - 1)) // 보스 앞은 비켜서
+                    : xl + step * k + (low.Count < top.Count ? step / 2f : Mathf.Min(step / 2f, 1920f + marginR - 118f - xr));
+                // 버리기 위의 덱과 겹치면 가까운 쪽으로 비킴
+                float need = deckD / 2f + 12f + UnitSize(EnemySize(es[low[k]])) / 2f;
+                if (Mathf.Abs(x - DeckPos.x) < need) x = DeckPos.x + (x < DeckPos.x ? -need : need);
+                Put(low[k], x, FrontFeet, HudSplitY);
+            }
+        }
+
+        /// <summary>적 이름표 묶음의 자리를 정함: 같은 칸에서는 머리 위를 지키면서 서로 닿지 않을 만큼만 옆으로 벌림</summary>
+        void LayoutEnemyHuds(bool[] upper)
+        {
+            bool two = Battle.Enemies.Count >= UnitView.FoldTraitAt;
+            float right = MobileUI.SafeR - 8f;
+            float allyRight = Battle.Allies.Where(a => unitViews.ContainsKey(a)).Select(a => unitViews[a].HomePos.x + 62f).DefaultIfEmpty(900f).Max();
+            for (int band = 0; band < 2; band++)
+            {
+                bool up = band == 1;
+                var row = Battle.Enemies.Where((e, i) => upper[i] == up).Select(e => unitViews[e]).OrderBy(v => v.HomePos.x).ToList();
+                if (row.Count == 0) continue;
+                const float gap = 8f;
+                float left = Battle.Rules != null ? RuleIconRight + 10f : up ? ComboRight + 8f : allyRight, room = right - left - gap * (row.Count - 1);
+                bool wide = row.Sum(v => v.HudWide) <= room;
+                var w = row.Select(v => wide ? v.HudWide : v.HudNarrow).ToArray();
+                if (w.Length == 1) w[0] = Mathf.Clamp(2f * Mathf.Min(row[0].HomePos.x - left, right - row[0].HomePos.x), row[0].HudNarrow, w[0]); // 혼자면 폭보다 머리 바로 위를 지킴
+                if (w.Sum() > room) left = right - w.Sum() - gap * (row.Count - 1);
+                else if (!wide) for (int i = 0; i < w.Length; i++) w[i] += Mathf.Min((room - row.Sum(v => v.HudNarrow)) / w.Length, Mathf.Max(0f, row[i].HudWide - w[i])); // 남는 폭은 공격 예고에
+                var x = SpreadRow(row.Select(v => v.HomePos.x).ToArray(), w, gap, left, right);
+                for (int i = 0; i < row.Count; i++)
+                {
+                    float ceiling = HudCeiling(x[i] - w[i] / 2f, x[i] + w[i] / 2f);
+                    row[i].SetHudSpot(x[i], up ? Mathf.Max(HudSplitY + 2f, row[i].HeadY) : row[i].HeadY, two && !up ? HudSplitY : ceiling, w[i]);
+                }
+            }
+        }
+
+        /// <summary>폭 w인 칸들을 원하는 가운데(want, 왼쪽부터)에서 되도록 조금만 옮겨 서로 gap 이상 떨어지게 함. left ~ right 안에서</summary>
+        static float[] SpreadRow(float[] want, float[] w, float gap, float left, float right)
+        {
+            int n = want.Length;
+            var start = new List<int>(); var sum = new List<float>(); var count = new List<int>();
+            var off = new float[n]; // 첫 칸의 가운데에서 이 칸의 가운데까지 (모두 붙였을 때)
+            for (int i = 1; i < n; i++) off[i] = off[i - 1] + (w[i - 1] + w[i]) / 2f + gap;
+            for (int i = 0; i < n; i++)
+            {
+                start.Add(i); sum.Add(want[i] - off[i]); count.Add(1);
+                while (start.Count > 1 && sum[start.Count - 2] / count[start.Count - 2] >= sum[start.Count - 1] / count[start.Count - 1]) // 붙은 칸끼리는 한 덩어리로, 평균 자리에
+                {
+                    int a = start.Count - 2;
+                    sum[a] += sum[a + 1]; count[a] += count[a + 1];
+                    start.RemoveAt(a + 1); sum.RemoveAt(a + 1); count.RemoveAt(a + 1);
+                }
+            }
+            float lo = left + w[0] / 2f, hi = right - w[n - 1] / 2f - off[n - 1];
+            var x = new float[n];
+            for (int c = 0; c < start.Count; c++)
+                for (int i = start[c]; i < start[c] + count[c]; i++) x[i] = Mathf.Clamp(sum[c] / count[c], lo, Mathf.Max(lo, hi)) + off[i];
+            return x;
+        }
+
+        // ───────── 터치: 접은 특성의 전체 설명 (적을 누르면, 2026-12-13) ─────────
+        RectTransform enemyInfo;
+        Unit enemyInfoUnit;
+        float enemyInfoUntil;
+
+        /// <summary>적을 누르면 그 적의 특성 설명을 아군 머리 위 빈자리에 보여 줌. 같은 적을 다시 누르거나 칸을 누르면 닫히고, 8초 뒤 저절로 닫힘</summary>
+        public void ShowEnemyInfo(Unit u)
+        {
+            bool same = enemyInfo != null && enemyInfoUnit == u;
+            if (enemyInfo != null) Destroy(enemyInfo.gameObject);
+            enemyInfo = null;
+            if (u == null || same) return;
+            enemyInfoUnit = u;
+            enemyInfoUntil = Time.unscaledTime + 8f;
+            float w = ComboRight - RosterRight - 12f;
+            var plate = SteamKit.Frame("EnemyInfo", uiLayer, SteamKit.PanelLook("툴팁"), new Color(SteamKit.Soot.r, SteamKit.Soot.g, SteamKit.Soot.b, 0.96f), SteamKit.Brass);
+            enemyInfo = plate.rectTransform;
+            var title = UIKit.Label("Title", enemyInfo, $"{u.Name} <color=#D8B0FF>특성</color>", UIKit.MinFont, SteamKit.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            var body = UIKit.Label("Body", enemyInfo, Encounters.GimmickDesc(u.Gimmick), UIKit.MinFont, SteamKit.Ink, TextAnchor.UpperLeft);
+            body.rectTransform.sizeDelta = new Vector2(w - 44f, 0f);
+            float bh = body.preferredHeight + 4f, h = bh + 84f;
+            UIKit.Place(enemyInfo, new Vector2(RosterRight + 12f, 968f), new Vector2(w, h), new Vector2(0f, 1f));
+            UIKit.Place(title.rectTransform, new Vector2(22f, h - 18f), new Vector2(w - 44f, 42f), new Vector2(0f, 1f));
+            UIKit.Place(body.rectTransform, new Vector2(22f, h - 64f), new Vector2(w - 44f, bh), new Vector2(0f, 1f));
+            plate.raycastTarget = true;
+            var close = plate.gameObject.AddComponent<Button>();
+            close.transition = Selectable.Transition.None;
+            close.onClick.AddListener(() => ShowEnemyInfo(null));
+        }
+
+        void UpdateEnemyInfo()
+        {
+            if (enemyInfo == null) return;
+            if (userPaused) { enemyInfoUntil += Time.unscaledDeltaTime; return; }
+            if (Time.unscaledTime > enemyInfoUntil || ended || !enemyInfoUnit.Alive || !Battle.Enemies.Contains(enemyInfoUnit)) ShowEnemyInfo(null);
         }
 
         /// <summary>
@@ -774,18 +915,23 @@ namespace SteamPunkCard.Battle.View
             {
                 var t = UIKit.Label("Combo" + i, uiLayer, "", UIKit.FontSize(22, UIKit.TypeStyle.Caption1), Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
                 UIKit.Place(t.rectTransform, new Vector2(1890 + marginR, (touch ? 930 : 920) - i * (touch ? 46 : 40)), new Vector2(touch ? 640 : 380, touch ? 46 : 38), new Vector2(1, 0.5f));
+                if (touch) // 터치 (2026-12-13): 오른쪽은 적 이름표가 쓰므로 아군 머리 위로
+                {
+                    t.alignment = TextAnchor.MiddleLeft;
+                    UIKit.Place(t.rectTransform, new Vector2(RosterRight + 20f, 930f - i * 46f), new Vector2(ComboRight - RosterRight - 20f, 46f), new Vector2(0f, 0.5f));
+                }
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
                 UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 1.5f);
                 comboRows[i] = t;
             }
 
             burstText = UIKit.Label("Burst", uiLayer, "", 64, Color.white, TextAnchor.MiddleRight, FontStyle.BoldAndItalic);
-            UIKit.Place(burstText.rectTransform, new Vector2(1890 + marginR, touch ? 744 : 344), new Vector2(600, 80), new Vector2(1, 0.5f));
+            UIKit.Place(burstText.rectTransform, new Vector2(touch ? ComboRight : 1890, touch ? 912 : 344), new Vector2(touch ? 300 : 600, 80), new Vector2(1, 0.5f));
             UIKit.AddOutline(burstText, new Color(0.6f, 0.1f, 0.1f, 0.9f), 3f);
             burstLabel = UIKit.Label("BurstLabel", uiLayer, "즉시 피해", UIKit.FontSize(18, UIKit.TypeStyle.Caption2), Color.white, TextAnchor.MiddleRight);
-            UIKit.Place(burstLabel.rectTransform, new Vector2(1890 + marginR, touch ? 694 : 290), new Vector2(260, touch ? 38 : 24), new Vector2(1, 0.5f));
+            UIKit.Place(burstLabel.rectTransform, new Vector2(touch ? ComboRight : 1890, touch ? 858 : 290), new Vector2(260, touch ? 38 : 24), new Vector2(1, 0.5f));
 
-            // ── 코스트 압력계 (왼쪽 아래) · 덱 더미 (컴퓨터: 압력계 왼쪽, 터치: 버리기 버튼 위) ──
+            // ── 코스트 압력계 (왼쪽 아래 구석) · 덱 더미 (버리기 버튼 위) ──
             gauge = PressureGauge.Create(uiLayer, GaugePos, gaugeD, (int)BattleConfig.CostSoftCap);
             gauge.RateText.supportRichText = true;
 
@@ -806,9 +952,9 @@ namespace SteamPunkCard.Battle.View
                 var back = UIKit.Img("Back", rim.transform, UIKit.CardBack, i == 2 ? Color.white : new Color(0.62f, 0.60f, 0.58f, 1f));
                 UIKit.Stretch(back.rectTransform, 3f);
             }
-            // 리사이클: 나유시우스가 있을 때만 (진행도가 자원이라서). 덱 아래 한 줄 (터치: 덱이 버리기 위에 있으므로 "버리기" 글 아래 한 줄)
+            // 리사이클: 나유시우스가 있을 때만 (진행도가 자원이라서). "버리기" 글 아래 한 줄
             recycleText = UIKit.Label("Recycle", uiLayer, "", UIKit.FontSize(12, UIKit.TypeStyle.Caption2), SteamKit.Ink2);
-            UIKit.Place(recycleText.rectTransform, touch ? new Vector2(DiscardPos.x - 16f, 21f) : DeckPos + new Vector2(0f, -deckD / 2f - 16f), new Vector2(touch ? 360f : deckD + 60f, touch ? 38 : 20));
+            UIKit.Place(recycleText.rectTransform, touch ? new Vector2(DiscardPos.x - 16f, 21f) : DiscardPos + new Vector2(0f, -discardR - 40f), new Vector2(touch ? 360f : 170f, touch ? 38 : 20));
             recycleText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(recycleText, new Color(0, 0, 0, 0.85f), 1f);
 
@@ -871,7 +1017,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.AddOutline(discardLabel, new Color(0, 0, 0, 0.85f), 1f);
 
             // 드로우 표시 (2026-12-13 사용자 요청: 덱 아래에 있던 것을 버리기 위로): 다음 자연 드로우까지 차오르는 막대 + "드로우 3.3초".
-            // 손패 한도에 걸려 멈추면 주황으로 깜빡임. 그 위에 소멸된 장수 (1장 이상일 때만. 터치는 그 위가 덱이라 덱 위에)
+            // 손패 한도에 걸려 멈추면 주황으로 깜빡임. 그 위에 소멸된 장수 (1장 이상일 때만). 드로우 표시 바로 위가 덱이라 덱 위에
             int drawFont = UIKit.FontSize(14, UIKit.TypeStyle.Caption2);
             float drawBarW = touch ? 190f : 96f, drawBarH = touch ? 10f : 6f;
             drawBarPos = DiscardPos + new Vector2(0, discardR + (touch ? 18f : 12f));
@@ -890,7 +1036,7 @@ namespace SteamPunkCard.Battle.View
             drawTimerText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.AddOutline(drawTimerText, new Color(0, 0, 0, 0.9f), 1.2f);
             exhaustText = UIKit.Label("Exhaust", uiLayer, "", UIKit.FontSize(13, UIKit.TypeStyle.Caption2), SteamKit.Ink3);
-            UIKit.Place(exhaustText.rectTransform, touch ? DeckPos + new Vector2(0f, deckD / 2f + 22f) : drawTimerText.rectTransform.anchoredPosition + new Vector2(0, drawTextH), new Vector2(220, drawTextH));
+            UIKit.Place(exhaustText.rectTransform, DeckPos + new Vector2(0f, deckD / 2f + (touch ? 22f : 13f)), new Vector2(220, drawTextH));
             UIKit.AddOutline(exhaustText, new Color(0, 0, 0, 0.85f), 1f);
 
             // 리더 스킬 다이얼
@@ -1205,6 +1351,7 @@ namespace SteamPunkCard.Battle.View
         void RefreshHud()
         {
             var b = Battle;
+            UpdateEnemyInfo();
             // 위 가운데 한 줄: 웨이브 · 어디쯤(막 / 층) · 상대 이름 · 시간
             int sec = (int)b.Time;
             var boss = b.Enemies.FirstOrDefault(e => e.IsBoss);
@@ -1917,6 +2064,9 @@ namespace SteamPunkCard.Battle.View
             return list;
         }
 
+        /// <summary>터치: 규칙 아이콘 줄의 오른쪽 끝. 그 오른쪽, 덱 왼쪽에 보스와 이름표가 섬 (좁은 화면일수록 줄을 줄임)</summary>
+        float RuleIconRight => marginR >= 400f ? 1580f : marginR >= 150f ? 1290f : 1190f;
+
         void UpdateRuleIcons(Battle b)
         {
             var r = b.Rules;
@@ -1933,7 +2083,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.Stretch(ruleIconRoot);
             // 터치 (2026-12-13, HIG): 아이콘 안의 글자가 30이라 아이콘도 58 → 104까지. 줄이 길면 폭에 맞게 줄임
             float gap = 8f, y = touch ? 876f : 926f; // 적 체력 막대 · 웨이브 칸과 겹치지 않게 그 아래로
-            float left = touch ? 340f : 960f - bossBar.sizeDelta.x / 2f, right = touch ? 1580f : 960f + bossBar.sizeDelta.x / 2f; // 컴퓨터: 적 체력 막대의 양 끝에 맞춤
+            float left = touch ? 340f : 960f - bossBar.sizeDelta.x / 2f, right = touch ? RuleIconRight : 960f + bossBar.sizeDelta.x / 2f; // 컴퓨터: 적 체력 막대의 양 끝에 맞춤
             var bossIcons = icons.Where(i => i.BossSide).ToList();
             var debuffs = icons.Where(i => !i.BossSide).ToList();
             float size = touch ? Mathf.Clamp((right - left - 60f) / Mathf.Max(1, icons.Count) - gap - 10f, 78f, 104f) : 58f;
@@ -2137,7 +2287,9 @@ namespace SteamPunkCard.Battle.View
             int toastFont = UIKit.FontSize(22, UIKit.TypeStyle.Caption1);
             var t = UIKit.Label("Toast", uiLayer, msg, toastFont, color, TextAnchor.MiddleCenter, FontStyle.Bold);
             // 긴 알림이 두 줄로 넘쳐 아래 알림과 겹치던 것 (2026-12-07): 터치면 화면 폭을 넓게 쓰고, 그래도 길면 한 줄에 들어갈 때까지 글자를 줄임
-            UIKit.Place(t.rectTransform, new Vector2(960 + (marginR - marginL) / 2f, 860 - (slot % 4) * (touch ? 44 : 34) - (lines - 1) * 22f), new Vector2(tw, touch ? 42 * lines : 32));
+            float toastY = 860f;
+            if (touch && (Battle.Enemies.Count >= UnitView.FoldTraitAt || Battle.Rules != null)) { toastY = 452f; t.transform.SetParent(flyLayer, false); } // 적이 많거나 규칙 아이콘이 있으면 위쪽이 꽉 차서, 이름표 아래 · 손패 위의 띠에
+            UIKit.Place(t.rectTransform, new Vector2(960 + (marginR - marginL) / 2f, toastY - (slot % 4) * (touch ? 44 : 34) - (lines - 1) * 22f), new Vector2(tw, touch ? 42 * lines : 32));
             t.resizeTextForBestFit = true; t.resizeTextMinSize = touch ? UIKit.MinFont : 14; t.resizeTextMaxSize = toastFont;
             t.verticalOverflow = VerticalWrapMode.Truncate;
             UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);

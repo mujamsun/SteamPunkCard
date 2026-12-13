@@ -161,12 +161,11 @@ namespace SteamPunkCard.Battle.View
         }
 
         // ───────────────────────────── 강조할 곳 (stage 좌표) ─────────────────────────────
-        // 2026-12-09 증기 계기판 UI: HUD 자리가 바뀌어서 (압력계 · 덱 다이얼 왼쪽 아래, 일시정지 왼쪽 위, 오토 오른쪽 위) 고정 좌표 대신 BattleView의 배치 값에서 계산
+        // 2026-12-09 증기 계기판 UI: HUD 자리가 바뀌어서 (압력계 왼쪽 아래, 덱 버리기 위, 일시정지 왼쪽 위, 오토 오른쪽 위) 고정 좌표 대신 BattleView의 배치 값에서 계산
         Rect? CostRect() => Rect.MinMaxRect(GaugePos.x - gaugeD / 2f - 12f, GaugePos.y - gaugeD / 2f - gaugeD * 0.18f, GaugePos.x + gaugeD / 2f + 12f, GaugePos.y + gaugeD / 2f + 12f);
-        Rect? DeckRect() => touch ? Rect.MinMaxRect(DeckPos.x - deckD / 2f - 20f, DeckPos.y - deckD / 2f, DeckPos.x + deckD / 2f + 20f, DeckPos.y + deckD / 2f + 6f) // 터치: 바로 아래에 드로우 막대가 있음
-            : Rect.MinMaxRect(DeckPos.x - deckD / 2f - 34f, DeckPos.y - deckD / 2f - 50f, DeckPos.x + deckD / 2f + 34f, DeckPos.y + deckD / 2f + 12f);
-        /// <summary>덱이 어디 있는지 (안내 글). 터치는 2026-12-13에 버리기 버튼 위로 옮김</summary>
-        string DeckWhere => touch ? "오른쪽 아래, 버리기 버튼 위" : "왼쪽 아래";
+        Rect? DeckRect() => Rect.MinMaxRect(DeckPos.x - deckD / 2f - 20f, DeckPos.y - deckD / 2f, DeckPos.x + deckD / 2f + 20f, DeckPos.y + deckD / 2f + 6f); // 바로 아래에 드로우 막대가 있음
+        /// <summary>덱이 어디 있는지 (안내 글). 2026-12-13: 모든 화면에서 버리기 버튼 위</summary>
+        const string DeckWhere = "오른쪽 아래, 버리기 버튼 위";
         Rect? DrawRect() => Rect.MinMaxRect(drawBarPos.x - 140f, drawBarPos.y - 14f, drawBarPos.x + 140f, drawBarPos.y + drawTextH + 24f);
         Rect? LeaderRect() { float r = LeaderDialR * leaderK; return Rect.MinMaxRect(LeaderPos.x - r - 10f, LeaderPos.y - r - 34f, LeaderPos.x + r + 10f, LeaderPos.y + r + 10f); }
         Rect? DiscardRect() => Rect.MinMaxRect(DiscardPos.x - discardR - 14f, DiscardPos.y - discardR - 34f, DiscardPos.x + discardR + 14f, DiscardPos.y + discardR + 30f);
@@ -233,7 +232,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "적과 공격 대상",
                 Body = () => "오른쪽이 적이에요. 빨간 고리가 둘린 적이 지금 공격 대상이에요.\n" +
-                             $"적 아래에 약점 · 내성이 보여요. 훈련 드론은 {Key("관통")} 피해가 약점이라 30% 더 아파요.",
+                             $"적 머리 위에 약점 · 내성이 보여요. 훈련 드론은 {Key("관통")} 피해가 약점이라 30% 더 아파요.",
                 Task = () => "훈련 드론을 눌러 공격 대상으로 정하세요",
                 Target = () => UnitRect(tutDrone),
                 Skip = () => tutDrone == null,
@@ -264,7 +263,7 @@ namespace SteamPunkCard.Battle.View
                 Title = "전투원 특성 · 카스틸",
                 Body = () => $"전투원마다 파티에 있기만 하면 늘 적용되는 {Key("특성")}(패시브)이 있어요.\n" +
                              "카스틸 [포신 예열]: [탄약 응집]이 5 이상이면 카스틸 카드의 피해 +35%.\n" +
-                             "탄약 응집은 카스틸 아래 게이지에 쌓여요. 아직 밀도 증가를 뽑지 않아서 지금은 0이에요.",
+                             $"탄약 응집은 카스틸 {(touch ? "머리 위" : "아래")} 게이지에 쌓여요. 아직 밀도 증가를 뽑지 않아서 지금은 0이에요.",
                 Target = () => UnitRect(AllyUnit(CardLibrary.Cast)), Dim = true, Who = CardLibrary.Cast,
             });
             s.Add(new GuideStep
@@ -364,7 +363,7 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "적의 행동",
-                Body = () => $"적 아래의 {Key("행동 게이지")}가 다 차면 적이 공격해요.\n" +
+                Body = () => $"적 머리 위의 {Key("행동 게이지")}가 다 차면 적이 공격해요.\n" +
                              "턴이 없는 실시간 전투라서, 가만히 있으면 계속 맞아요.\n" +
                              "[다음]을 누르면 잠깐 시간을 흐르게 하고 적을 움직여 볼게요.",
                 Target = () => UnitRect(tutGolem), Dim = true,
@@ -546,7 +545,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "초강화",
                 Body = () => $"이미 강화된 카드는 분홍 {Key("★ 초강화")}로 반짝일 수 있어요 (전투 시작 추첨 10%).\n" +
-                             "초강화가 반짝이는 카드를 사용하거나 카드 효과로 버리면, 전투가 멈추고 초강화 4가지 중 하나를 골라요.\n" +
+                             "초강화가 반짝이는 카드를 사용하거나 카드 효과로 버리면, 전투가 멈추고 초강화 3가지 중 하나를 골라요.\n" +
                              "이번엔 손에 남은 강화된 [신호 교신]에 초강화를 붙여 뒀어요.",
                 Task = () => PlayTask("k_signal", "신호 교신"),
                 Target = () => CardRect("k_signal"), Who = CardLibrary.Cols,
@@ -776,7 +775,7 @@ namespace SteamPunkCard.Battle.View
                     return "배운 것 정리\n" +
                            $"• {Key("발현")} (★ 하늘색): 쓰면 같은 전투원의 아직 다 모으지 못한 카드 1장을 얻음. 전투 시작 추첨 20%\n" +
                            $"• {Key("강화")} (★ 노랑): 다 모은 카드만. 쓰거나 카드 효과로 버리면 강화. 같은 카드 전부 · 여정 동안 유지. 10%\n" +
-                           $"• {Key("초강화")} (★ 분홍): 강화된 카드만. 4가지 중 하나를 직접 고름. 10%\n" +
+                           $"• {Key("초강화")} (★ 분홍): 강화된 카드만. 3가지 중 하나를 직접 고름 ([밸브 개방]은 코스트 절감 하나뿐). 10%\n" +
                            "• 반짝임은 그 전투에서만. 이벤트 · 정비소 [개조] · 상점으로도 카드와 강화를 얻어요";
                 case Tutorials.Auto:
                     return "배운 것 정리\n" +
