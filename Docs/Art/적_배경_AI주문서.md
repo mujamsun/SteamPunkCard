@@ -4,6 +4,11 @@
 뽑은 원본은 `Art/Enemies/raw/` · `Art/Backgrounds/raw/`, 게임에 넣는 파일은 `MakeADeakGame/Assets/Resources/Enemies/` · `Resources/Backgrounds/`.
 진행 표시: `[ ]` 아직 · `[x]` 뽑아서 넣음.
 
+## 진행 (2026-12-15) — 전부 완료
+
+- 마지막 1장 `event_deal` (수상한 거래)을 뽑아 넣음. **38장 전부 완료** (적 18 · 전투 배경 7 · 화면 배경 2 · 이벤트 삽화 11).
+- 이벤트 삽화를 불러오는 곳: `JourneyMapView.EventArtKey` → `Scene` (왼쪽을 꽉 채우는 큰 삽화, 가운데를 잘라 보여 줌).
+
 ## 진행 (2026-12-07)
 
 - 이벤트 삽화 5장 더 완료 (`event_broker` · `event_overload` · `event_archive` · `event_crusher` · `event_printer`). 계정 B가 다시 5장에서 한도 → **2026-12-08 오후 10:02 이후**.
@@ -119,5 +124,5 @@ No characters, no people, no text, no UI, no frame.
 | [x] | `event_archive` | 설계 도면 보관소 | a blueprint archive room with rolled drawings in shelves and a drafting table |
 | [x] | `event_crusher` | 고철 분쇄기 | a giant scrap crusher with toothed rollers and a pile of scrap |
 | [x] | `event_printer` | 복제 인쇄기 | an old duplicating printing press with a card coming out of its rollers |
-| [ ] | `event_deal` | 수상한 거래 | a briefcase left under a single street lamp in the fog |
+| [x] | `event_deal` | 수상한 거래 | a briefcase left under a single street lamp in the fog |
 | [x] | `event_shop` | 상점 | a small trackside shop counter with shelves of gears and gadgets and a hanging sign with no letters |

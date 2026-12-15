@@ -8,6 +8,7 @@ battle_training=0.695
 event_archive=0.688
 event_broker=0.855
 event_crusher=0.574
+event_deal=0.023
 event_engineer=0.785
 event_freight=0.820
 event_overload=0.805
