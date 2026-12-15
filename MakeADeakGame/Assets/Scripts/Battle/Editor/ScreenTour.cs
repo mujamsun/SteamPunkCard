@@ -385,6 +385,13 @@ namespace SteamPunkCard.Battle.EditorTools
             if (WantShot("battle", "help") && Click("조작법")) { yield return Shot("battle_help", 0.5f); }
             if (WantShot("battle", "codex") && Click("전체 카드")) { yield return Shot("battle_codex", 0.5f); Click("닫기"); yield return 0.2f; }
             if (WantShot("battle", "contribution") && Click("기여도")) { yield return Shot("battle_contribution", 0.5f); Click("닫기"); yield return 0.2f; }
+            // 2026-12-15: 일시정지의 [설정]에 오토 설정이 합쳐짐 → 설정 화면과, 거기서 연 오토 설정 (닫으면 설정으로 돌아옴)
+            if (WantShot("battle", "settings") && Click("설정"))
+            {
+                yield return Shot("battle_settings", 0.5f);
+                if (Click("오토 설정 열기")) { yield return Shot("battle_settings_auto", 0.6f); Click("닫기"); yield return 0.3f; }
+                Click("닫기"); yield return 0.2f;
+            }
             if (WantShot("battle", "end"))
             {
                 Click("계속");

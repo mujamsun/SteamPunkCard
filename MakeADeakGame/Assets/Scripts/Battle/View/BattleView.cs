@@ -1550,7 +1550,9 @@ namespace SteamPunkCard.Battle.View
             Battle.DiscardCommand();
         }
 
-        void OpenAutoEditor()
+        /// <param name="backToSettings">설정 화면의 '오토 전투' 줄에서 열었으면 닫을 때 설정 화면으로 돌아감 (2026-12-15)</param>
+        void OpenAutoEditor() => OpenAutoEditor(false);
+        void OpenAutoEditor(bool backToSettings)
         {
             if (autoEditor != null || ended) return;
             if (Battle.Run.IsTutorial) { if (!TutorialBlocks("오토 설정")) TutorialOpenAutoEditor(); return; } // 튜토리얼: 저장하지 않는 오토로
@@ -1566,6 +1568,7 @@ namespace SteamPunkCard.Battle.View
                 autoEditor = null;
                 auto = PartyStore.BrainFor(slot);
                 Toast($"오토: {auto.Name}", UIKit.Hex(0x7CFF9B));
+                if (backToSettings && userPaused) OpenSettings();
             });
         }
 
@@ -2659,59 +2662,131 @@ namespace SteamPunkCard.Battle.View
         /// 손패: 좌우로 끌어서 순서 변경, 마우스를 올리거나 클릭해서 정보 보기 (사용은 불가).
         /// 전투원 패시브와 전체 카드 도감은 [전체 카드 보기]에서 열람.
         /// </summary>
+        /// <remarks>
+        /// 2026-12-15 사용자 요청: 화면 위를 가로로 덮던 버튼 7개짜리 띠를 컴퓨터 · 터치 모두 모바일에 맞는 모양으로.
+        /// 기준은 모바일 UI 레퍼런스 보고서 (claude.ai 아티팩트 Ax4xqPpnbgYLbxo3JunaDD):
+        /// - 하단 50% 규칙: 화면 오른쪽 세로 패널. 가장 많이 누르는 [계속]을 맨 아래(엄지 · 리더 스킬 자리)에 가장 크게
+        /// - 메뉴 깊이 1: 버튼 하나 = 화면 하나. 조작법은 다른 화면으로 가지 않고 패널 옆에 펼침
+        /// - 3+1색: 황동 = [계속], 산화 구리 청록 = 다른 화면으로 가는 아이콘, 신호 적색 = [여정 포기] (엄지에서 가장 먼 맨 위에, 한 칸 띄워서)
+        /// - 질감(테두리 장식)은 패널 가장자리에만, 글자 칸은 평평하게. 터치 버튼은 HIG 44pt(122) 이상
+        /// 패널은 손패 오른쪽 끝 바깥(리더 스킬 · 버리기 · 덱 자리)만 써서 손패와 카드 정보창을 가리지 않음.
+        /// 배경을 눌러 계속하는 동작은 넣지 않음: 실시간 전투라 고정한 카드를 풀려고 빈 곳을 누르다 전투가 다시 흐르면 안 되므로
+        /// </remarks>
         GameObject BuildPauseOverlay()
         {
             var dim = UIKit.Img("PauseDim", pauseLayer, null, new Color(0, 0, 0, 0.55f));
             UIKit.Stretch(dim.rectTransform); MobileUI.Bleed(dim); // 넓은 화면: 무대 밖 좌우까지 덮음
             dim.raycastTarget = true; // 필드 클릭(적 대상 지정, 리더 스킬, 버리기 등)을 막음
+            modalK = 1f; // 창을 통째로 키우지 않음: 칸 크기를 화면 단위로 바로 정함
 
-            float pw = touch ? ModalMaxW / 1.205f : 1560f; // 2026-12-01: [설정] 버튼이 들어가서 1360 → 1560. 터치는 화면 폭 전부 (ZoomModal로 1.2배)
-            float ph = pauseHelp ? (touch ? 470f : 376f) : 204f;
+            // ── 크기: 터치는 HIG (버튼 122 이상, 글자 Body 47), 컴퓨터는 같은 비율로 작게 ──
+            float right = touch ? MobileUI.EdgeR : 1896f;
+            float sw = touch ? Mathf.Max(440f, right - handR) : 340f;          // 터치: 손패 오른쪽 끝 바깥 폭 전부
+            float rowH = touch ? 122f : 74f, goH = touch ? 176f : 108f;
+            float gap = touch ? 12f : 10f, pad = touch ? 20f : 16f, apart = touch ? 36f : 26f; // apart = 여정 포기 줄을 띄우는 간격
+            int rowFont = UIKit.FontSize(20, UIKit.TypeStyle.Body);
+            // 아래부터: 계속 · (설정 · 전체 카드 · 기여도) · 여정 포기 · 제목 줄(제목 + 조작법 아이콘 버튼)
+            float ph = pad + goH + apart + rowH * 3 + gap * 2 + apart + rowH + gap + rowH + pad;
+            float bottom = 24f;
+
             var panel = SteamKit.Frame("PausePanel", dim.transform, SteamKit.PanelLook("일시정지"), new Color(SteamKit.Panel.r, SteamKit.Panel.g, SteamKit.Panel.b, 0.97f), SteamKit.Brass).rectTransform;
-            UIKit.Place(panel, new Vector2(960, touch ? 1060 : 920), new Vector2(pw, ph), new Vector2(0.5f, 1f));
-            ZoomModal(panel, true); // touch (HIG): the whole bar grows 1.2x from its top edge, small text is raised with Mf
+            UIKit.Place(panel, new Vector2(right, bottom), new Vector2(sw, ph), new Vector2(1f, 0f));
+            float inW = sw - pad * 2;
 
-            MenuKit.Label(panel, "일시정지", MenuKit.Title, MenuKit.Text, new Vector2(40, ph - 50), new Vector2(300, 46), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(panel, "손패 카드는 끌어서 순서를 바꾸거나 눌러서 정보를 볼 수 있어요", Mf(MenuKit.Caption), MenuKit.Text2,
-                new Vector2(pw - 40, ph - 48), new Vector2(touch ? 1150 : 700, touch ? 34 : 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            // 버튼 하나 (아이콘 왼쪽 + 글자). key = 컴퓨터 단축키 (터치는 안 보임). 터치에서는 이미 122 이상이라 TouchGrow가 더 키우지 않게
+            Button Row(Glyph glyph, string text, string key, MenuKit.Kind kind, float x, float y, float w, float h, System.Action onClick, Color? iconColor = null, int font = 0)
+            {
+                string keyHex = kind == MenuKit.Kind.Primary ? "#5A4426" : MenuKit.Text3Hex; // 황동 바탕 위에서는 어두운 갈색이라야 보임
+                string label = !touch && key != null ? $"{text}  <size={UIKit.MinFont + 2}><color={keyHex}>{key}</color></size>" : text;
+                var b = MenuKit.Button(panel, label, kind, new Vector2(x, y), new Vector2(w, h), onClick, Vector2.zero, font > 0 ? font : rowFont, "일시정지 " + text);
+                var icon = MenuKit.AddIcon(b, SteamIcons.Get(glyph));
+                if (iconColor.HasValue) icon.color = iconColor.Value;
+                return NoGrow(b);
+            }
 
-            // 대표 동작 하나(강조색) + 다른 화면으로 가는 버튼들(회색)
-            const float by = 56f, bh = 64f, gap = 12f;
-            float sw = touch ? (pw - 80f - 252f - 6 * gap) / 6f : 190f;
-            MenuKit.Button(panel, "계속 (Space)", MenuKit.Kind.Primary, new Vector2(40, by), new Vector2(252, bh), () => userPaused = false, null, 22);
-            float bx = 40 + 252 + gap;
-            MenuKit.Button(panel, "전체 카드 (C)", MenuKit.Kind.Secondary, new Vector2(bx, by), new Vector2(sw, bh), OpenCodex);
-            MenuKit.Button(panel, "기여도 (G)", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap), by), new Vector2(sw, bh), OpenContribution);
-            MenuKit.Button(panel, "오토 설정 (O)", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap) * 2, by), new Vector2(sw, bh), OpenAutoEditor);
-            MenuKit.Button(panel, "설정 (S)", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap) * 3, by), new Vector2(sw, bh), OpenSettings); // 컷인 · 연출 설정 (2026-12-01)
-            MenuKit.Button(panel, pauseHelp ? "조작법 접기" : "조작법", MenuKit.Kind.Secondary, new Vector2(bx + (sw + gap) * 4, by), new Vector2(sw, bh), () =>
+            // 맨 아래: [계속] (황동, 가장 크게)
+            float y = pad;
+            Row(Glyph.Play, "계속", "Space", MenuKit.Kind.Primary, pad, y, inW, goH, () => userPaused = false, null, UIKit.FontSize(26, UIKit.TypeStyle.Title2));
+            y += goH + apart;
+
+            // 다른 화면으로 가는 버튼 3개 (아래 = 엄지에 가까운 쪽부터). 아이콘은 산화 구리 청록
+            // 2026-12-15 사용자 요청: [설정]과 [오토 설정]을 [설정] 하나로. 오토 설정은 설정 화면 맨 위 '오토 전투' 줄에서 엶 (O 키는 그대로 바로 열림)
+            Color copper = SteamKit.CopperHi;
+            Row(Glyph.Cog, "설정", "S · O", MenuKit.Kind.Secondary, pad, y, inW, rowH, OpenSettings, copper); y += rowH + gap;
+            Row(Glyph.Cards, "전체 카드", "C", MenuKit.Kind.Secondary, pad, y, inW, rowH, OpenCodex, copper); y += rowH + gap;
+            Row(Glyph.Scales, "기여도", "G", MenuKit.Kind.Secondary, pad, y, inW, rowH, OpenContribution, copper); y += rowH + apart;
+
+            // 엄지에서 먼 위쪽: [여정 포기] (한 칸 띄움). 한 번 더 묻고 나감 (2026-11-27)
+            string quit = Battle.Run.IsTutorial ? "튜토리얼 나가기" : Battle.Run.Story != null ? "스토리 나가기" : Battle.Run.IsPrototype ? "전투 그만두기" : "여정 포기";
+            Row(Glyph.Flag, quit, null, MenuKit.Kind.Destructive, pad, y, inW, rowH, BuildAbandonConfirm, SteamKit.SignalHi);
+            y += rowH + gap;
+
+            // 맨 위 줄: 제목 + 오른쪽 끝 [조작법] 아이콘 버튼 (누르면 패널 왼쪽에 펼침 / 다시 누르면 닫힘)
+            var helpBtn = MenuKit.Button(panel, "", pauseHelp ? MenuKit.Kind.Primary : MenuKit.Kind.Plain, new Vector2(pad + inW - rowH, y), new Vector2(rowH, rowH), () =>
             {
                 pauseHelp = !pauseHelp;
                 if (pauseOverlay != null) Destroy(pauseOverlay);
                 pauseOverlay = BuildPauseOverlay();
-            });
-            // 여정 포기 (2026-11-27): 전투 중에도 여정을 끝내고 메인 화면으로. 한 번 더 묻고 나감
-            MenuKit.Button(panel, Battle.Run.IsTutorial ? "튜토리얼 나가기" : Battle.Run.Story != null ? "스토리 나가기" : Battle.Run.IsPrototype ? "전투 그만두기" : "여정 포기", MenuKit.Kind.Destructive,
-                new Vector2(bx + (sw + gap) * 5, by), new Vector2(pw - 40 - (bx + (sw + gap) * 5), bh), BuildAbandonConfirm);
+            }, Vector2.zero, rowFont, "조작법 아이콘");
+            MenuKit.AddIcon(helpBtn, SteamIcons.Get(Glyph.Book)).rectTransform.anchoredPosition = new Vector2(0f, rowH * 0.13f); // 아래에 "조작법" 글자 자리
+            NoGrow(helpBtn);
+            // 테두리: 무작위 모양(뾰족한 꼬리표 등)이면 패널 밖으로 나가고 아래 글자가 잘려서, 네 귀만 깎은 반듯한 판으로
+            SteamKit.Skin(helpBtn.GetComponent<Image>(), FrameLook.All(Corner.Chamfer, touch ? 14f : 9f), pauseHelp ? SteamKit.OnBrass : SteamKit.Brass);
+            var title = MenuKit.Label(panel, "일시정지", UIKit.FontSize(MenuKit.Title, UIKit.TypeStyle.Title2), MenuKit.Text, new Vector2(pad + 4, y + rowH / 2f), new Vector2(inW - rowH - 12f, rowH),
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            title.font = UIKit.TitleFont;
+            MenuKit.Label(helpBtn.transform, "조작법", UIKit.MinFont, pauseHelp ? MenuKit.OnAccent : MenuKit.Text2, new Vector2(rowH / 2f, 4f), new Vector2(rowH, UIKit.MinFont + 6),
+                TextAnchor.LowerCenter, FontStyle.Normal, new Vector2(0.5f, 0f)).raycastTarget = false;
 
-            if (pauseHelp)
-            {
-                string k(string key) => $"<color={MenuKit.AccentHex}><b>{key}</b></color>";
-                if (touch) // 터치 조작 (2026-12-07 모바일)
-                    MenuKit.Label(panel,
-                        $"{k("카드")} 톡 눌러서 · 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · {k("길게 누르면")} 카드 정보만 보고 쓰지 않아요\n" +
-                        $"{k("리더 스킬")} 오른쪽 아래 다이얼을 누르거나 위로 끌어서 사용 · 길게 누르면 설명   {k("버리기")} 그 왼쪽 육각 버튼   {k("적")} 누르면 공격 대상 지정\n" +
-                        $"{k("일시정지")} 왼쪽 위 버튼 (안드로이드 뒤로 가기도 같음) · {k("오토")} 오른쪽 위 스위치. 멈춘 동안 누른 손패 카드는 정보가 고정돼요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요",
-                        Mf(18), MenuKit.Text, new Vector2(40, ph - 96), new Vector2(pw - 80, 284), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)).lineSpacing = 1.35f;
-                else
-                MenuKit.Label(panel,
-                    $"{k("Space")} 일시정지   {k("A")} 오토 켜기 · 끄기 (오른쪽 위 스위치)   {k("V")} 리더 스킬   {k("D")} 버리기   {k("O")} 오토 설정   {k("S")} 설정 (일시정지 중)\n" +
-                    $"{k("카드")} 누르거나 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · 적을 누르면 공격 대상 지정\n" +
-                    $"{k("일시정지 중")} 누른 손패 카드는 정보가 고정되고 ← / → 로 옮길 수 있어요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요\n" +
-                    $"<color={MenuKit.Text3Hex}>테스트용 (마우스를 올린 카드)  R 반짝임 · E 강화 바로 부여 · Shift+E 초강화</color>",
-                    18, MenuKit.Text, new Vector2(40, ph - 96), new Vector2(pw - 80, 190), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)).lineSpacing = 1.35f;
-            }
+            // 손패 위 안내 한 줄: 멈춘 동안 손패로 할 수 있는 것 (예전에는 띠 오른쪽 위 구석에 작게 있었음)
+            float handTop = HandY + CardView.Size.y * HandScale / 2f;
+            float hl = touch ? handL : HandCenterX - handWidth / 2f, hr = Mathf.Min(touch ? handR : HandCenterX + handWidth / 2f, right - sw - 16f);
+            var hint = MenuKit.Label(dim.transform, touch ? "손패: 끌어서 순서 바꾸기 · 길게 눌러 정보 보기 · 내는 것은 계속한 뒤에"
+                                                         : "손패: 끌어서 순서 바꾸기 · 눌러서 정보 고정 · 내는 것은 계속한 뒤에",
+                UIKit.FontSize(16, UIKit.TypeStyle.Footnote), MenuKit.Text2, new Vector2((hl + hr) / 2f, handTop + (touch ? 78f : 46f)), new Vector2(hr - hl, touch ? 50f : 30f),
+                TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+            hint.raycastTarget = false;
+            UIKit.AddOutline(hint, new Color(0, 0, 0, 0.8f));
+
+            if (pauseHelp) BuildPauseHelp(dim.transform, right - sw - 16f, handTop + (touch ? 112f : 70f));
             return dim.gameObject;
+        }
+
+        /// <summary>
+        /// 조작법 (일시정지 패널 왼쪽에 펼침, 2026-12-15). 오른쪽 끝 = rightX, 아래쪽 = bottomY (손패 안내 줄 위).
+        /// 글자가 칸에 다 들어가지 않으면 가장 작은 글자(터치 30 · 컴퓨터 12)까지 줄어듦
+        /// </summary>
+        void BuildPauseHelp(Transform parent, float rightX, float bottomY)
+        {
+            float leftX = touch ? MobileUI.EdgeL : 40f;
+            float topY = touch ? 1056f : 1000f;
+            float w = Mathf.Min(rightX - leftX, touch ? 2000f : 1100f), h = topY - bottomY; // 터치: 왼쪽 명부까지 덮어 폭을 다 씀 (글이 덜 꺾이게)
+            float pad = touch ? 28f : 20f, titleH = touch ? 60f : 40f;
+            var help = SteamKit.Frame("PauseHelp", parent, SteamKit.PanelLook("조작법"), new Color(SteamKit.Soot.r, SteamKit.Soot.g, SteamKit.Soot.b, 0.96f), SteamKit.Brass).rectTransform;
+            UIKit.Place(help, new Vector2(rightX, bottomY), new Vector2(w, h), new Vector2(1f, 0f));
+            help.GetComponent<Image>().raycastTarget = true;
+
+            var t = MenuKit.Label(help, "조작법", UIKit.FontSize(24, UIKit.TypeStyle.Title3), MenuKit.Text, new Vector2(pad, h - pad - titleH / 2f), new Vector2(w - pad * 2, titleH), TextAnchor.MiddleLeft, FontStyle.Bold);
+            t.font = UIKit.TitleFont;
+
+            string k(string key) => $"<color={MenuKit.AccentHex}><b>{key}</b></color>";
+            string body = touch // 터치 조작 (2026-12-07 모바일)
+                ? $"• {k("카드")}  톡 눌러서 또는 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · {k("길게 누르면")} 정보만 보고 쓰지 않음\n" +
+                  $"• {k("리더 스킬")}  오른쪽 아래 다이얼을 누르거나 위로 끌어서 사용 · 길게 누르면 설명\n" +
+                  $"• {k("버리기")}  리더 스킬 왼쪽 육각 버튼   • {k("적")}  누르면 공격 대상 지정\n" +
+                  $"• {k("일시정지")}  왼쪽 위 버튼 · 안드로이드 뒤로 가기   • {k("오토")}  오른쪽 위 스위치\n" +
+                  $"• {k("멈춘 동안")}  누른 손패 카드는 정보가 고정돼요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요"
+                : $"• {k("Space")} 일시정지   {k("A")} 오토 켜기 · 끄기   {k("V")} 리더 스킬   {k("D")} 버리기\n" +
+                  $"• {k("O")} 오토 설정   {k("C")} 전체 카드   {k("G")} 기여도   {k("S")} 설정 (일시정지 중)\n" +
+                  $"• {k("카드")}  누르거나 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · 적을 누르면 공격 대상 지정\n" +
+                  $"• {k("멈춘 동안")}  누른 손패 카드는 정보가 고정되고 ← / → 로 옮길 수 있어요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요\n" +
+                  $"<color={MenuKit.Text3Hex}>테스트용 (마우스를 올린 카드)  R 반짝임 · E 강화 바로 부여 · Shift+E 초강화</color>";
+            int size = UIKit.FontSize(18, UIKit.TypeStyle.Callout);
+            var b = MenuKit.Label(help, body, size, MenuKit.Text, new Vector2(pad, h - pad - titleH - 8f), new Vector2(w - pad * 2, h - pad * 2 - titleH - 8f),
+                TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
+            b.lineSpacing = 1.3f;
+            b.horizontalOverflow = HorizontalWrapMode.Wrap; b.verticalOverflow = VerticalWrapMode.Truncate; // 넘치면 아래로 빠져나가지 않고 글자가 줄어들게
+            b.resizeTextForBestFit = true; b.resizeTextMinSize = UIKit.MinFont; b.resizeTextMaxSize = size;
         }
 
         bool pauseHelp;   // 일시정지 화면에서 조작법을 펼쳐 둠
@@ -2777,7 +2852,14 @@ namespace SteamPunkCard.Battle.View
             CloseCodex();
             CloseContribution();
             hovered = null;
-            settings = new SettingsView(modalLayer, Battle.Leader != null ? Battle.Leader.Name : null, () => { settings = null; Deselect(); });
+            settings = new SettingsView(modalLayer, Battle.Leader != null ? Battle.Leader.Name : null, () => { settings = null; Deselect(); },
+                auto != null ? auto.Name : null, () =>
+                {
+                    if (Battle.Run.IsTutorial && TutorialBlocks("오토 설정")) return; // 튜토리얼이 아직 오토 설정 차례가 아니면 설정 창을 그대로 둠
+                    CloseSettings();
+                    OpenAutoEditor(true);
+                }, // 2026-12-15: 오토 설정을 설정 안으로 합침
+                !Battle.Run.IsTutorial && Battle.Run.PartySlot < 0 ? "저장 파티로 시작한 여정이 아니라 오토 설정을 저장할 수 없어요" : null);
         }
 
         void CloseSettings()

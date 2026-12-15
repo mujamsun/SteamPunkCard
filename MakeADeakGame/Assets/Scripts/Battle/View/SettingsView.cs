@@ -27,17 +27,26 @@ namespace SteamPunkCard.Battle.View
         readonly RectTransform layer;
         readonly string leaderName;
         readonly Action onClosed;
+        readonly string autoName;   // 지금 쓰는 오토 이름 (전투 중에만)
+        readonly Action openAuto;   // 오토 설정 열기 (전투 중에만, 2026-12-15 일시정지의 [설정]과 [오토 설정]을 합침)
+        readonly string autoBlocked; // 오토 설정을 열 수 없는 까닭 (있으면 버튼이 흐려지고 설명 자리에 이 글)
         GameObject root;
         ScrollRect scroll;
         RectTransform body;
         float y;
 
         /// <param name="leaderName">지금 리더 전투원 이름 (리더 컷인 줄에 보여 줌). 전투 밖에서 열면 null</param>
-        public SettingsView(RectTransform layer, string leaderName, Action onClosed)
+        /// <param name="autoName">지금 쓰는 오토 이름. openAuto와 함께 주면 맨 위에 '오토 전투' 줄이 생김</param>
+        /// <param name="openAuto">오토 설정 화면 열기 (설정 화면은 여는 쪽이 닫음)</param>
+        /// <param name="autoBlocked">오토 설정을 열 수 없는 까닭 (예: 저장 파티로 시작하지 않은 여정). null이면 열 수 있음</param>
+        public SettingsView(RectTransform layer, string leaderName, Action onClosed, string autoName = null, Action openAuto = null, string autoBlocked = null)
         {
             this.layer = layer;
             this.leaderName = leaderName;
             this.onClosed = onClosed;
+            this.autoName = autoName;
+            this.openAuto = openAuto;
+            this.autoBlocked = autoBlocked;
             Build(0f);
         }
 
@@ -71,13 +80,22 @@ namespace SteamPunkCard.Battle.View
                 GameSettings.ResetToDefaults();
                 Rebuild();
             }, new Vector2(1, 0.5f), topFont);
-            const string about = "연출만 바꿔요 (전투 규칙 · 수치는 그대로). 고르면 바로 저장되고 적용돼요";
+            string about = openAuto != null ? "오토 전투와 연출을 바꿔요 (전투 규칙 · 수치는 그대로). 고르면 바로 저장되고 적용돼요"
+                                            : "연출만 바꿔요 (전투 규칙 · 수치는 그대로). 고르면 바로 저장되고 적용돼요";
             if (touch) MenuKit.Label(panel, about, UIKit.Pt(UIKit.TypeStyle.Caption2), MenuKit.Text2, new Vector2(48, PanelH - 104f - 24f), new Vector2(PanelW - 96, 36));
             else MenuKit.Label(panel, about, MenuKit.Caption, MenuKit.Text2, new Vector2(150, PanelH - 58), new Vector2(740, 24));
 
             float viewH = PanelH - 104f - 30f - (touch ? 48f : 0f);
             scroll = MenuKit.Scroll("SettingsScroll", panel, new Vector2(40, 30), new Vector2(PanelW - 80, viewH), out body);
             y = 0f;
+
+            if (openAuto != null) // 전투 중: 오토 설정을 여기서 엶 (2026-12-15 사용자 요청: 설정과 오토 설정을 하나로)
+            {
+                Head("오토 전투");
+                ButtonRow("오토 설정" + (string.IsNullOrEmpty(autoName) ? "" : $"  <size={UIKit.FontSize(MenuKit.Caption, UIKit.TypeStyle.Caption2)}><color={MenuKit.AccentHex}>지금: {autoName}</color></size>"),
+                    autoBlocked ?? "오토가 낼 카드의 순서 · 조건 · 대상, 조커로 가져올 카드, 버리기 조건을 짜요. 파티마다 따로 저장돼요" + (MobileUI.Active ? "" : " (전투 중 O 키로도 열려요)"),
+                    "오토 설정 열기", openAuto, autoBlocked == null);
+            }
 
             // 터치 조작 (2026-12-07 모바일, MobileUI): 손패 · 버튼을 크게, 길게 눌러 정보 보기
             Head("조작");
@@ -123,6 +141,31 @@ namespace SteamPunkCard.Battle.View
             var t = UIKit.Label("Head", body, text, UIKit.FontSize(MenuKit.Headline, UIKit.TypeStyle.Title3), MenuKit.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             MenuKit.Top(t.rectTransform, 8f, y, new Vector2(600f, HeadH));
             y += HeadH;
+        }
+
+        /// <summary>한 줄: 왼쪽에 이름 + 설명, 오른쪽에 버튼 하나 (다른 화면으로 감)</summary>
+        void ButtonRow(string title, string note, string button, Action onClick, bool enabled = true)
+        {
+            bool touch = MobileUI.Active;
+            float w = PanelW - 80f - 20f, btnW = touch ? 420f : 260f, btnH = touch ? MenuKit.SegH : 56f, padX = 24f;
+            float textW = w - btnW - 60f;
+            var bg = UIKit.Img("Row", body, null, MenuKit.Surface2, true);
+            SteamKit.Skin(bg, MenuKit.RowLook("설정 줄"), MenuKit.LineDim);
+            int noteSize = touch ? UIKit.Pt(UIKit.TypeStyle.Caption2) : MenuKit.Caption, titleSize = touch ? UIKit.Pt(UIKit.TypeStyle.Subhead) : MenuKit.Body;
+            float titleH = touch ? 52f : 28f, between = touch ? 4f : 6f, padY = touch ? 16f : 12f;
+            var noteText = UIKit.Label("Note", bg.transform, note, noteSize, MenuKit.Text2, TextAnchor.UpperLeft);
+            noteText.rectTransform.sizeDelta = new Vector2(textW, 10f);
+            float noteH = Mathf.Ceil(noteText.preferredHeight);
+            float h = Mathf.Max(RowH, padY + titleH + between + noteH + padY);
+            MenuKit.Top(bg.rectTransform, 0f, y, new Vector2(w, h));
+            float blockH = titleH + between + noteH, blockTop = h / 2f + blockH / 2f;
+            MenuKit.Label(bg.transform, title, titleSize, MenuKit.Text, new Vector2(padX, blockTop - titleH / 2f), new Vector2(textW, titleH), TextAnchor.MiddleLeft, FontStyle.Bold);
+            UIKit.Place(noteText.rectTransform, new Vector2(padX, blockTop - titleH - between), new Vector2(textW, noteH), new Vector2(0f, 1f));
+            var b = MenuKit.IconButton(bg.transform, Glyph.WindKey, button, MenuKit.Kind.Primary, new Vector2(w - 14f, h / 2f), new Vector2(btnW, btnH), onClick,
+                new Vector2(1f, 0.5f), UIKit.FontSize(MenuKit.Body, UIKit.TypeStyle.Subhead));
+            if (touch) TouchGrow.Skip(b);
+            if (!enabled) MenuKit.SetEnabled(b, false);
+            y += h + RowGap;
         }
 
         void Toggle(string title, string note, bool on, Action<bool> set) =>
