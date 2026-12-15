@@ -11,7 +11,7 @@ namespace SteamPunkCard.Battle.View
     /// 스토리 모드 · 장 고르기 (2026-12-02 사용자 요청). 메인 메뉴 [스토리]로 들어오는 화면.
     /// 왼쪽: 장 목록 (순서대로 열림, 깬 기록은 StoryStore) · 오른쪽: 고른 장의 소개 · 전투의 적 · 덱 고르기 · [이야기 시작].
     /// 덱은 [렌탈덱](Story.RentalSaves: 카스틸★ · 로제타 · 마리엔 · 콜스틴, 전부 초강화) 또는
-    /// [내 세이브 파티](세이브 데이터 도전과 같은 도전 파티, 전투원 보기의 세이브 탭에서 짬).
+    /// [내 세이브 파티](세이브 데이터 도전과 같은 도전 파티, [파티 고르기] 창에서 짬 · OpenChallengePartySheet).
     /// 장 하나 = 전투 앞 대화 → 전투 → 전투 뒤 대화 (StoryFlow · StoryDialogView)
     /// </summary>
     public partial class MainMenuView
@@ -152,11 +152,11 @@ namespace SteamPunkCard.Battle.View
             float pickW = touch ? Mathf.Max(190f, (col2W - 16f) * 0.38f) : 160f, startW = touch ? (own ? col2W - pickW - 16f : col2W) : 340f;
             if (own)
                 MenuKit.Button(panel, "파티 고르기", MenuKit.Kind.Secondary, touch ? new Vector2(col2 + col2W - startW - 16, 36 + sh / 2) : new Vector2(col2 + col2W, segY), new Vector2(pickW, touch ? sh : segH),
-                    () => Go(Page.Saves), new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Caption2));
+                    OpenChallengePartySheet, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Caption2));
             string deckText;
             if (!own) deckText = RentalDeckText();
             else if (team.Count == 0)
-                deckText = $"<color={MenuKit.WarnHex}>도전 파티가 비어 있어요.</color> [파티 고르기] → 전투원마다 [세이브 데이터] 탭에서 세이브를 [도전 파티에 넣기] (최대 4개 · 첫 번째가 리더)\n" +
+                deckText = $"<color={MenuKit.WarnHex}>도전 파티가 비어 있어요.</color> [파티 고르기]에서 세이브를 골라 주세요 (최대 4개 · 전투원마다 1개 · 첫 번째가 리더)\n" +
                            $"<color={MenuKit.Text3Hex}>세이브 데이터 도전과 같은 파티를 써요. 세이브의 카드 · 강화 · 초강화 · 장비를 그대로 들고 가요.</color>";
             else
                 deckText = string.Join("\n", team.Select((s, k) =>

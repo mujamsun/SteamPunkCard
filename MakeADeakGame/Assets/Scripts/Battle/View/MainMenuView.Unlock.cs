@@ -69,8 +69,7 @@ namespace SteamPunkCard.Battle.View
 
             float bw = touch ? 440f : 340f;
             string id = ch.Id;
-            // 세이브 탭에는 대표 버튼(도전 시작)이 따로 있으니 거기서는 회색 버튼으로
-            var buy = MenuKit.IconButton(root, Glyph.Lock, $"해금 · 영혼석 {cost}개", codexTab == 2 ? MenuKit.Kind.Secondary : MenuKit.Kind.Primary,
+            var buy = MenuKit.IconButton(root, Glyph.Lock, $"해금 · 영혼석 {cost}개", MenuKit.Kind.Primary,
                 new Vector2(EdgeR, MenuKit.NavY), new Vector2(bw, MenuKit.BarH), () => OpenUnlockSheet(id), new Vector2(1, 0.5f), UIKit.FontSize(22, TS.Footnote));
             buy.name = "UnlockButton";
             MenuKit.SetEnabled(buy, lack == 0);

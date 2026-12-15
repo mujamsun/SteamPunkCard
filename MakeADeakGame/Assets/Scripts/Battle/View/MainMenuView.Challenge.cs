@@ -9,22 +9,22 @@ namespace SteamPunkCard.Battle.View
 {
     /// <summary>
     /// 세이브 데이터 도전 · 스테이지 고르기 (2026-12-01 사용자 요청: 3연전 → 3웨이브 스테이지 13개).
-    /// 전투원 보기의 [세이브 데이터] 탭에서 짠 도전 파티(MainMenuView.Saves.cs)로 들어오는 화면.
+    /// 2026-12-15 사용자 요청: 로비에서 바로 들어오는 독립 화면. 도전 파티는 이 화면의 [도전 파티 고르기] 창에서 모든 세이브 중에 고름
+    /// (예전에는 전투원 보기의 [세이브 데이터] 탭에서 골라 넘어왔음).
     /// 왼쪽: 스테이지 13개 (순서대로 열림, 깬 기록은 ChallengeStore) · 오른쪽: 고른 스테이지의 웨이브별 적과 [도전 시작].
     /// 스테이지 하나 = 3웨이브 전투 하나이고, 세이브 데이터는 바뀌지 않으며 보상은 없음
     /// </summary>
     public partial class MainMenuView
     {
         int challengeStage = -1;       // 보고 있는 스테이지 (0부터. -1 = 아직 안 고름 → 다음에 깰 스테이지)
-        float challengeDetailScroll;
+        float challengeDetailScroll, challengePickScroll;
+        /// <summary>창에서 고른 것이 바뀌어서 창을 닫을 때 뒤 화면도 다시 그려야 함 (Esc로 닫을 때)</summary>
+        bool sheetDirty;
 
-        /// <summary>도전 화면 둘(세이브 탭 ↔ 스테이지 고르기)을 오갈 때 화면이 계속 쌓이지 않게: 바로 앞 화면이 가려는 화면이면 뒤로 감</summary>
-        void GoOrBack(Page page, Page alias)
-        {
-            var prev = nav.Count >= 2 ? nav[nav.Count - 2] : Page.Hub;
-            if (nav.Count >= 2 && (prev == page || prev == alias)) Back();
-            else Go(page);
-        }
+        /// <summary>도전 파티로 고른 세이브 (전체 세이브 목록 번호, 고른 순서. 첫 번째가 리더). 2026-11-30.
+        /// 2026-12-01: static으로 (도전 전투를 하고 스테이지 고르기 화면으로 돌아와도 같은 파티가 남아 있게. 게임을 끄면 사라짐).
+        /// 스토리의 [내 세이브 파티]도 같은 파티를 씀</summary>
+        static readonly List<int> challengePick = new List<int>();
 
         void BuildChallenge(RectTransform root)
         {
@@ -37,7 +37,7 @@ namespace SteamPunkCard.Battle.View
             if (challengeStage < 0 || challengeStage >= S) challengeStage = ChallengeStore.NextStage;
 
             // 위: 도전 파티 · 진행
-            string names = team.Count == 0 ? $"<color={MenuKit.WarnHex}>비어 있어요 · [도전 파티 고르기]에서 세이브를 넣어 주세요</color>"
+            string names = team.Count == 0 ? $"<color={MenuKit.WarnHex}>비어 있어요 · [도전 파티 고르기]에서 세이브를 골라 주세요</color>"
                 : string.Join("  ", team.Select((s, k) => (k == 0 ? $"<color={MenuKit.AccentHex}>★</color>" : "") + (CardLibrary.Character(s.charId)?.Name ?? s.charId)));
             // 2026-12-13 HIG 글자 크기: 터치는 본문 36 · 꼬리표 30 · 제목 55 (컴퓨터 20 · 16 · 34). 목록은 줄을 높여 이름과 상태를 두 줄로,
             // 오른쪽 칸은 머리 세 줄의 간격을 벌리고 [도전 시작]을 높이 122로
@@ -47,8 +47,9 @@ namespace SteamPunkCard.Battle.View
             float pickW = touch ? 440f : 280f;
             TouchType.Sans(MenuKit.Label(root, $"<color={MenuKit.AccentHex}><b>클리어 {ChallengeStore.ClearedCount}/{S}</b></color>", headF, MenuKit.Text,
                 new Vector2(R - pickW - 20, MenuKit.NavY), new Vector2(300, touch ? 56 : 34), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
-            MenuKit.IconButton(root, Glyph.Group, "도전 파티 고르기", MenuKit.Kind.Secondary, new Vector2(R, MenuKit.NavY), new Vector2(pickW, MenuKit.BarH),
-                () => GoOrBack(Page.Saves, Page.Characters), new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Caption1));
+            var pickBtn = MenuKit.IconButton(root, Glyph.Group, "도전 파티 고르기", MenuKit.Kind.Secondary, new Vector2(R, MenuKit.NavY), new Vector2(pickW, MenuKit.BarH),
+                OpenChallengePartySheet, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Caption1));
+            if (team.Count == 0) SteamKit.LineColor(pickBtn, MenuKit.Accent); // 지금 누를 것: 밝은 황동 선
 
             // 왼쪽: 스테이지 목록
             // 2026-12-13 반응형: 터치는 화면 폭을 목록(30%, 540 ~ 820)과 소개가 나눠 다 씀
@@ -121,6 +122,83 @@ namespace SteamPunkCard.Battle.View
                 Destroy(gameObject);
             }, new Vector2(1, 0.5f), UIKit.FontSize(24, TS.Body));
             MenuKit.SetEnabled(start, team.Count > 0 && unlocked);
+        }
+
+        /// <summary>
+        /// 도전 파티 고르기 창 (2026-12-15): 모든 세이브를 전투원별로 묶어 보여 주고, 누르면 넣기 · 빼기.
+        /// 최대 4개 · 전투원마다 1개 (같은 전투원의 다른 세이브를 누르면 그 자리를 바꿈) · 처음 고른 세이브가 리더.
+        /// 세이브 데이터 도전과 스토리의 [내 세이브 파티]가 같이 씀
+        /// </summary>
+        public void OpenChallengePartySheet()
+        {
+            float keep = challengePickScroll;
+            CloseSheet();
+            challengePickScroll = keep;
+            var saves = SaveStore.Load().saves;
+            challengePick.RemoveAll(i => i < 0 || i >= saves.Count);
+            bool touch = MobileUI.Active;
+            int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
+            // 터치: 창은 화면 폭의 82% (1500 ~ 2300), 1700 이상이면 줄을 두 열로. 컴퓨터는 1240 × 900 · 두 열
+            float w = MobileUI.PanelW(1240f, 0.82f, 1500f, 2300f), h = touch ? 1000f : 900f;
+            int cols = !touch || w >= 1700f ? 2 : 1;
+            void Close() { CloseSheet(); Rebuild(); }
+            var panel = MenuKit.Sheet(modalLayer, "도전 파티 고르기", new Vector2(w, h), Close, out sheet, "도전 파티 창");
+            sheetDirty = false;
+
+            // 위: 지금 파티 · [비우기]
+            float lineY = h - (touch ? 150f : 118f), clearW = touch ? 260f : 160f, clearH = touch ? 98f : 48f;
+            string team = challengePick.Count == 0 ? $"<color={MenuKit.Text3Hex}>아래에서 세이브를 눌러 넣어요 · 최대 {PartyBook.PartySize}개 · 전투원마다 1개 · 처음 고른 세이브가 리더</color>"
+                : string.Join("   ", challengePick.Select((i, k) => (k == 0 ? $"<color={MenuKit.AccentHex}>★</color>" : "") + (CardLibrary.Character(saves[i].charId)?.Name ?? saves[i].charId)));
+            MenuKit.Fit(TouchType.Sans(MenuKit.Label(panel, $"<b>도전 파티 {challengePick.Count}/{PartyBook.PartySize}</b>   {team}", bodyF, MenuKit.Text,
+                new Vector2(40, lineY), new Vector2(w - 80 - clearW - 20, touch ? 90 : 34))), capF);
+            var clear = MenuKit.Button(panel, "비우기", MenuKit.Kind.Secondary, new Vector2(w - 40, lineY), new Vector2(clearW, clearH), () =>
+            {
+                challengePick.Clear();
+                OpenChallengePartySheet();
+                sheetDirty = true;
+            }, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Caption1));
+            MenuKit.SetEnabled(clear, challengePick.Count > 0);
+
+            // 아래: [완료]
+            float doneH = touch ? 122f : 60f, doneW = touch ? 440f : 280f;
+            MenuKit.IconButton(panel, Glyph.Check, "완료", MenuKit.Kind.Primary, new Vector2(w - 40, 30 + doneH / 2), new Vector2(doneW, doneH), Close, new Vector2(1, 0.5f),
+                UIKit.FontSize(22, TS.Body));
+            MenuKit.Label(panel, "같은 전투원의 다른 세이브를 누르면 그 자리를 바꿔요. 세이브 데이터는 도전해도 바뀌지 않아요.", capF, MenuKit.Text3,
+                new Vector2(40, 30 + doneH / 2), new Vector2(w - 80 - doneW - 20, doneH));
+
+            // 가운데: 세이브 목록 (전투원별 묶음)
+            float listBot = 30f + doneH + 20f, listTop = lineY - (touch ? 60f : 30f);
+            if (saves.Count == 0)
+            {
+                MenuKit.Label(panel, "세이브 데이터가 아직 없어요.\n여정이 끝날 때 남길 전투원으로 고르면 기록되고, 여기서 도전 파티로 고를 수 있어요.", bodyF, MenuKit.Text2,
+                    new Vector2(w / 2, (listBot + listTop) / 2), new Vector2(w - 120, touch ? 200 : 100), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
+                return;
+            }
+            float tagW = touch ? 250f : 150f;
+            var scroll = MenuKit.Scroll("PickSaves", panel, new Vector2(30, listBot), new Vector2(w - 60, listTop - listBot), out var body);
+            float listH = SaveList(body, saves, w - 60 - 18, cols, i => challengePick.Contains(i), i =>
+            {
+                int at = challengePick.IndexOf(i);
+                int same = challengePick.FindIndex(j => saves[j].charId == saves[i].charId);
+                if (at >= 0) challengePick.RemoveAt(at);                         // 이미 넣은 세이브: 빼기
+                else if (same >= 0) challengePick[same] = i;                     // 같은 전투원의 다른 세이브: 그 자리를 바꿈
+                else if (challengePick.Count < PartyBook.PartySize) challengePick.Add(i);
+                else return;                                                     // 꽉 참
+                OpenChallengePartySheet();
+                sheetDirty = true;
+            }, (row, i, size) =>
+            {
+                int at = challengePick.IndexOf(i);
+                bool other = at < 0 && challengePick.Any(j => saves[j].charId == saves[i].charId);
+                bool full = at < 0 && !other && challengePick.Count >= PartyBook.PartySize;
+                // 줄의 아래 줄 오른쪽 (날짜 옆): 몇 번째인지 · 누르면 어떻게 되는지
+                string tag = at == 0 ? $"<color={MenuKit.AccentHex}><b>✔ ★ 리더</b></color>" : at > 0 ? $"<color={MenuKit.AccentHex}><b>✔ {at + 1}번째</b></color>"
+                    : other ? $"<color={MenuKit.Text3Hex}>눌러서 바꾸기</color>" : full ? $"<color={MenuKit.Text3Hex}>꽉 찼어요</color>" : "";
+                TouchType.Sans(MenuKit.Label(row, tag, capF, MenuKit.Text2, new Vector2(size.x - 20, size.y / 2 - (touch ? 42 : 18)), new Vector2(tagW, touch ? 38 : 24),
+                    TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
+            }, tagW);
+            MenuKit.FinishScroll(scroll, listH, challengePickScroll);
+            scroll.onValueChanged.AddListener(_ => challengePickScroll = body.anchoredPosition.y);
         }
 
         /// <summary>"정찰 드론 A" → "정찰 드론" (같은 적을 한 줄로 묶어 보여 주려고)</summary>

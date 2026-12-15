@@ -23,6 +23,7 @@ namespace SteamPunkCard.Battle.View
     public partial class MainMenuView : MonoBehaviour
     {
         public enum Page { Hub, Entry, CardSwap, Party, Characters, Equipment, Saves, Tutorials, Challenge, Story } // Challenge = 세이브 데이터 도전 · 스테이지 고르기 (2026-12-01) · Story = 스토리 모드 · 장 고르기 (2026-12-02)
+        // Saves = 세이브 데이터 (2026-12-15: 전투원 보기의 탭에서 다시 독립 화면으로, MainMenuView.Saves.cs)
 
         PartyBook book;
         List<CharacterDef> roster;
@@ -116,7 +117,7 @@ namespace SteamPunkCard.Battle.View
                 case Page.Party: BuildParty(root); break;
                 case Page.Characters: BuildCharacters(root); break;
                 case Page.Equipment: BuildEquipment(root); break;
-                case Page.Saves: codexTab = 2; BuildCharacters(root); break; // 예전 세이브 화면 → 전투원 보기의 세이브 탭 (2026-11-30)
+                case Page.Saves: BuildSaves(root); break;         // MainMenuView.Saves.cs (2026-12-15: 로비에서 바로 들어가는 독립 화면)
                 case Page.Tutorials: BuildTutorials(root); break;
                 case Page.Challenge: BuildChallenge(root); break; // MainMenuView.Challenge.cs
                 case Page.Story: BuildStory(root); break;         // MainMenuView.Story.cs
@@ -143,7 +144,13 @@ namespace SteamPunkCard.Battle.View
             if (kb == null) return;
             if (kb.escapeKey.wasPressedThisFrame)
             {
-                if (sheet != null) CloseSheet(); else Back();
+                if (sheet != null)
+                {
+                    bool redraw = sheetDirty; // 창에서 고른 것이 바뀜 (도전 파티 창): 뒤 화면도 다시 그림
+                    CloseSheet();
+                    if (redraw) Rebuild();
+                }
+                else Back();
                 return;
             }
             if (sheet != null || Current != Page.Entry) return;
@@ -167,7 +174,7 @@ namespace SteamPunkCard.Battle.View
         public void ShowSheet(bool auto) { if (auto) OpenAutoSheet(); else OpenPartySheet(); }
         public void HideSheet() => CloseSheet();
 
-        /// <summary>전투원 보기의 탭 (0 = 소개, 1 = 카드)</summary>
+        /// <summary>전투원 보기의 탭 (0 = 소개, 1 = 카드, 3 = 상호작용)</summary>
         public void ShowCharacterTab(string charId, int tab)
         {
             codexChar = charId;
@@ -211,11 +218,11 @@ namespace SteamPunkCard.Battle.View
 
         const float TabBarH = 124f;
 
-        /// <summary>아래 탭 줄이 있는 화면 (메뉴 깊이 1단계: 어디서든 한 번에 이동). 전투 진입 · 시작 카드 · 도전처럼 한 단계 들어간 화면에는 없음</summary>
-        static bool HasTabs(Page p) => p != Page.Entry && p != Page.CardSwap && p != Page.Challenge;
+        /// <summary>아래 탭 줄이 있는 화면 (메뉴 깊이 1단계: 어디서든 한 번에 이동). 전투 진입 · 시작 카드 · 세이브 데이터 · 도전처럼 로비에서 한 단계 들어간 화면에는 없음</summary>
+        static bool HasTabs(Page p) => p != Page.Entry && p != Page.CardSwap && p != Page.Challenge && p != Page.Saves;
 
-        /// <summary>탭 줄에서 이 화면이 속한 탭 (세이브 탭은 전투원)</summary>
-        static Page TabOf(Page p) => p == Page.Saves ? Page.Characters : p;
+        /// <summary>탭 줄에서 이 화면이 속한 탭</summary>
+        static Page TabOf(Page p) => p;
 
         /// <summary>내용이 놓이는 아래 끝: 탭 줄이 있으면 그 위, 없으면 화면 아래 여백</summary>
         float Bot => HasTabs(Current) ? TabBarH + 16f : MobileUI.Pick(60f, 40f);
@@ -429,9 +436,9 @@ namespace SteamPunkCard.Battle.View
             // 튜토리얼 (2026-11-29): 기본 덱 파티로 직접 해 보며 배움
             InfoTile(w, new Vector2(cx, rowB), new Vector2(tw2, th2), SteamIcons.Get(Glyph.Flag), "튜토리얼",
                 $"{Tutorials.DoneCount} / {Tutorials.All.Length} 완료", () => GoTab(Page.Tutorials));
-            // 2026-11-30: 세이브 데이터는 [전투원 보기]의 탭
+            // 2026-12-15: 세이브 데이터는 다시 독립 화면 (예전 2026-11-30 ~ : 전투원 보기의 탭)
             InfoTile(w, new Vector2(cx + tw2 + tg, rowB), new Vector2(tw2, th2), SteamIcons.Get(Glyph.Book), "세이브 데이터",
-                $"저장 {soulBook.saves.Count}개", () => { codexTab = 2; GoTab(Page.Characters); });
+                $"저장 {soulBook.saves.Count}개", () => Go(Page.Saves));
 
             // 이 화면의 대표 동작: 오른쪽 아래 엄지 자리의 황동 버튼 하나
             var go = BigPrimary(w, prototype ? "전투 시작" : "여정 출발",
@@ -1001,6 +1008,7 @@ namespace SteamPunkCard.Battle.View
         {
             if (sheet != null) Destroy(sheet);
             sheet = null;
+            sheetDirty = false;
         }
 
         void OpenPartySheet()
