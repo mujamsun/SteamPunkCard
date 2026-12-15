@@ -225,7 +225,7 @@ namespace SteamPunkCard.Battle.View
             var t = b.GetComponentInChildren<Text>();
             bool only = t == null || string.IsNullOrEmpty(t.text);
             float h = rt.sizeDelta.y, w = rt.sizeDelta.x;
-            float s = Mathf.Clamp(h * 0.46f, 22f, 44f);
+            float s = Mathf.Clamp(h * 0.54f, 24f, 56f); // 2026-12-15 사용자 요청 (아이콘 크게): 높이의 0.46 · 최대 44 → 0.54 · 56
             var icon = UIKit.Img("Icon", b.transform, sprite, t != null ? t.color : Text);
             var ir = icon.rectTransform;
             ir.sizeDelta = new Vector2(s, s);

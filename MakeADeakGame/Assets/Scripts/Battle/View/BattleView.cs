@@ -187,9 +187,101 @@ namespace SteamPunkCard.Battle.View
             public Unit Unit;
             public Image Plate, HpFill, ShieldFill, Face, Ring;
             public Text Name, Hp;
-            public ChipRow Chips;
+            public StatusIcons Icons;
             public Color RingColor;
-            public readonly List<ChipInfo> List = new List<ChipInfo>();
+            public readonly List<AllyMark> List = new List<AllyMark>();
+        }
+
+        /// <summary>
+        /// 아군 하나에 붙은 특수상태 하나 (2026-12-15 사용자 요청: 명부에는 아이콘만, 자세한 내용은 일시정지 화면에서).
+        /// Name · Detail은 일시정지 화면의 아군 상태 칸이 씀. Time = 남은 초 (시간제가 아니면 0)
+        /// </summary>
+        struct AllyMark
+        {
+            public Glyph Icon;
+            public Color Col;
+            public string Name, Detail;
+            public float Time;
+            public AllyMark(Glyph icon, Color col, string name, string detail, float time = 0f) { Icon = icon; Col = col; Name = name; Detail = detail; Time = time; }
+        }
+
+        /// <summary>아군 u에 지금 붙은 특수상태를 목록에 채움 (명부 아이콘 · 일시정지 상세가 같이 씀)</summary>
+        void FillAllyMarks(Unit u, int shield, List<AllyMark> list)
+        {
+            var b = Battle;
+            list.Clear();
+            if (b.IsCpuMarked(u)) list.Add(new AllyMark(Glyph.Strike, UIKit.Hex(0x9FE0FF), "CPU 표적", $"카드 코스트 +{Battle.CpuMarkCostUp} · CPU의 다음 공격이 약점 공격(+50%)")); // CPU 표적 (2026-11-30)
+            foreach (var kv in u.Statuses) // 적이 건 상태이상
+                list.Add(new AllyMark(StatusGlyph(kv.Key), UIKit.StatusColor(kv.Key), UIKit.StatusName(kv.Key), AllyStatusEffect(kv.Key), kv.Value));
+            if (shield > 0) list.Add(new AllyMark(Glyph.Shield, UIKit.Hex(0x6FA6E6), "보호막", $"{shield} · 체력보다 먼저 피해를 막음"));
+            if (u.Barrier > 0) list.Add(new AllyMark(Glyph.Shield, UIKit.Hex(0x9FD0FF), "차폐", $"×{u.Barrier} · 다음에 받는 피해가 1 (콜스틴 방전 회로)"));
+            if (u.Hots.Count > 0)
+                list.Add(new AllyMark(Glyph.Cross, UIKit.Hex(0x7FE3F0), "수복", $"×{u.Hots.Count} 지속 회복{(u.Hots.Any(h => h.ReduceDamage && h.PartyWide) && b.IsAmplified(PartyBuff.FullRepair) ? " · 받는 피해 없음" : u.Hots.Any(h => h.ReduceDamage) ? " · 받는 피해 -50%" : "")}{(u.Hots.Any(h => h.StatusImmune) ? " · 상태이상 면역" : "")}"));
+            if (u.Char.Id == CardLibrary.Cast && b.Overcharge > 0) list.Add(new AllyMark(Glyph.Strike, UIKit.Hex(0xFF9A8A), "탄약 응집", $"{b.Overcharge}{(b.Overcharge >= 5 ? " · 포신 예열: 카스틸 카드 피해 +35%" : " (5 이상이면 카스틸 카드 피해 +35%)")}"));
+            if (u.Char.Id == CardLibrary.Beast) list.Add(new AllyMark(Glyph.Drop, UIKit.Hex(0xE0A070), "연료 · 접목", $"연료 {b.Fuel} · 접목 {b.Graft} (접목 1당 모든 아군 피해 +1)"));
+            if (u.Char.Id == CardLibrary.Luci && b.Inversion > 0) list.Add(new AllyMark(Glyph.Scales, UIKit.Hex(0xF09AD8), "반전", $"×{b.Inversion}"));
+        }
+
+        static Glyph StatusGlyph(Status s) => s == Status.Shock ? Glyph.Bolt : s == Status.Freeze ? Glyph.Snow : s == Status.Corrode ? Glyph.Drop : Glyph.Crack;
+
+        static string AllyStatusEffect(Status s)
+        {
+            switch (s)
+            {
+                case Status.Shock: return "카드 코스트 +1";
+                case Status.Freeze: return "카드를 낼 수 없음";
+                case Status.Corrode: return "받는 피해 +20%";
+                default: return "받는 피해 +10%";
+            }
+        }
+
+        /// <summary>
+        /// 명부의 특수상태 아이콘 줄 (2026-12-15): 초상 아래 왼쪽부터 차례로. 어두운 원판 + 상태 색 테두리 + 상태 색 그림.
+        /// 시간제 상태는 1초 남으면 깜빡임. 칸 폭을 넘는 아이콘은 숨김 (자세한 목록은 일시정지 화면)
+        /// </summary>
+        sealed class StatusIcons
+        {
+            readonly RectTransform root;
+            readonly float size, gap, width;
+            readonly List<Image> discs = new List<Image>(), rings = new List<Image>(), glyphs = new List<Image>();
+
+            public StatusIcons(Transform parent, Vector2 topLeft, float width, float size)
+            {
+                root = UIKit.Rect("StatusIcons", parent);
+                UIKit.Place(root, topLeft, new Vector2(width, size), new Vector2(0f, 1f));
+                this.size = size; this.width = width; gap = Mathf.Round(size * 0.14f);
+            }
+
+            public void Set(List<AllyMark> list)
+            {
+                int fit = Mathf.Max(1, Mathf.FloorToInt((width + gap) / (size + gap)));
+                int n = Mathf.Min(list.Count, fit);
+                while (discs.Count < n)
+                {
+                    var d = UIKit.Img("Mark", root, UIKit.Circle, new Color(0.05f, 0.04f, 0.035f, 0.92f));
+                    d.raycastTarget = false;
+                    var r = UIKit.Img("Ring", d.transform, UIKit.Ring, Color.white);
+                    UIKit.Stretch(r.rectTransform); r.raycastTarget = false;
+                    var g = UIKit.Img("Glyph", d.transform, null, Color.white);
+                    UIKit.Stretch(g.rectTransform, size * 0.2f); g.raycastTarget = false;
+                    discs.Add(d); rings.Add(r); glyphs.Add(g);
+                }
+                for (int i = 0; i < discs.Count; i++)
+                {
+                    bool on = i < n;
+                    discs[i].gameObject.SetActive(on);
+                    if (!on) continue;
+                    var m = list[i];
+                    UIKit.Place(discs[i].rectTransform, new Vector2(i * (size + gap), 0f), new Vector2(size, size), new Vector2(0f, 1f));
+                    discs[i].rectTransform.anchorMin = discs[i].rectTransform.anchorMax = new Vector2(0f, 1f);
+                    discs[i].rectTransform.anchoredPosition = new Vector2(i * (size + gap), 0f);
+                    float a = m.Time > 0f && m.Time < 1f ? 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 9f)) : 1f;
+                    var sprite = SteamIcons.Get(m.Icon);
+                    if (glyphs[i].sprite != sprite) glyphs[i].sprite = sprite;
+                    glyphs[i].color = new Color(m.Col.r, m.Col.g, m.Col.b, a);
+                    rings[i].color = new Color(m.Col.r, m.Col.g, m.Col.b, 0.85f * a);
+                }
+            }
         }
         readonly List<RosterRow> roster = new List<RosterRow>();
 
@@ -204,13 +296,13 @@ namespace SteamPunkCard.Battle.View
             roster.Clear();
             // 2026-12-13 (HIG 최소 11pt = 30): 터치는 이름 · 체력 숫자 · 딱지를 전부 30으로. 그만큼 칸이 넓어지고 (BuildHud에서 폭 350),
             // 초상은 조금 줄이고, 딱지는 두 줄 (첫 줄은 초상 오른쪽부터). 리더 별은 이름 앞이 아니라 초상 위에 얹음 (이름 자리를 아낌)
+            // 2026-12-15 사용자 요청: 상태는 체력 막대 밑이 아니라 초상 밑부터 차례로, 글자 없이 아이콘만 (자세한 내용은 일시정지 화면)
             bool big = touch;
             float face = big ? 48f : 44f, ringD = face * 1.28f, pad = 6f;
-            int nameFont = big ? UIKit.MinFont : 17, hpFont = big ? UIKit.MinFont : 14, chipFont = big ? UIKit.MinFont : 12, lines = 2;
+            int nameFont = big ? UIKit.MinFont : 17, hpFont = big ? UIKit.MinFont : 14;
             float barH = big ? 10f : 8f, barY = big ? 50f : 33f;          // 막대 가운데 (칸 위에서부터)
-            float chipsTop = barY + barH / 2f + 5f;
-            float pitch = chipFont + 11f;
-            float rowH = chipsTop + lines * pitch + 2f, gap = 4f;
+            float iconS = big ? 46f : 30f, iconsTop = pad + ringD + (big ? 6f : 4f);
+            float rowH = iconsTop + iconS + pad, gap = 4f;
             int i = 0;
             float bottom = topLeft.y;
             foreach (var u in Battle.Allies)
@@ -261,8 +353,8 @@ namespace SteamPunkCard.Battle.View
                 row.ShieldFill.rectTransform.pivot = new Vector2(0, 0.5f);
                 UIKit.GaugeTicks(bg.rectTransform, 4, 0.4f, 1f);
 
-                // 딱지: 첫 줄은 초상 오른쪽에서, 둘째 줄부터는 칸 왼쪽 끝에서 시작
-                row.Chips = new ChipRow(prt, new Vector2(pad + 3f, rowH - chipsTop), w - pad * 2f - 8f, chipFont, 2, false, tx - (pad + 3f));
+                // 특수상태 아이콘: 초상 아래 왼쪽 끝부터 차례로
+                row.Icons = new StatusIcons(prt, new Vector2(pad + 2f, rowH - iconsTop), w - pad * 2f - 6f, iconS);
                 roster.Add(row);
                 bottom = yTop - rowH;
             }
@@ -282,23 +374,9 @@ namespace SteamPunkCard.Battle.View
                 r.ShieldFill.rectTransform.localScale = new Vector3(u.MaxHp > 0 ? Mathf.Clamp01((float)shield / u.MaxHp) : 0f, 1, 1);
                 r.Hp.text = !alive ? $"<color={SteamKit.SignalHex}>전투 불능</color>" : $"{hp}<color={SteamKit.Ink3Hex}>/{u.MaxHp}</color>";
 
-                // 상태이상 딱지: 색 + 글자 + 남은 초. 그 밖에 보호막 · 차폐 · 지속 회복 · 캐릭터 고유 수치
-                var list = r.List;
-                list.Clear();
-                if (alive)
-                {
-                    if (b.IsCpuMarked(u)) list.Add(ChipInfo.Solid($"표적 코스트+{Battle.CpuMarkCostUp}", UIKit.Hex(0x9FE0FF))); // CPU 표적 (2026-11-30)
-                    foreach (var kv in u.Statuses) // 적이 건 상태이상 (감전 = 카드 코스트 +1, 동결 = 카드 사용 불가, 부식 = 받는 피해 +20%, 균열 = +10%)
-                        list.Add(ChipInfo.Solid($"{(touch ? UIKit.StatusName(kv.Key) : UnitView.AllyStatusLabel(kv.Key))} {kv.Value:0.0}초", UIKit.StatusColor(kv.Key))); // 터치: 글자가 커져서 이름 + 남은 초만 (효과는 카드의 붉은 바늘 · 설명에서)
-                    if (shield > 0) list.Add(ChipInfo.Solid($"보호막 {shield}", UIKit.Hex(0x4F86C6), UIKit.Hex(0x0E1520)));
-                    if (u.Barrier > 0) list.Add(ChipInfo.Solid($"차폐 ×{u.Barrier}", UIKit.Hex(0x9FD0FF)));
-                    if (u.Hots.Count > 0)
-                        list.Add(ChipInfo.Solid($"수복 ×{u.Hots.Count}{(u.Hots.Any(h => h.ReduceDamage && h.PartyWide) && b.IsAmplified(PartyBuff.FullRepair) ? " 피해 없음" : u.Hots.Any(h => h.ReduceDamage) ? " 피해-50%" : "")}{(u.Hots.Any(h => h.StatusImmune) ? " 면역" : "")}", UIKit.Hex(0x7FE3F0)));
-                    if (u.Char.Id == CardLibrary.Cast && b.Overcharge > 0) list.Add(ChipInfo.Ghost($"탄약 응집 {b.Overcharge}", UIKit.Hex(0xFF9A8A)));
-                    if (u.Char.Id == CardLibrary.Beast) list.Add(ChipInfo.Ghost($"연료 {b.Fuel} · 접목 {b.Graft}", UIKit.Hex(0xE0A070)));
-                    if (u.Char.Id == CardLibrary.Luci && b.Inversion > 0) list.Add(ChipInfo.Ghost($"반전 ×{b.Inversion}", UIKit.Hex(0xF09AD8)));
-                }
-                r.Chips.Set(list);
+                // 특수상태 아이콘 (상태이상 · 보호막 · 차폐 · 지속 회복 · 캐릭터 고유 수치). 이름 · 효과 · 남은 초는 일시정지 화면에
+                if (alive) FillAllyMarks(u, shield, r.List); else r.List.Clear();
+                r.Icons.Set(r.List);
 
                 float dim = alive ? 1f : 0.4f;
                 if (r.Face != null) r.Face.color = new Color(r.Face.color.r, r.Face.color.g, r.Face.color.b, dim);
@@ -721,7 +799,7 @@ namespace SteamPunkCard.Battle.View
             ac.pressedColor = new Color(0.72f, 0.72f, 0.72f, 1f);
             autoBtn.colors = ac;
             autoBtn.onClick.AddListener(() => { Deselect(); if (!TutorialBlocks("오토")) autoOn = !autoOn; });
-            float ah = autoSize.y, iconD = ah * 0.56f;
+            float ah = autoSize.y, iconD = ah * 0.66f; // 2026-12-15 아이콘 크게: 0.56 → 0.66
             autoIcon = UIKit.Img("Key", autoPlate.transform, SteamIcons.Get(Glyph.WindKey), SteamKit.Ink2);
             UIKit.Place(autoIcon.rectTransform, new Vector2(18f + iconD / 2f, ah / 2f), new Vector2(iconD, iconD));
             float trackW = touch ? 84f : 62f, trackH = touch ? 42f : 30f;
@@ -2663,114 +2741,188 @@ namespace SteamPunkCard.Battle.View
         /// 전투원 패시브와 전체 카드 도감은 [전체 카드 보기]에서 열람.
         /// </summary>
         /// <remarks>
-        /// 2026-12-15 사용자 요청: 화면 위를 가로로 덮던 버튼 7개짜리 띠를 컴퓨터 · 터치 모두 모바일에 맞는 모양으로.
-        /// 기준은 모바일 UI 레퍼런스 보고서 (claude.ai 아티팩트 Ax4xqPpnbgYLbxo3JunaDD):
-        /// - 하단 50% 규칙: 화면 오른쪽 세로 패널. 가장 많이 누르는 [계속]을 맨 아래(엄지 · 리더 스킬 자리)에 가장 크게
-        /// - 메뉴 깊이 1: 버튼 하나 = 화면 하나. 조작법은 다른 화면으로 가지 않고 패널 옆에 펼침
-        /// - 3+1색: 황동 = [계속], 산화 구리 청록 = 다른 화면으로 가는 아이콘, 신호 적색 = [여정 포기] (엄지에서 가장 먼 맨 위에, 한 칸 띄워서)
-        /// - 질감(테두리 장식)은 패널 가장자리에만, 글자 칸은 평평하게. 터치 버튼은 HIG 44pt(122) 이상
-        /// 패널은 손패 오른쪽 끝 바깥(리더 스킬 · 버리기 · 덱 자리)만 써서 손패와 카드 정보창을 가리지 않음.
-        /// 배경을 눌러 계속하는 동작은 넣지 않음: 실시간 전투라 고정한 카드를 풀려고 빈 곳을 누르다 전투가 다시 흐르면 안 되므로
+        /// 2026-12-15 사용자 요청 (두 번째): 일시정지 화면을 처음부터 모바일 게임 느낌으로. 오토 설정 · 조작법 · 화면 전환은 [설정] 안으로.
+        /// 손패 위 전장을 덮는 가운데 창 하나 (PC · 터치 같은 모양, 크기만 다름):
+        /// - 왼쪽: 아군 상태 상세 — 명부에는 아이콘만 보이는 특수상태의 이름 · 남은 초 · 효과 (사용자 요청: 일시정지하면 확인 가능)
+        /// - 오른쪽: 큰 아이콘 타일 [전체 카드] · [기여도] · [설정], 맨 아래 가장 큰 [계속], 맨 위 구석에 작은 [여정 포기]
+        /// 손패는 창 아래에 그대로 보이고 끌어서 순서를 바꾸거나 눌러 정보를 볼 수 있음. 배경을 눌러 계속하는 동작은 넣지 않음 (실시간 전투)
         /// </remarks>
         GameObject BuildPauseOverlay()
         {
-            var dim = UIKit.Img("PauseDim", pauseLayer, null, new Color(0, 0, 0, 0.55f));
+            var dim = UIKit.Img("PauseDim", pauseLayer, null, new Color(0, 0, 0, 0.62f));
             UIKit.Stretch(dim.rectTransform); MobileUI.Bleed(dim); // 넓은 화면: 무대 밖 좌우까지 덮음
             dim.raycastTarget = true; // 필드 클릭(적 대상 지정, 리더 스킬, 버리기 등)을 막음
-            modalK = 1f; // 창을 통째로 키우지 않음: 칸 크기를 화면 단위로 바로 정함
+            modalK = 1f;
 
-            // ── 크기: 터치는 HIG (버튼 122 이상, 글자 Body 47), 컴퓨터는 같은 비율로 작게 ──
-            float right = touch ? MobileUI.EdgeR : 1896f;
-            float sw = touch ? Mathf.Max(440f, right - handR) : 340f;          // 터치: 손패 오른쪽 끝 바깥 폭 전부
-            float rowH = touch ? 122f : 74f, goH = touch ? 176f : 108f;
-            float gap = touch ? 12f : 10f, pad = touch ? 20f : 16f, apart = touch ? 36f : 26f; // apart = 여정 포기 줄을 띄우는 간격
-            int rowFont = UIKit.FontSize(20, UIKit.TypeStyle.Body);
-            // 아래부터: 계속 · (설정 · 전체 카드 · 기여도) · 여정 포기 · 제목 줄(제목 + 조작법 아이콘 버튼)
-            float ph = pad + goH + apart + rowH * 3 + gap * 2 + apart + rowH + gap + rowH + pad;
-            float bottom = 24f;
+            // ── 창 자리: 손패 바로 위 ~ 화면 위 끝 ──
+            float handTop = HandY + CardView.Size.y * HandScale / 2f;
+            float l = touch ? MobileUI.EdgeL : 160f, r = touch ? MobileUI.EdgeR : 1760f;
+            float pw = Mathf.Min(r - l, touch ? 1880f : 1360f), cx = (l + r) / 2f;
+            // PC: 손패 위 ~ 위쪽 줄 사이 가운데에 640 높이 (예전 1040까지 꽉 채우면 글자에 비해 빈칸이 너무 큼)
+            float bottom = handTop + (touch ? 14f : 50f), top = touch ? 1062f : bottom + 640f, ph = top - bottom;
+            var look = FrameLook.All(Corner.Chamfer, touch ? 22f : 16f, touch ? 3f : 2f, 1f, touch ? 5f : 4f, true);
+            var panel = SteamKit.Frame("PausePanel", dim.transform, look, new Color(SteamKit.Panel.r, SteamKit.Panel.g, SteamKit.Panel.b, 0.97f), SteamKit.Brass).rectTransform;
+            UIKit.Place(panel, new Vector2(cx, bottom), new Vector2(pw, ph), new Vector2(0.5f, 0f));
 
-            var panel = SteamKit.Frame("PausePanel", dim.transform, SteamKit.PanelLook("일시정지"), new Color(SteamKit.Panel.r, SteamKit.Panel.g, SteamKit.Panel.b, 0.97f), SteamKit.Brass).rectTransform;
-            UIKit.Place(panel, new Vector2(right, bottom), new Vector2(sw, ph), new Vector2(1f, 0f));
-            float inW = sw - pad * 2;
-
-            // 버튼 하나 (아이콘 왼쪽 + 글자). key = 컴퓨터 단축키 (터치는 안 보임). 터치에서는 이미 122 이상이라 TouchGrow가 더 키우지 않게
-            Button Row(Glyph glyph, string text, string key, MenuKit.Kind kind, float x, float y, float w, float h, System.Action onClick, Color? iconColor = null, int font = 0)
-            {
-                string keyHex = kind == MenuKit.Kind.Primary ? "#5A4426" : MenuKit.Text3Hex; // 황동 바탕 위에서는 어두운 갈색이라야 보임
-                string label = !touch && key != null ? $"{text}  <size={UIKit.MinFont + 2}><color={keyHex}>{key}</color></size>" : text;
-                var b = MenuKit.Button(panel, label, kind, new Vector2(x, y), new Vector2(w, h), onClick, Vector2.zero, font > 0 ? font : rowFont, "일시정지 " + text);
-                var icon = MenuKit.AddIcon(b, SteamIcons.Get(glyph));
-                if (iconColor.HasValue) icon.color = iconColor.Value;
-                return NoGrow(b);
-            }
-
-            // 맨 아래: [계속] (황동, 가장 크게)
-            float y = pad;
-            Row(Glyph.Play, "계속", "Space", MenuKit.Kind.Primary, pad, y, inW, goH, () => userPaused = false, null, UIKit.FontSize(26, UIKit.TypeStyle.Title2));
-            y += goH + apart;
-
-            // 다른 화면으로 가는 버튼 3개 (아래 = 엄지에 가까운 쪽부터). 아이콘은 산화 구리 청록
-            // 2026-12-15 사용자 요청: [설정]과 [오토 설정]을 [설정] 하나로. 오토 설정은 설정 화면 맨 위 '오토 전투' 줄에서 엶 (O 키는 그대로 바로 열림)
-            Color copper = SteamKit.CopperHi;
-            Row(Glyph.Cog, "설정", "S · O", MenuKit.Kind.Secondary, pad, y, inW, rowH, OpenSettings, copper); y += rowH + gap;
-            Row(Glyph.Cards, "전체 카드", "C", MenuKit.Kind.Secondary, pad, y, inW, rowH, OpenCodex, copper); y += rowH + gap;
-            Row(Glyph.Scales, "기여도", "G", MenuKit.Kind.Secondary, pad, y, inW, rowH, OpenContribution, copper); y += rowH + apart;
-
-            // 엄지에서 먼 위쪽: [여정 포기] (한 칸 띄움). 한 번 더 묻고 나감 (2026-11-27)
-            string quit = Battle.Run.IsTutorial ? "튜토리얼 나가기" : Battle.Run.Story != null ? "스토리 나가기" : Battle.Run.IsPrototype ? "전투 그만두기" : "여정 포기";
-            Row(Glyph.Flag, quit, null, MenuKit.Kind.Destructive, pad, y, inW, rowH, BuildAbandonConfirm, SteamKit.SignalHi);
-            y += rowH + gap;
-
-            // 맨 위 줄: 제목 + 오른쪽 끝 [조작법] 아이콘 버튼 (누르면 패널 왼쪽에 펼침 / 다시 누르면 닫힘)
-            var helpBtn = MenuKit.Button(panel, "", pauseHelp ? MenuKit.Kind.Primary : MenuKit.Kind.Plain, new Vector2(pad + inW - rowH, y), new Vector2(rowH, rowH), () =>
-            {
-                pauseHelp = !pauseHelp;
-                if (pauseOverlay != null) Destroy(pauseOverlay);
-                pauseOverlay = BuildPauseOverlay();
-            }, Vector2.zero, rowFont, "조작법 아이콘");
-            MenuKit.AddIcon(helpBtn, SteamIcons.Get(Glyph.Book)).rectTransform.anchoredPosition = new Vector2(0f, rowH * 0.13f); // 아래에 "조작법" 글자 자리
-            NoGrow(helpBtn);
-            // 테두리: 무작위 모양(뾰족한 꼬리표 등)이면 패널 밖으로 나가고 아래 글자가 잘려서, 네 귀만 깎은 반듯한 판으로
-            SteamKit.Skin(helpBtn.GetComponent<Image>(), FrameLook.All(Corner.Chamfer, touch ? 14f : 9f), pauseHelp ? SteamKit.OnBrass : SteamKit.Brass);
-            var title = MenuKit.Label(panel, "일시정지", UIKit.FontSize(MenuKit.Title, UIKit.TypeStyle.Title2), MenuKit.Text, new Vector2(pad + 4, y + rowH / 2f), new Vector2(inW - rowH - 12f, rowH),
+            float pad = touch ? 26f : 22f, gap = touch ? 14f : 12f, headH = touch ? 76f : 52f;
+            // 머리: 제목 + 오른쪽에 손패 안내
+            var title = MenuKit.Label(panel, "일시정지", UIKit.FontSize(MenuKit.Title, UIKit.TypeStyle.Title2), MenuKit.Text, new Vector2(pad + 4f, ph - pad - headH / 2f), new Vector2(pw * 0.3f, headH),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
             title.font = UIKit.TitleFont;
-            MenuKit.Label(helpBtn.transform, "조작법", UIKit.MinFont, pauseHelp ? MenuKit.OnAccent : MenuKit.Text2, new Vector2(rowH / 2f, 4f), new Vector2(rowH, UIKit.MinFont + 6),
-                TextAnchor.LowerCenter, FontStyle.Normal, new Vector2(0.5f, 0f)).raycastTarget = false;
+            MenuKit.Label(panel, touch ? "손패는 아래에서 끌어 순서를 바꾸고, 길게 눌러 정보를 볼 수 있어요" : "손패는 아래에서 끌어 순서를 바꾸고, 눌러서 정보를 고정할 수 있어요",
+                UIKit.FontSize(16, UIKit.TypeStyle.Footnote), MenuKit.Text2, new Vector2(pw - pad, ph - pad - headH / 2f), new Vector2(pw * 0.66f, headH),
+                TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1f, 0.5f));
+            var rule = UIKit.Img("Rule", panel, null, new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.45f));
+            UIKit.Place(rule.rectTransform, new Vector2(pad, ph - pad - headH - 4f), new Vector2(pw - pad * 2f, 2f), new Vector2(0f, 0.5f));
 
-            // 손패 위 안내 한 줄: 멈춘 동안 손패로 할 수 있는 것 (예전에는 띠 오른쪽 위 구석에 작게 있었음)
-            float handTop = HandY + CardView.Size.y * HandScale / 2f;
-            float hl = touch ? handL : HandCenterX - handWidth / 2f, hr = Mathf.Min(touch ? handR : HandCenterX + handWidth / 2f, right - sw - 16f);
-            var hint = MenuKit.Label(dim.transform, touch ? "손패: 끌어서 순서 바꾸기 · 길게 눌러 정보 보기 · 내는 것은 계속한 뒤에"
-                                                         : "손패: 끌어서 순서 바꾸기 · 눌러서 정보 고정 · 내는 것은 계속한 뒤에",
-                UIKit.FontSize(16, UIKit.TypeStyle.Footnote), MenuKit.Text2, new Vector2((hl + hr) / 2f, handTop + (touch ? 78f : 46f)), new Vector2(hr - hl, touch ? 50f : 30f),
-                TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
-            hint.raycastTarget = false;
-            UIKit.AddOutline(hint, new Color(0, 0, 0, 0.8f));
-
-            if (pauseHelp) BuildPauseHelp(dim.transform, right - sw - 16f, handTop + (touch ? 112f : 70f));
+            float bodyTop = ph - pad - headH - 14f, bodyH = bodyTop - pad;
+            float rightW = touch ? Mathf.Clamp(pw * 0.36f, 560f, 700f) : 470f;
+            float leftW = pw - pad * 2f - gap * 2f - rightW;
+            BuildPauseAllies(panel, new Vector2(pad, pad), new Vector2(leftW, bodyH));
+            BuildPauseButtons(panel, new Vector2(pw - pad - rightW, pad), new Vector2(rightW, bodyH));
             return dim.gameObject;
         }
 
         /// <summary>
-        /// 조작법 (일시정지 패널 왼쪽에 펼침, 2026-12-15). 오른쪽 끝 = rightX, 아래쪽 = bottomY (손패 안내 줄 위).
-        /// 글자가 칸에 다 들어가지 않으면 가장 작은 글자(터치 30 · 컴퓨터 12)까지 줄어듦
+        /// 일시정지 창 왼쪽: 아군 한 칸씩. 위 줄 = 초상 · 이름 · 체력, 그 아래 특수상태 한 줄에 하나씩 (아이콘 · 이름 · 남은 초 · 효과).
+        /// 칸 높이는 상태 줄 수만큼 (상태가 없으면 이름 줄만, 남는 높이는 칸마다 고르게 나눔). 다 안 들어가면 줄 높이를 줄임
         /// </summary>
-        void BuildPauseHelp(Transform parent, float rightX, float bottomY)
+        void BuildPauseAllies(RectTransform panel, Vector2 at, Vector2 size)
         {
-            float leftX = touch ? MobileUI.EdgeL : 40f;
-            float topY = touch ? 1056f : 1000f;
-            float w = Mathf.Min(rightX - leftX, touch ? 2000f : 1100f), h = topY - bottomY; // 터치: 왼쪽 명부까지 덮어 폭을 다 씀 (글이 덜 꺾이게)
-            float pad = touch ? 28f : 20f, titleH = touch ? 60f : 40f;
-            var help = SteamKit.Frame("PauseHelp", parent, SteamKit.PanelLook("조작법"), new Color(SteamKit.Soot.r, SteamKit.Soot.g, SteamKit.Soot.b, 0.96f), SteamKit.Brass).rectTransform;
-            UIKit.Place(help, new Vector2(rightX, bottomY), new Vector2(w, h), new Vector2(1f, 0f));
-            help.GetComponent<Image>().raycastTarget = true;
+            var box = UIKit.Rect("Allies", panel);
+            UIKit.Place(box, at, size, Vector2.zero);
+            var allies = Battle.Allies.Where(u => u.Char != null).ToList();
+            int n = Mathf.Max(1, allies.Count);
+            float rowGap = touch ? 10f : 8f, face = touch ? 64f : 54f, ip = touch ? 12f : 10f;
+            int nameFont = UIKit.FontSize(24, UIKit.TypeStyle.Callout), lineFont = UIKit.FontSize(18, UIKit.TypeStyle.Footnote);
+            float nameH = nameFont + 10f, lineH = lineFont * 1.32f, minLine = UIKit.MinFont * 1.18f;
 
-            var t = MenuKit.Label(help, "조작법", UIKit.FontSize(24, UIKit.TypeStyle.Title3), MenuKit.Text, new Vector2(pad, h - pad - titleH / 2f), new Vector2(w - pad * 2, titleH), TextAnchor.MiddleLeft, FontStyle.Bold);
-            t.font = UIKit.TitleFont;
+            // 아군마다 상태 목록과 필요한 높이
+            var lists = new List<List<AllyMark>>();
+            var alive = new List<bool>();
+            int totalLines = 0;
+            foreach (var u in allies)
+            {
+                bool al = impacts != null ? impacts.ShownAlive(u) : u.Alive;
+                var marks = new List<AllyMark>();
+                if (al) FillAllyMarks(u, impacts != null ? impacts.ShownShield(u) : u.Shield, marks);
+                lists.Add(marks); alive.Add(al);
+                totalLines += marks.Count;
+            }
+            float baseH = ip * 2f + Mathf.Max(nameH, face * 1.1f);
+            float free = size.y - rowGap * (n - 1) - baseH * n;
+            if (totalLines > 0 && totalLines * lineH > free) lineH = Mathf.Max(minLine, free / totalLines);
+            float extra = Mathf.Max(0f, free - totalLines * lineH) / n; // 남는 높이는 칸마다 고르게
 
+            float y = size.y;
+            for (int i = 0; i < allies.Count; i++)
+            {
+                var u = allies[i];
+                var marks = lists[i];
+                float rowH = baseH + marks.Count * lineH + extra;
+                y -= rowH;
+                var row = UIKit.Img("Ally", box, null, MenuKit.Surface2, true);
+                SteamKit.Skin(row, FrameLook.All(Corner.Chamfer, touch ? 12f : 8f), MenuKit.LineDim);
+                UIKit.Place(row.rectTransform, new Vector2(0f, y), new Vector2(size.x, rowH), Vector2.zero);
+                y -= rowGap;
+
+                // 위 줄: 초상 · (★) 이름 · 체력 (상태가 없으면 이름 옆에 '특수상태 없음')
+                float topMid = rowH - ip - Mathf.Max(nameH, face * 1.1f) / 2f;
+                var faceRt = CharacterArt.Portrait(row.transform, u.Char, face);
+                UIKit.Place(faceRt, new Vector2(ip + face * 0.64f, topMid), new Vector2(face, face));
+                SteamKit.PortraitRing(faceRt, u.Char.Id, u.Char.Id == Battle.Leader.Id ? SteamKit.BrassHi : Color.Lerp(UIKit.Hex(u.Rgb), SteamKit.Brass, 0.4f));
+                float tx = ip + face * 1.28f + (touch ? 16f : 12f), tw = size.x - tx - ip;
+                int hp = impacts != null ? impacts.ShownHp(u) : u.Hp;
+                string lead = u.Char.Id == Battle.Leader.Id ? $"<color={SteamKit.BrassHex}>★</color> " : "";
+                string hpText = !alive[i] ? $"<color={SteamKit.SignalHex}>전투 불능</color>" : $"{hp}<color={SteamKit.Ink3Hex}>/{u.MaxHp}</color>";
+                string none = marks.Count == 0 ? $"   <size={lineFont}><color={MenuKit.Text3Hex}>{(alive[i] ? "특수상태 없음" : "다음 전투에 나갈 수 없어요")}</color></size>" : "";
+                MenuKit.Label(row.transform, lead + u.Name + none, nameFont, MenuKit.Text, new Vector2(tx, topMid), new Vector2(tw * 0.72f, nameH), TextAnchor.MiddleLeft, FontStyle.Bold);
+                MenuKit.Label(row.transform, hpText, nameFont, MenuKit.Text, new Vector2(tx + tw, topMid), new Vector2(tw * 0.3f, nameH), TextAnchor.MiddleRight, FontStyle.Bold, new Vector2(1f, 0.5f));
+
+                // 상태 한 줄씩: 아이콘 + "감전 2.2초  카드 코스트 +1"
+                float ly = rowH - ip - Mathf.Max(nameH, face * 1.1f) - extra * 0.5f;
+                float iconS = Mathf.Min(lineH * 0.92f, touch ? 40f : 24f);
+                foreach (var m in marks)
+                {
+                    float mid = ly - lineH / 2f;
+                    var one = new List<AllyMark> { m };
+                    new StatusIcons(row.transform, new Vector2(tx, mid + iconS / 2f), iconS, iconS).Set(one);
+                    string time = m.Time > 0f ? $" {m.Time:0.0}초" : "";
+                    var t = MenuKit.Label(row.transform, $"<color=#{ColorUtility.ToHtmlStringRGB(m.Col)}><b>{m.Name}</b></color>{time}   <color={MenuKit.Text2Hex}>{m.Detail}</color>",
+                        lineFont, MenuKit.Text, new Vector2(tx + iconS + (touch ? 12f : 8f), mid), new Vector2(tw - iconS - 12f, lineH), TextAnchor.MiddleLeft);
+                    t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Truncate;
+                    t.resizeTextForBestFit = true; t.resizeTextMinSize = UIKit.MinFont; t.resizeTextMaxSize = lineFont;
+                    ly -= lineH;
+                }
+            }
+        }
+
+        /// <summary>일시정지 창 오른쪽: [여정 포기](작게, 맨 위) · 큰 아이콘 타일 3개 · [계속](가장 크게, 맨 아래)</summary>
+        void BuildPauseButtons(RectTransform panel, Vector2 at, Vector2 size)
+        {
+            var box = UIKit.Rect("Buttons", panel);
+            UIKit.Place(box, at, size, Vector2.zero);
+            float gap = touch ? 14f : 12f;
+            float goH = touch ? 156f : 100f, quitH = touch ? 104f : 60f;
+            float tileH = size.y - goH - quitH - gap * 2f - (touch ? 18f : 12f);
+            float tileW = (size.x - gap * 2f) / 3f;
+            tileH = Mathf.Min(tileH, tileW * 1.15f); // 남는 높이는 [여정 포기]와 타일 사이에 (타일이 세로로 길쭉해지지 않게)
+            FrameLook Chamfer(float c) => FrameLook.All(Corner.Chamfer, c, touch ? 2.5f : 2f);
+
+            // 맨 아래: [계속]
+            string goLabel = touch ? "계속" : $"계속  <size={UIKit.MinFont + 3}><color=#5A4426>Space</color></size>";
+            var go = MenuKit.Button(box, goLabel, MenuKit.Kind.Primary, Vector2.zero, new Vector2(size.x, goH), () => userPaused = false, Vector2.zero, UIKit.FontSize(28, UIKit.TypeStyle.Title2), "일시정지 계속");
+            SteamKit.Skin(go.GetComponent<Image>(), Chamfer(touch ? 18f : 12f), SteamKit.OnBrass);
+            MenuKit.AddIcon(go, SteamIcons.Get(Glyph.Play)).color = SteamKit.OnBrass;
+            NoGrow(go);
+
+            // 가운데: 큰 아이콘 타일 (아이콘 위 · 이름 아래). 아이콘은 산화 구리 청록 = 다른 화면으로 가는 버튼
+            var tiles = new (Glyph g, string name, string key, System.Action act)[]
+            {
+                (Glyph.Cards, "전체 카드", "C", OpenCodex),
+                (Glyph.Scales, "기여도", "G", OpenContribution),
+                (Glyph.Cog, "설정", "S", OpenSettings),
+            };
+            float tw = (size.x - gap * (tiles.Length - 1)) / tiles.Length, ty = goH + gap + (touch ? 18f : 12f);
+            for (int i = 0; i < tiles.Length; i++)
+            {
+                var tdef = tiles[i];
+                var b = MenuKit.Button(box, "", MenuKit.Kind.Secondary, new Vector2(i * (tw + gap), ty), new Vector2(tw, tileH), tdef.act, Vector2.zero, rowFontPause, "일시정지 " + tdef.name);
+                SteamKit.Skin(b.GetComponent<Image>(), Chamfer(touch ? 14f : 10f), SteamKit.Brass);
+                float iconD = Mathf.Min(tileH * 0.46f, tw * 0.5f);
+                var disc = UIKit.Img("IconDisc", b.transform, UIKit.Circle, new Color(0.05f, 0.04f, 0.035f, 0.8f));
+                disc.raycastTarget = false;
+                UIKit.Place(disc.rectTransform, new Vector2(tw / 2f, tileH * 0.6f), new Vector2(iconD, iconD));
+                var ring = UIKit.Img("Ring", disc.transform, UIKit.RingThin, new Color(SteamKit.CopperHi.r, SteamKit.CopperHi.g, SteamKit.CopperHi.b, 0.7f));
+                UIKit.Stretch(ring.rectTransform); ring.raycastTarget = false;
+                var icon = UIKit.Img("Icon", disc.transform, SteamIcons.Get(tdef.g), SteamKit.CopperHi);
+                UIKit.Stretch(icon.rectTransform, iconD * 0.2f); icon.raycastTarget = false;
+                var label = b.GetComponentInChildren<Text>();
+                label.text = touch ? tdef.name : $"{tdef.name} <size={UIKit.MinFont + 2}><color={MenuKit.Text3Hex}>{tdef.key}</color></size>";
+                label.fontSize = UIKit.FontSize(22, UIKit.TypeStyle.Subhead);
+                label.alignment = TextAnchor.MiddleCenter;
+                var lr = label.rectTransform;
+                lr.anchorMin = new Vector2(0f, 0f); lr.anchorMax = new Vector2(1f, 0f); lr.pivot = new Vector2(0.5f, 0f);
+                lr.offsetMin = new Vector2(6f, tileH * 0.07f); lr.offsetMax = new Vector2(-6f, tileH * 0.07f + label.fontSize + 12f);
+                NoGrow(b);
+            }
+
+            // 맨 위 (엄지에서 가장 멂): 작은 [여정 포기]. 한 번 더 묻고 나감 (2026-11-27)
+            string quit = Battle.Run.IsTutorial ? "튜토리얼 나가기" : Battle.Run.Story != null ? "스토리 나가기" : Battle.Run.IsPrototype ? "전투 그만두기" : "여정 포기";
+            var q = MenuKit.Button(box, quit, MenuKit.Kind.Destructive, new Vector2(size.x, size.y), new Vector2(touch ? 360f : 230f, quitH), BuildAbandonConfirm, new Vector2(1f, 1f),
+                UIKit.FontSize(16, UIKit.TypeStyle.Subhead), "일시정지 " + quit);
+            SteamKit.Skin(q.GetComponent<Image>(), Chamfer(touch ? 12f : 8f), SteamKit.SignalHi);
+            MenuKit.AddIcon(q, SteamIcons.Get(Glyph.Flag)).color = SteamKit.SignalHi;
+            MenuKit.Fit(q.GetComponentInChildren<Text>());
+            NoGrow(q);
+        }
+        int rowFontPause => UIKit.FontSize(20, UIKit.TypeStyle.Body);
+
+        /// <summary>조작법 (2026-12-15: 일시정지에서 [설정] 안으로 옮김. SettingsView의 '조작법' 칸에 그대로 들어감)</summary>
+        string ControlsHelp()
+        {
             string k(string key) => $"<color={MenuKit.AccentHex}><b>{key}</b></color>";
-            string body = touch // 터치 조작 (2026-12-07 모바일)
+            return touch
                 ? $"• {k("카드")}  톡 눌러서 또는 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · {k("길게 누르면")} 정보만 보고 쓰지 않음\n" +
                   $"• {k("리더 스킬")}  오른쪽 아래 다이얼을 누르거나 위로 끌어서 사용 · 길게 누르면 설명\n" +
                   $"• {k("버리기")}  리더 스킬 왼쪽 육각 버튼   • {k("적")}  누르면 공격 대상 지정\n" +
@@ -2781,15 +2933,8 @@ namespace SteamPunkCard.Battle.View
                   $"• {k("카드")}  누르거나 위로 끌어서 사용 · 좌우로 끌어서 순서 변경 · 적을 누르면 공격 대상 지정\n" +
                   $"• {k("멈춘 동안")}  누른 손패 카드는 정보가 고정되고 ← / → 로 옮길 수 있어요. 카드 사용 · 리더 스킬 · 버리기는 계속한 뒤에 돼요\n" +
                   $"<color={MenuKit.Text3Hex}>테스트용 (마우스를 올린 카드)  R 반짝임 · E 강화 바로 부여 · Shift+E 초강화</color>";
-            int size = UIKit.FontSize(18, UIKit.TypeStyle.Callout);
-            var b = MenuKit.Label(help, body, size, MenuKit.Text, new Vector2(pad, h - pad - titleH - 8f), new Vector2(w - pad * 2, h - pad * 2 - titleH - 8f),
-                TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
-            b.lineSpacing = 1.3f;
-            b.horizontalOverflow = HorizontalWrapMode.Wrap; b.verticalOverflow = VerticalWrapMode.Truncate; // 넘치면 아래로 빠져나가지 않고 글자가 줄어들게
-            b.resizeTextForBestFit = true; b.resizeTextMinSize = UIKit.MinFont; b.resizeTextMaxSize = size;
         }
 
-        bool pauseHelp;   // 일시정지 화면에서 조작법을 펼쳐 둠
         GameObject abandonConfirm;
 
         /// <summary>일시정지 화면의 [여정 포기]: 정말 포기할지 묻고, 포기하면 이번 여정을 끝내고 메인 화면으로 (전투 결과 · 보상 없음)</summary>
@@ -2859,7 +3004,8 @@ namespace SteamPunkCard.Battle.View
                     CloseSettings();
                     OpenAutoEditor(true);
                 }, // 2026-12-15: 오토 설정을 설정 안으로 합침
-                !Battle.Run.IsTutorial && Battle.Run.PartySlot < 0 ? "저장 파티로 시작한 여정이 아니라 오토 설정을 저장할 수 없어요" : null);
+                !Battle.Run.IsTutorial && Battle.Run.PartySlot < 0 ? "저장 파티로 시작한 여정이 아니라 오토 설정을 저장할 수 없어요" : null,
+                ControlsHelp()); // 2026-12-15: 조작법도 설정 안으로
         }
 
         void CloseSettings()

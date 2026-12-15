@@ -35,7 +35,8 @@ namespace SteamPunkCard.Battle.View
 
         static readonly Color SpendColor = new Color(SteamKit.Signal.r, SteamKit.Signal.g, SteamKit.Signal.b, 0.85f);
         static readonly Color BlockedFill = UIKit.Hex(0xF04A3A), BlockedTrack = UIKit.Hex(0x5E1D17);
-        static readonly Color NeedleUp = UIKit.Hex(0xFF5546), NeedleDown = UIKit.Hex(0x5CF08A);
+        /// <summary>코스트가 오른 카드 = 빨강, 싸진 카드 = 초록 (바늘 · 카드의 증감 표시가 같이 씀)</summary>
+        public static readonly Color NeedleUp = UIKit.Hex(0xFF5546), NeedleDown = UIKit.Hex(0x5CF08A);
         static readonly Color SteamUp = UIKit.Hex(0xE2463A), SteamDown = UIKit.Hex(0x46D474);
 
         RectTransform root, needleRt;

@@ -675,7 +675,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.Stretch(v.Rim.rectTransform);
             if (glyph != null)
             {
-                float inset = size * 0.24f;
+                float inset = size * 0.18f; // 2026-12-15 사용자 요청 (아이콘 크게): 0.24 → 0.18 (그림이 판의 52% → 64%)
                 v.GlyphShadow = UIKit.Img("GlyphShadow", v.Root, glyph, new Color(0, 0, 0, 0.6f));
                 UIKit.Stretch(v.GlyphShadow.rectTransform, inset);
                 v.GlyphShadow.rectTransform.anchoredPosition = new Vector2(size * 0.012f, -size * 0.02f);

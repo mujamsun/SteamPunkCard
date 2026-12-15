@@ -308,18 +308,7 @@ namespace SteamPunkCard.Battle.View
             float x = R;
             MenuKit.IconButton(w, Glyph.Cog, null, MenuKit.Kind.Secondary, new Vector2(x, MenuKit.NavY), new Vector2(barH + 12, barH), OpenSettings, new Vector2(1, 0.5f)).name = "SettingsButton";
             x -= barH + 12 + 12;
-            // 컴퓨터 ⇄ 모바일 화면 (2026-12-07 사용자 요청): 누르면 저장하고 이 화면부터 바로 바뀜. 설정의 [화면 모드]와 같은 값
-            bool mobile = MobileUI.Active;
-            float modeW = touch ? 430f : 300f; // 터치: 글자가 한 줄로 들어가는 폭
-            MenuKit.IconButton(w, mobile ? MenuKit.IconMonitor : MenuKit.IconPhone, mobile ? "컴퓨터 화면으로" : "모바일 화면으로", MenuKit.Kind.Secondary,
-                new Vector2(x, MenuKit.NavY), new Vector2(modeW, barH), () =>
-                {
-                    MobileUI.SetActive(!mobile);
-                    Rebuild();
-                }, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, UIKit.TypeStyle.Footnote));
-            MenuKit.Label(w, mobile ? "지금: 모바일 화면 (큰 버튼 · 터치)" : "지금: 컴퓨터 화면 (마우스 · 키보드)", UIKit.FontSize(MenuKit.Caption, UIKit.TypeStyle.Caption2), MenuKit.Text2,
-                new Vector2(R, MenuKit.NavY - barH / 2 - (touch ? 20 : 16)), new Vector2(touch ? 700 : 420, touch ? 36 : 22), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
-            x -= modeW + 18;
+            // 컴퓨터 ⇄ 모바일 화면 전환은 2026-12-15 사용자 요청으로 설정(톱니) 안의 [화면 모드]로 옮김. 설정을 닫으면 이 화면이 다시 그려져 바로 바뀜
             // 영혼석
             float soulW = touch ? 70f : 64f;
             MenuKit.Label(w, $"<b>{soulBook.soulStones}</b>", UIKit.FontSize(MenuKit.Headline, UIKit.TypeStyle.Subhead), MenuKit.Text, new Vector2(x, MenuKit.NavY), new Vector2(soulW, touch ? 52 : 34), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));

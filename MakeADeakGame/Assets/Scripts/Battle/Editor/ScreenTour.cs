@@ -381,14 +381,31 @@ namespace SteamPunkCard.Battle.EditorTools
                 cut.Hide();
                 yield return 0.1f;
             }
+            // 2026-12-15: 카드 코스트 증감 표시 (빨간 ▲ · 초록 ▼). 손패 앞 카드 +2, 코스트가 있는 다음 카드 -1을 잠깐 걸고 찍은 뒤 되돌림
+            if (WantShot("battle", "costdelta") && b.Hand.Count >= 2)
+            {
+                var upCard = b.Hand[0];
+                var downCard = b.Hand.Skip(1).FirstOrDefault(c => b.EffectiveCost(c) > 0);
+                upCard.HandCostMod += 2;
+                // 명부 상태 아이콘 · 일시정지 상세도 같이 보이게: 앞 두 아군에게 감전 · 보호막 (점검용 전투라 되돌리지 않음)
+                var al = b.Allies.Where(x => x.Char != null && x.Alive).ToList();
+                if (al.Count > 0) { al[0].Statuses[Status.Shock] = 3f; al[0].Shield += 20; }
+                if (al.Count > 1) al[1].Statuses[Status.Corrode] = 0.6f;
+                if (downCard != null) downCard.HandCostMod -= 1;
+                yield return Shot("battle_costdelta", 0.4f);
+                upCard.HandCostMod -= 2;
+                if (downCard != null) downCard.HandCostMod += 1;
+            }
             if (WantShot("battle", "pause") && Click("Pause")) yield return Shot("battle_pause", 0.5f);
-            if (WantShot("battle", "help") && Click("조작법")) { yield return Shot("battle_help", 0.5f); }
+            // 2026-12-15: 조작법은 일시정지에서 설정 안으로 옮김 → battle_settings_end (설정 맨 아래)에서 봄
             if (WantShot("battle", "codex") && Click("전체 카드")) { yield return Shot("battle_codex", 0.5f); Click("닫기"); yield return 0.2f; }
             if (WantShot("battle", "contribution") && Click("기여도")) { yield return Shot("battle_contribution", 0.5f); Click("닫기"); yield return 0.2f; }
             // 2026-12-15: 일시정지의 [설정]에 오토 설정이 합쳐짐 → 설정 화면과, 거기서 연 오토 설정 (닫으면 설정으로 돌아옴)
             if (WantShot("battle", "settings") && Click("설정"))
             {
                 yield return Shot("battle_settings", 0.5f);
+                var sc = Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None).FirstOrDefault(x => x.name == "SettingsScroll");
+                if (sc != null) { sc.verticalNormalizedPosition = 0f; yield return Shot("battle_settings_end", 0.3f); }
                 if (Click("오토 설정 열기")) { yield return Shot("battle_settings_auto", 0.6f); Click("닫기"); yield return 0.3f; }
                 Click("닫기"); yield return 0.2f;
             }

@@ -30,6 +30,7 @@ namespace SteamPunkCard.Battle.View
         readonly string autoName;   // 지금 쓰는 오토 이름 (전투 중에만)
         readonly Action openAuto;   // 오토 설정 열기 (전투 중에만, 2026-12-15 일시정지의 [설정]과 [오토 설정]을 합침)
         readonly string autoBlocked; // 오토 설정을 열 수 없는 까닭 (있으면 버튼이 흐려지고 설명 자리에 이 글)
+        readonly string controlsHelp; // 조작법 글 (전투 중에만, 2026-12-15 일시정지에서 옮겨 옴)
         GameObject root;
         ScrollRect scroll;
         RectTransform body;
@@ -39,7 +40,8 @@ namespace SteamPunkCard.Battle.View
         /// <param name="autoName">지금 쓰는 오토 이름. openAuto와 함께 주면 맨 위에 '오토 전투' 줄이 생김</param>
         /// <param name="openAuto">오토 설정 화면 열기 (설정 화면은 여는 쪽이 닫음)</param>
         /// <param name="autoBlocked">오토 설정을 열 수 없는 까닭 (예: 저장 파티로 시작하지 않은 여정). null이면 열 수 있음</param>
-        public SettingsView(RectTransform layer, string leaderName, Action onClosed, string autoName = null, Action openAuto = null, string autoBlocked = null)
+        /// <param name="controlsHelp">조작법 글. 주면 맨 아래에 '조작법' 칸이 생김</param>
+        public SettingsView(RectTransform layer, string leaderName, Action onClosed, string autoName = null, Action openAuto = null, string autoBlocked = null, string controlsHelp = null)
         {
             this.layer = layer;
             this.leaderName = leaderName;
@@ -47,6 +49,7 @@ namespace SteamPunkCard.Battle.View
             this.autoName = autoName;
             this.openAuto = openAuto;
             this.autoBlocked = autoBlocked;
+            this.controlsHelp = controlsHelp;
             Build(0f);
         }
 
@@ -99,7 +102,7 @@ namespace SteamPunkCard.Battle.View
 
             // 터치 조작 (2026-12-07 모바일, MobileUI): 손패 · 버튼을 크게, 길게 눌러 정보 보기
             Head("조작");
-            Row("화면 모드", "모바일: 큰 손패 · 버튼, 길게 누르면 정보만 보기. 자동: 휴대폰 · 태블릿이면 모바일\n전투 중에 바꾸면 다음 화면부터 적용돼요. 메인 메뉴 첫 화면의 버튼은 바로 바뀌어요",
+            Row("화면 모드", "모바일: 큰 손패 · 버튼, 길게 누르면 정보만 보기. 자동: 휴대폰 · 태블릿이면 모바일\n메인 메뉴에서는 설정을 닫으면 바로, 전투 중에는 다음 화면부터 바뀌어요",
                 new[] { "자동", "모바일", "컴퓨터" }, (int)s.touchUi, i => s.touchUi = (TouchUiMode)i);
 
             Head("컷인");
@@ -131,6 +134,12 @@ namespace SteamPunkCard.Battle.View
                 s.skillBanner, on => s.skillBanner = on);
             Row("웨이브 알림", "한 줄: 화면을 가리지 않고 위쪽에 한 줄로만 알려요 (다음 웨이브까지 기다리는 시간은 같아요)",
                 new[] { "화면 전체", "한 줄" }, s.waveBanner ? 0 : 1, i => s.waveBanner = i == 0);
+
+            if (!string.IsNullOrEmpty(controlsHelp)) // 전투 조작법 (2026-12-15: 일시정지 화면에서 옮겨 옴)
+            {
+                Head("조작법");
+                TextBlock(controlsHelp);
+            }
 
             MenuKit.FinishScroll(scroll, y + 8f, scrollY);
         }
@@ -165,6 +174,22 @@ namespace SteamPunkCard.Battle.View
                 new Vector2(1f, 0.5f), UIKit.FontSize(MenuKit.Body, UIKit.TypeStyle.Subhead));
             if (touch) TouchGrow.Skip(b);
             if (!enabled) MenuKit.SetEnabled(b, false);
+            y += h + RowGap;
+        }
+
+        /// <summary>글만 있는 칸 (조작법): 폭에 맞춰 줄바꿈하고 높이는 글 높이만큼</summary>
+        void TextBlock(string text)
+        {
+            bool touch = MobileUI.Active;
+            float w = PanelW - 80f - 20f, padX = 24f, padY = touch ? 18f : 12f;
+            var bg = UIKit.Img("Block", body, null, MenuKit.Surface2, true);
+            SteamKit.Skin(bg, MenuKit.RowLook("설정 줄"), MenuKit.LineDim);
+            var t = UIKit.Label("Text", bg.transform, text, touch ? UIKit.Pt(UIKit.TypeStyle.Footnote) : MenuKit.Caption + 1, MenuKit.Text, TextAnchor.UpperLeft);
+            t.lineSpacing = 1.25f;
+            t.rectTransform.sizeDelta = new Vector2(w - padX * 2f, 10f);
+            float h = Mathf.Ceil(t.preferredHeight) + padY * 2f;
+            MenuKit.Top(bg.rectTransform, 0f, y, new Vector2(w, h));
+            UIKit.Place(t.rectTransform, new Vector2(padX, h - padY), new Vector2(w - padX * 2f, h - padY * 2f), new Vector2(0f, 1f));
             y += h + RowGap;
         }
 

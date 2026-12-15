@@ -29,6 +29,7 @@ namespace SteamPunkCard.Battle.View
         GameObject face;
         Image back, border, dim, noCostBand, glow;
         PressureGauge costGauge;
+        Image costBadge, costArrow; // 코스트 증감 표시 (2026-12-15): 압력계 오른쪽 위의 빨간 ▲ (오름) · 초록 ▼ (내림)
         Text nameText, ownerText, tagText, epiText, waitText;
         RectTransform waitRoot;
         Color costRingColor;
@@ -213,6 +214,15 @@ namespace SteamPunkCard.Battle.View
             costRingColor = Color.Lerp(SteamKit.BrassHi, col, 0.25f);
             costGauge.SetRing(costRingColor);
             // 처음 모습: 전투 중에 만든 카드는 지금 코스트 기준 (날아오는 동안에도 맞게), 그 밖에는 가득 찬 압력계 기준
+            // 코스트 증감 표시 (2026-12-15 사용자 요청: 카드에 붙은 증가 · 감소 아이콘을 빨강 · 초록으로). 압력계 오른쪽 위에 걸친 작은 원판 + 화살표
+            costBadge = UIKit.Img("CostDelta", costCircle, UIKit.Circle, PressureGauge.NeedleUp);
+            UIKit.Place(costBadge.rectTransform, new Vector2(CostSize * 0.92f, CostSize * 0.86f), new Vector2(BadgeSize, BadgeSize));
+            var badgeEdge = UIKit.Img("Edge", costBadge.transform, UIKit.RingThin, new Color(0f, 0f, 0f, 0.85f));
+            UIKit.Stretch(badgeEdge.rectTransform, -1.5f);
+            costArrow = UIKit.Img("Arrow", costBadge.transform, SteamIcons.Get(Glyph.Strike), Color.white); // 화살 (꺾쇠 ‹는 돌리면 체크 표시처럼 보여서)
+            UIKit.Place(costArrow.rectTransform, new Vector2(BadgeSize / 2f, BadgeSize / 2f), new Vector2(BadgeSize * 0.78f, BadgeSize * 0.78f));
+            foreach (var g in costBadge.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+            costBadge.gameObject.SetActive(false);
             if (owner != null && owner.Battle != null) ApplyCostGauge(owner.Battle, owner.Battle.EffectiveCost(Card));
             else ShowCostOnFullGauge();
 
@@ -301,7 +311,22 @@ namespace SteamPunkCard.Battle.View
             costGauge.Set(b.Cost, BattleConfig.CostSoftCap);
             costGauge.Preview(eff);
             costGauge.SetBlocked(eff > b.Cost + 0.0001f);
-            costGauge.SetTint(CostTint(b, Card));
+            var tint = CostTint(b, Card);
+            costGauge.SetTint(tint);
+            ShowCostDelta(tint);
+        }
+
+        /// <summary>코스트 증감 원판: 오름 = 빨간 바탕에 ▲, 내림 = 초록 바탕에 ▼, 그대로면 숨김</summary>
+        void ShowCostDelta(GaugeTint tint)
+        {
+            if (costBadge == null) return;
+            costBadge.gameObject.SetActive(tint != GaugeTint.None);
+            if (tint == GaugeTint.None) return;
+            bool up = tint == GaugeTint.Up;
+            costBadge.color = up ? PressureGauge.NeedleUp : PressureGauge.NeedleDown;
+            costArrow.color = up ? Color.white : SteamKit.OnBrass; // 밝은 초록 위에서는 어두운 화살표가 잘 보임
+            costArrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, up ? 45f : -135f); // ↗ 모양 화살을 돌려서 ↑ · ↓
+            costArrow.rectTransform.anchoredPosition = new Vector2(BadgeSize / 2f, BadgeSize / 2f);
         }
 
         /// <summary>전투 밖 (카드 소개창 · 도감, 2026-12-11 사용자 요청): 코스트가 가득 찬 압력계에서 이 카드가 쓰는 양을 붉게</summary>
@@ -311,6 +336,7 @@ namespace SteamPunkCard.Battle.View
             costGauge.Preview(Card.Def.Cost);
             costGauge.SetBlocked(false);
             costGauge.SetTint(GaugeTint.None);
+            ShowCostDelta(GaugeTint.None);
         }
 
         // ───────── 상태 표시 ─────────
@@ -483,6 +509,8 @@ namespace SteamPunkCard.Battle.View
         public static readonly Vector2 CostLocalPos = new Vector2(28, 200);
         /// <summary>코스트 원(작은 압력계) 지름. 2026-12-11: 44 → 52 / 2026-12-13 사용자 요청: 예전 코스트 원만 한 크기로 (46), 숫자 없이 압력계만</summary>
         public const float CostSize = 46f;
+        /// <summary>코스트 증감 원판 지름 (카드 안 단위. 터치 손패는 1.6배라 화면에서 약 35)</summary>
+        const float BadgeSize = 22f;
 
         /// <summary>코스트 숫자가 바뀌었음을 보여 줌: 원이 톡 커졌다 돌아오고 색 고리가 퍼짐 (로제타 압력 조절 · 오버클럭)</summary>
         public void PulseCost(Color color, float delay = 0f)
