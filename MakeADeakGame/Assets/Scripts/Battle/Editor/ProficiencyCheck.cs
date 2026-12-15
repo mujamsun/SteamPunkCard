@@ -42,6 +42,8 @@ namespace SteamPunkCard.Battle.EditorTools
                 Units();
                 MarienTables();
                 MarienUnits();
+                CastilTables();
+                CastilUnits();
                 if (journeys > 0) Journeys(journeys);
             }
             finally { RunState.LevelSource = savedSource; }
@@ -385,6 +387,255 @@ namespace SteamPunkCard.Battle.EditorTools
                 Check(run.CarriedShield.Count > 0 && run.CarriedShield.Values.All(v => v > 0), $"30단계 커튼 보호막 이월 {run.CarriedShield.Count}명");
                 var next = Battle.CreatePrototype(6, run);
                 Check(next.Allies.All(x => x.Shield > 0 && x.CurtainShield == x.Shield) && run.CarriedShield.Count == 0, "다음 전투 시작 때 커튼 보호막");
+            }
+        }
+
+        // ───────────────────────────── 카스틸 (2026-12-11, Docs/Characters/Castil_숙련도.md) ─────────────────────────────
+        static void CastilTables()
+        {
+            log("[카스틸 단계표]");
+            var pre = new Dictionary<int, float> { { 0, .15f }, { 4, .35f }, { 5, .35f }, { 9, .45f }, { 14, .55f }, { 19, .65f }, { 24, .70f }, { 29, .725f }, { 30, .725f } };
+            foreach (var kv in pre) Check(Near(CastilProf.PreheatPct(kv.Key), kv.Value), $"포신 예열 {kv.Key}단계 {CastilProf.PreheatPct(kv.Key)} (표 {kv.Value})");
+            Check(!CastilProf.PreheatAllCards(4) && CastilProf.PreheatAllCards(5), "예열: 0~4단계는 기본 카드만");
+            Check(CastilProf.PreheatTiers(29, 12) == 1 && CastilProf.PreheatTiers(30, 12) == 4 && CastilProf.PreheatTiers(30, 2) == 0 && CastilProf.PreheatTiers(5, 4) == 0 && CastilProf.PreheatTiers(5, 5) == 1, "예열 단 수 (30단계 문턱 3 · 상한 없음)");
+            Check(CastilProf.UltDensity(9) == 0 && CastilProf.UltDensity(10) == 1 && CastilProf.CardDensity(14) == 0 && CastilProf.CardDensity(15) == 1 && CastilProf.ExhaustPerDensity(19) == 0 && CastilProf.ExhaustPerDensity(20) == 2 && !CastilProf.DoubleFire(24) && CastilProf.DoubleFire(25), "패시브 이정표 10 · 15 · 20 · 25");
+
+            var load = new Dictionary<int, int> { { 0, 33 }, { 4, 45 }, { 5, 45 }, { 9, 51 }, { 14, 57 }, { 19, 63 }, { 24, 66 }, { 30, 68 } };
+            var loadE = new Dictionary<int, int> { { 0, 48 }, { 5, 60 }, { 9, 69 }, { 14, 78 }, { 19, 87 }, { 24, 92 }, { 30, 94 } };
+            foreach (var kv in load) Check(CastilProf.LoadDamage(kv.Key, false) == kv.Value, $"장전 사격 {kv.Key}단계 {CastilProf.LoadDamage(kv.Key, false)} (표 {kv.Value})");
+            foreach (var kv in loadE) Check(CastilProf.LoadDamage(kv.Key, true) == kv.Value, $"장전 사격 강화 후 {kv.Key}단계 {CastilProf.LoadDamage(kv.Key, true)} (표 {kv.Value})");
+            Check(CastilProf.LoadDensity(0, false) == 2 && CastilProf.LoadDensity(5, false) == 4 && CastilProf.LoadDensity(15, false) == 6 && CastilProf.LoadDensity(20, false) == 8, "장전 사격 밀도 증가 2 · 4 · 6 · 8");
+            Check(CastilProf.LoadDensity(0, true) == 3 && CastilProf.LoadDensity(5, true) == 6 && CastilProf.LoadDensity(15, true) == 9 && CastilProf.LoadDensity(20, true) == 12, "장전 사격 강화 후 밀도 증가 3 · 6 · 9 · 12");
+            Check(CastilProf.LoadExtraShots(9, false) == 0 && CastilProf.LoadExtraShots(10, false) == 1 && CastilProf.LoadExtraShots(20, false) == 2 && CastilProf.LoadExtraShots(10, true) == 2 && CastilProf.LoadExtraShots(20, true) == 4, "추가 사격 1 · 2 / 2 · 4");
+            Check(CastilProf.LoadStack(24, false) == 0 && CastilProf.LoadStack(25, false) == 50 && CastilProf.LoadStack(25, true) == 75, "연속 장전 +50 / +75");
+
+            Check(Near(CastilProf.PowderBonus(0, false), .55f) && Near(CastilProf.PowderBonus(5, false), .75f) && Near(CastilProf.PowderBonus(19, false), 1.05f) && Near(CastilProf.PowderBonus(24, false), 1.10f) && Near(CastilProf.PowderBonus(30, false), 1.125f), "화약 증량 보너스 강화 전");
+            Check(Near(CastilProf.PowderBonus(0, true), .80f) && Near(CastilProf.PowderBonus(5, true), 1f) && Near(CastilProf.PowderBonus(19, true), 1.45f) && Near(CastilProf.PowderBonus(24, true), 1.525f) && Near(CastilProf.PowderBonus(30, true), 1.5625f), "화약 증량 보너스 강화 후");
+            Check(CastilProf.PowderDensity(0, false) == 3 && CastilProf.PowderDensity(5, false) == 6 && CastilProf.PowderDensity(15, false) == 8 && CastilProf.PowderDensity(0, true) == 4 && CastilProf.PowderDensity(5, true) == 8 && CastilProf.PowderDensity(15, true) == 12, "화약 증량 밀도 증가 3 · 6 · 8 / 4 · 8 · 12");
+            Check(CastilProf.PowderShare(9) == 0f && Near(CastilProf.PowderShare(10), .5f) && Near(CastilProf.PowderFuse(20, false), .05f) && Near(CastilProf.PowderFuse(20, true), .10f) && Near(CastilProf.PowderKeep(25), .5f) && !CastilProf.PowderFinal(29) && CastilProf.PowderFinal(30), "화약 배분 · 도화선 · 예비 장약 · 최종 장약");
+
+            var shock = new Dictionary<int, int> { { 0, 30 }, { 4, 50 }, { 5, 50 }, { 9, 60 }, { 19, 80 }, { 24, 85 }, { 30, 88 } };
+            var shockE = new Dictionary<int, int> { { 0, 55 }, { 5, 75 }, { 9, 90 }, { 19, 120 }, { 24, 128 }, { 30, 131 } };
+            foreach (var kv in shock) Check(CastilProf.ShockBase(kv.Key, false) == kv.Value, $"약점 저격 {kv.Key}단계 {CastilProf.ShockBase(kv.Key, false)} (표 {kv.Value})");
+            foreach (var kv in shockE) Check(CastilProf.ShockBase(kv.Key, true) == kv.Value, $"약점 저격 강화 후 {kv.Key}단계 {CastilProf.ShockBase(kv.Key, true)} (표 {kv.Value})");
+            Check(CastilProf.ShockPerExhaust(9, false) == 5 && CastilProf.ShockPerExhaust(10, false) == 6 && CastilProf.ShockPerExhaust(20, false) == 7 && CastilProf.ShockPerExhaust(9, true) == 10 && CastilProf.ShockPerExhaust(10, true) == 12 && CastilProf.ShockPerExhaust(20, true) == 15, "약점 저격 배수");
+            Check(CastilProf.ShockSeconds(4, true) == 0f && Near(CastilProf.ShockSeconds(5, false), 5f) && Near(CastilProf.ShockSeconds(30, true), 10f), "약점 저격 감전 0~4단계 없음 · 5 / 10초");
+            Check(CastilProf.ShockDensity(24, false) == 6 && CastilProf.ShockDensity(25, false) == 8 && CastilProf.ShockDensity(24, true) == 8 && CastilProf.ShockDensity(25, true) == 12, "약점 저격 밀도 증가 25단계");
+
+            var cannon = new Dictionary<int, int> { { 0, 140 }, { 3, 185 }, { 4, 200 }, { 5, 200 }, { 9, 230 }, { 14, 260 }, { 19, 290 }, { 24, 305 }, { 30, 313 } };
+            foreach (var kv in cannon) Check(CastilProf.CannonBase(kv.Key) == kv.Value, $"전탄 발사 {kv.Key}단계 {CastilProf.CannonBase(kv.Key)} (표 {kv.Value})");
+            Check(Near(CastilProf.CannonPerOvercharge(9), .35f) && Near(CastilProf.CannonPerOvercharge(10), .5f) && Near(CastilProf.CannonPerOvercharge(20), .7f), "응집 1당 35 · 50 · 70%");
+            Check(!CastilProf.CannonAllEnemies(4) && CastilProf.CannonAllEnemies(5), "전탄 발사 0~4단계 단일");
+            Check(CastilProf.DensityGain(29, 50) == 1 && CastilProf.DensityGain(30, 0) == 2 && CastilProf.DensityGain(30, 10) == 2 && CastilProf.DensityGain(30, 25) == 3 && CastilProf.DensityGain(30, 100) == 10, "연쇄 응집 (10%, 올림, 최소 2)");
+            Check(Near(CastilProf.PierceSeconds(10), 3f) && CastilProf.BarrelEngrave(15) == 1 && Near(CastilProf.ScopeMul(20), 1.3f) && CastilProf.CaseEngrave(25) == 1 && CastilProf.PierceSeconds(9) == 0f && CastilProf.ScopeMul(19) == 1f, "탄약 응집 이정표");
+        }
+
+        /// <summary>카스틸 · 로제타 · 마리엔 파티 (카스틸 리더), 카스틸 단계 lv. 적은 버티기만 하고 약점 · 내성 타입이 없음</summary>
+        static Battle MakeC(int lv, int seed = 13)
+        {
+            var run = RunState.FromIds(new[] { CardLibrary.Cast, CardLibrary.Rose, CardLibrary.Mari }, CardLibrary.Cast);
+            run.Levels[CardLibrary.Cast] = lv;
+            var b = Battle.CreatePrototype(seed, run);
+            b.EnemiesHold = true;
+            foreach (var e in b.Enemies) { e.MaxHp = 100000; e.Hp = 100000; e.WeakType = DamageType.None; e.ResistType = DamageType.None; }
+            b.Cost = 2f;
+            b.DeckInsertOverride = d => int.MaxValue;
+            return b;
+        }
+
+        static int EnemyLoss(Battle b) => b.Enemies.Sum(e => e.MaxHp - e.Hp);
+
+        static void CastilUnits()
+        {
+            log("[카스틸 작동]");
+            {
+                var run = RunState.FromIds(new[] { CardLibrary.Cast }, CardLibrary.Cast);
+                run.Levels[CardLibrary.Cast] = 0;
+                Check(run.MaxHpOf(run.Party[0]) == 202, $"0단계 체력 {run.MaxHpOf(run.Party[0])} (202)");
+                run.Levels[CardLibrary.Cast] = 30;
+                Check(run.MaxHpOf(run.Party[0]) == 282, $"30단계 체력 {run.MaxHpOf(run.Party[0])} (282)");
+            }
+            foreach (int lv in new[] { 0, 4, 5, 10, 15, 20, 25, 30 })
+            {
+                // 장전 사격: 피해 × (1 + 추가 사격), 밀도 증가 (+ 15단계 패시브 1장)
+                var b = MakeC(lv);
+                int before = InDeck(b, CardLibrary.DensityId);
+                b.Play(Take(b, "c_load"));
+                int shots = 1 + CastilProf.LoadExtraShots(lv, false);
+                Check(EnemyLoss(b) == CastilProf.LoadDamage(lv, false) * shots, $"{lv}단계 장전 사격 피해 {EnemyLoss(b)} ({CastilProf.LoadDamage(lv, false)} × {shots})");
+                int dens = CastilProf.LoadDensity(lv, false) + CastilProf.CardDensity(lv);
+                Check(InDeck(b, CardLibrary.DensityId) - before == dens, $"{lv}단계 장전 사격 밀도 증가 {InDeck(b, CardLibrary.DensityId) - before} ({dens})");
+                Check(b.LoadStackBonus == CastilProf.LoadStack(lv, false), $"{lv}단계 연속 장전 {b.LoadStackBonus}");
+
+                // 포신 예열: 응집 5 → 장전 사격은 모든 단계에서, 약점 저격은 5단계부터
+                var p = MakeC(lv);
+                p.Overcharge = 5;
+                p.Cost = 3f;
+                var low = p.LowestHpEnemy();
+                int hp0 = low.Hp;
+                p.Play(Take(p, "c_shock"));
+                int sd = CastilProf.ShockBase(lv, false) + p.DerivativesExhausted * CastilProf.ShockPerExhaust(lv, false);
+                int want = (int)Math.Round(sd * (lv >= 5 ? 1f + CastilProf.PreheatPct(lv) : 1f));
+                Check(hp0 - low.Hp == want, $"{lv}단계 약점 저격 피해 {hp0 - low.Hp} ({want}, 예열 {(lv >= 5 ? "적용" : "없음")})");
+                Check(low.Statuses.ContainsKey(Status.Shock) == (lv >= 5), $"{lv}단계 약점 저격 감전 {(low.Statuses.ContainsKey(Status.Shock) ? "있음" : "없음")}");
+
+                // 밀도 증가가 터짐: 응집 · 관통탄 · 각인 · 조준경
+                var d = MakeC(lv);
+                d.Overcharge = 20;
+                d.AddToDeck(CardLibrary.DensityCard, 1);
+                Top(d, CardLibrary.DensityId);
+                d.DrawOne(DrawSource.Natural);
+                Check(d.Overcharge == 20 + CastilProf.DensityGain(lv, 20), $"{lv}단계 밀도 증가 응집 {d.Overcharge} ({20 + CastilProf.DensityGain(lv, 20)})");
+                Check(Near(d.PierceTimer, CastilProf.PierceSeconds(lv)) && d.BarrelEngraveBonus == CastilProf.BarrelEngrave(lv) && d.CaseEngraveBonus == CastilProf.CaseEngrave(lv), $"{lv}단계 관통탄 {d.PierceTimer} · 포신 각인 {d.BarrelEngraveBonus} · 탄피 각인 {d.CaseEngraveBonus}");
+                Check((d.ScopeTarget != null) == (lv >= 20), $"{lv}단계 조준경 {(d.ScopeTarget != null ? d.ScopeTarget.Name : "없음")}");
+
+                // 리더 스킬 전탄 발사: 0~4단계 단일 · 예열 없음, 5단계~ 모든 적, 25단계~ 2발 (첫 발은 응집을 소모하지 않음)
+                var c = MakeC(lv);
+                c.Overcharge = 10;
+                c.LeaderCooldown = 0f;
+                int ocUsed = 10;
+                foreach (var e in c.Enemies) e.Statuses.Clear();
+                int densBefore = InDeck(c, CardLibrary.DensityId);
+                bool used = c.UseLeader();
+                int perHit = CastilProf.Round(CastilProf.CannonBase(lv) * (1f + CastilProf.CannonPerOvercharge(lv) * ocUsed));
+                float pre = lv >= 5 ? 1f + CastilProf.PreheatTiers(lv, ocUsed) * CastilProf.PreheatPct(lv) : 1f;
+                int hit = (int)Math.Round(perHit * pre);
+                int fires = CastilProf.DoubleFire(lv) ? 2 : 1;
+                int targets = CastilProf.CannonAllEnemies(lv) ? c.Enemies.Count : 1;
+                Check(used && EnemyLoss(c) == hit * fires * targets, $"{lv}단계 리더 전탄 발사 {EnemyLoss(c)} ({hit} × {fires}발 × {targets}명)");
+                Check(c.Overcharge == 0, $"{lv}단계 전탄 발사 뒤 응집 {c.Overcharge}");
+                int reload = CastilProf.CannonReload(lv) > 0f ? 5 : 0;
+                Check(InDeck(c, CardLibrary.DensityId) - densBefore == reload + CastilProf.UltDensity(lv), $"{lv}단계 전탄 발사 뒤 밀도 증가 {InDeck(c, CardLibrary.DensityId) - densBefore} ({reload} + {CastilProf.UltDensity(lv)})");
+                Check(Near(c.CannonCasing, ocUsed * CastilProf.CannonCasing(lv)), $"{lv}단계 탄피 {c.CannonCasing}");
+            }
+
+            // 두 번 쏘기 (25단계): 코스트 4면 장전 사격 2번 (두 번째는 연속 장전 +50), 코스트 3이면 1번
+            {
+                var b = MakeC(25);
+                b.Cost = 4f;
+                b.Play(Take(b, "c_load"));
+                int d = CastilProf.LoadDamage(25, false), shots = 1 + CastilProf.LoadExtraShots(25, false);
+                Check(b.Cost < 0.01f && EnemyLoss(b) == d * shots + (d + 50) * shots && b.LoadStackBonus == 100, $"두 번 쏘기: 코스트 {b.Cost} · 피해 {EnemyLoss(b)} ({d * shots + (d + 50) * shots}) · 연속 장전 {b.LoadStackBonus}");
+                var o = MakeC(25);
+                o.Cost = 3f;
+                o.Play(Take(o, "c_load"));
+                Check(Near(o.Cost, 1f) && o.LoadStackBonus == 50, $"두 번 쏘기: 코스트가 모자라면 1번 ({o.Cost}, {o.LoadStackBonus})");
+            }
+            // 화약 증량 30단계 최종 장약: 보너스가 최종 피해에 곱해짐
+            {
+                var b = MakeC(30);
+                b.Overcharge = 9;
+                b.CannonBoost = 1f;
+                b.LeaderCooldown = 0f;
+                b.UseLeader();
+                float pre = 1f + 3 * CastilProf.PreheatPct(30);
+                int first = (int)Math.Round(CastilProf.Round(313f * (1f + 0.7f * 9) * 2f) * pre);
+                Check(b.Enemies.All(e => e.MaxHp - e.Hp == first * 2), $"최종 장약: 적마다 {b.Enemies[0].MaxHp - b.Enemies[0].Hp} ({first} × 2발)");
+                Check(Near(b.CannonBoost, .5f), $"예비 장약: 보너스 {b.CannonBoost} (0.5)");
+            }
+            // 관통탄 (10단계): 관통 내성인 적에게도 내성 없이
+            {
+                var b = MakeC(10);
+                var t = b.CurrentTarget();
+                t.ResistType = DamageType.Pierce;
+                b.AddToDeck(CardLibrary.DensityCard, 1);
+                Top(b, CardLibrary.DensityId);
+                b.DrawOne(DrawSource.Natural);
+                int hp0 = t.Hp;
+                b.Cost = 2f;
+                b.Play(Take(b, "c_load"));
+                int shot = CastilProf.LoadDamage(10, false);
+                Check(hp0 - t.Hp == shot * 2, $"관통탄: 내성 적에게 {hp0 - t.Hp} ({shot * 2})");
+                b.PierceTimer = 0f;
+                hp0 = t.Hp;
+                b.Cost = 2f;
+                b.Play(Take(b, "c_load"));
+                Check(hp0 - t.Hp == (int)Math.Round(shot * 0.7f) * 2, $"관통탄 끝: 내성 적에게 {hp0 - t.Hp} ({(int)Math.Round(shot * 0.7f) * 2})");
+            }
+            // 조준경 (20단계): 표식이 붙은 적은 카스틸의 피해 × 1.3
+            {
+                var b = MakeC(20);
+                b.Enemies[0].Hp = 50000;
+                b.AddToDeck(CardLibrary.DensityCard, 1);
+                Top(b, CardLibrary.DensityId);
+                b.DrawOne(DrawSource.Natural);
+                Check(b.ScopeTarget == b.Enemies[0], "조준경: 체력이 가장 적은 적");
+                b.Target = b.Enemies[0];
+                int hp0 = b.Enemies[0].Hp;
+                b.Cost = 2f;
+                b.Play(Take(b, "c_load"));
+                int shot = (int)Math.Round(CastilProf.LoadDamage(20, false) * 1.3f);
+                Check(hp0 - b.Enemies[0].Hp == shot * 3, $"조준경: {hp0 - b.Enemies[0].Hp} ({shot} × 3)");
+            }
+            // 약점 저격 되돌이 (15단계): 감전된 적을 맞히면 2초 뒤 손으로, 손에 있는 동안 감전 없음
+            {
+                var b = MakeC(15);
+                var low = b.LowestHpEnemy();
+                b.ApplyStatus(low, Status.Shock, 5f);
+                b.Cost = 3f;
+                var s = Take(b, "c_shock");
+                b.Play(s);
+                Check(s.Zone == Zone.Discard, "되돌이: 쓴 뒤 버림 더미");
+                for (int i = 0; i < 50; i++) b.Tick(0.05f);
+                Check(s.Zone == Zone.Hand && s.ReturnedShot, $"되돌이: 2초 뒤 손 ({s.Zone}, {s.ReturnedShot})");
+                foreach (var e in b.Enemies) e.Statuses.Clear();
+                b.Cost = 3f;
+                b.Play(s);
+                Check(!b.Enemies.Any(e => e.Statuses.ContainsKey(Status.Shock)) && !s.ReturnedShot, "되돌아온 카드는 감전을 걸지 않음");
+            }
+            // 약점 저격 30단계: 뽑혀 손에 들어오면 체력이 가장 적은 적에게 감전
+            {
+                var b = MakeC(30);
+                Top(b, "c_shock");
+                b.DrawOne(DrawSource.Natural);
+                Check(b.LowestHpEnemy().Statuses.ContainsKey(Status.Shock), "약점 저격 30단계: 뽑히면 감전");
+            }
+            // 패시브 15 · 20단계: 카드 → 밀도 증가, 파생 카드 2장 소멸 → 밀도 증가
+            {
+                var b = MakeC(20);
+                b.Cost = 9f;
+                int before = InDeck(b, CardLibrary.DensityId);
+                b.Play(Take(b, "m_aid"));
+                Check(InDeck(b, CardLibrary.DensityId) - before == 1, $"패시브 15단계: 마리엔 카드 → 밀도 증가 {InDeck(b, CardLibrary.DensityId) - before}");
+                foreach (var cap in b.AddToDeck(CardLibrary.CapsuleCard, 2)) { b.Deck.Remove(cap); b.Deck.Insert(0, cap); }
+                before = InDeck(b, CardLibrary.DensityId);
+                b.DrawOne(DrawSource.Natural);
+                Check(InDeck(b, CardLibrary.DensityId) - before == 1, $"패시브 20단계: 캡슐 2장 소멸 → 밀도 증가 {InDeck(b, CardLibrary.DensityId) - before}");
+            }
+            // 장전 사격 30단계 자동 장전: 밀도 증가 20장째에 장전 사격이 손으로
+            {
+                var b = MakeC(30);
+                foreach (var h in b.Hand.Where(h => h.Def.Id == "c_load").ToList()) { b.Hand.Remove(h); h.Zone = Zone.Discard; b.Discard.Add(h); }
+                b.DensityBursts = 19;
+                b.AddToDeck(CardLibrary.DensityCard, 1);
+                Top(b, CardLibrary.DensityId);
+                b.DeckInsertOverride = d => 0;
+                int inHand = b.Hand.Count(h => h.Def.Id == "c_load");
+                b.DrawOne(DrawSource.Natural);
+                Check(b.Hand.Count(h => h.Def.Id == "c_load") >= inHand + 1, $"자동 장전: 손의 장전 사격 {inHand} → {b.Hand.Count(h => h.Def.Id == "c_load")}");
+            }
+            // 전탄 발사 30단계 초과 피해 이월
+            {
+                var b = MakeC(30);
+                b.Enemies[0].Hp = 1;
+                b.Overcharge = 9;
+                b.LeaderCooldown = 0f;
+                b.UseLeader();
+                float pre = 1f + 3 * CastilProf.PreheatPct(30);
+                int hit = (int)Math.Round(CastilProf.Round(313f * (1f + 0.7f * 9)) * pre);
+                int others = b.Enemies[1].MaxHp - b.Enemies[1].Hp;
+                Check(!b.Enemies[0].Alive && others > hit * 2, $"초과 피해 이월: 남은 적 피해 {others} (전탄 발사 2발 {hit * 2}보다 큼)");
+            }
+            // 끝없는 밀도 증가 (30단계 · 패시브 20): 한 프레임에 처리하는 수에 한도 → 멈추지 않고 돌아옴
+            {
+                var b = MakeC(30);
+                b.DeckInsertOverride = null;
+                b.AddToDeck(CardLibrary.DensityCard, 2000);
+                Top(b, CardLibrary.DensityId);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                b.DrawOne(DrawSource.Natural);
+                for (int i = 0; i < 20 && b.Result == BattleResult.None; i++) b.Tick(0.05f);
+                Check(sw.ElapsedMilliseconds < 20000, $"밀도 증가 2000장: {sw.ElapsedMilliseconds}ms 안에 돌아옴 (응집 {b.Overcharge}, 터짐 {b.DensityBursts})");
             }
         }
 

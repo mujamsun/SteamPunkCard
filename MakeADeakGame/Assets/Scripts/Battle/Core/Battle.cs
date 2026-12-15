@@ -8,7 +8,7 @@ namespace SteamPunkCard.Battle
     /// 실시간 카드 전투 로직. UnityEngine에 의존하지 않아서 콘솔에서도 시뮬레이션할 수 있음.
     /// 화면 쪽은 이벤트를 구독해서 연출만 담당.
     /// </summary>
-    public class Battle
+    public partial class Battle
     {
         // ───────── 상태 ─────────
         public readonly Random Rng;
@@ -325,6 +325,7 @@ namespace SteamPunkCard.Battle
             var arrived = Rules; // 규칙이 있는 보스(아멜칸토)가 뒤 웨이브로 나옴 (도전 13스테이지, 2026-12-01)
             if (arrived != null) ApplyRulesOnArrival(arrived);
             WaveStarted?.Invoke(Wave);
+            CastilOnWaveStart(); // 카스틸 전탄 발사 30단계: 이월한 초과 피해
         }
 
         /// <summary>
@@ -887,6 +888,10 @@ namespace SteamPunkCard.Battle
                 return;
             }
             Time += dt;
+            burstsThisTick = 0;
+            if (deferredBurstDraws.Count > 0 && burstDepth == 0 && !flushingBurstDraws) FlushBurstDraws(); // 앞 프레임에서 한도로 미룬 대신 드로우
+            TickCastil(dt); // 카스틸 관통탄 · 약점 저격 되돌이
+            if (Result != BattleResult.None) return;
             TickPurge(dt); // 최종 보스 (아멜칸토): 예고한 손패 소멸
 
             float regen = AddCostCapped(CostRegenRate * dt); // 나유시우스가 없으면 15에서 멈춤
@@ -1604,6 +1609,7 @@ namespace SteamPunkCard.Battle
                 Exhausted.Add(c);
             }
             CardBurst?.Invoke(c);
+            burstsThisTick++;
             string owner = c.Def.Owner;
             sources.Push(owner);
             int savedFrame = cardFrameDepth;
@@ -1638,7 +1644,7 @@ namespace SteamPunkCard.Battle
                 {
                     for (int i = 0; i < draws; i++)
                     {
-                        if (burstDepth > MaxBurstDepth) { deferredBurstDraws.Enqueue(owner); continue; }
+                        if (burstDepth > MaxBurstDepth || burstsThisTick >= BurstBudgetPerTick) { deferredBurstDraws.Enqueue(owner); continue; }
                         var got = DrawOne(DrawSource.Ability);
                         if (first == null) first = got;
                     }
@@ -1660,14 +1666,14 @@ namespace SteamPunkCard.Battle
             flushingBurstDraws = true;
             try
             {
-                while (deferredBurstDraws.Count > 0 && Result == BattleResult.None)
+                while (deferredBurstDraws.Count > 0 && Result == BattleResult.None && burstsThisTick < BurstBudgetPerTick)
                 {
                     sources.Push(deferredBurstDraws.Dequeue());
                     capsuleDrawDepth++;
                     try { DrawOne(DrawSource.Ability); }
                     finally { capsuleDrawDepth--; sources.Pop(); }
                 }
-                deferredBurstDraws.Clear();
+                if (Result != BattleResult.None) deferredBurstDraws.Clear(); // 한도로 멈췄으면 남은 것은 다음 프레임 (Tick)
             }
             finally { flushingBurstDraws = false; }
         }
@@ -1715,6 +1721,7 @@ namespace SteamPunkCard.Battle
             }
             if (GuardTimer > 0f)
                 for (int i = MarienProf.GuardPerExhaust(MariLevel, GuardEpi); i > 0; i--) GuardPulse(); // 강화 후 30단계: 2번으로 셈
+            CastilOnDerivativeExhausted(); // 카스틸 패시브 20단계
         }
 
         /// <summary>
@@ -1791,9 +1798,11 @@ namespace SteamPunkCard.Battle
                 return;
             }
             c.Zone = Zone.Hand;
+            c.ReturnedShot = false;
             Hand.Add(c);
             if (Hand.Count > MaxHandSeen) MaxHandSeen = Hand.Count;
             CardEnteredHand?.Invoke(c, src);
+            CastilOnEnterHand(c, src); // 약점 저격 30단계
             TryFuseChains();
             TryFuseTriple();
         }
@@ -1955,13 +1964,21 @@ namespace SteamPunkCard.Battle
             try
             {
                 ArmAmp(c.Def);
-                c.Def.OnPlay?.Invoke(this, c);
+                int times = CastilTimes(c, cost); // 카스틸 25단계 두 번 쏘기: 코스트를 한 번 더 내고 효과 2번
+                for (int i = 0; i < times; i++)
+                {
+                    cannonHold = times > 1 && i == 0; // 첫 발의 전탄 발사는 응집 · 화약 보너스를 소모하지 않음
+                    c.Def.OnPlay?.Invoke(this, c);
+                }
+                cannonHold = false;
+                c.ReturnedShot = false; // 약점 저격 되돌이: 손을 떠나면 감전이 다시 붙음
                 RosettaAfterUse(c.Def); // 로제타 패시브 자동 급수 (전파 증폭이 걸려 있으면 이 드로우에 붙음)
                 FlushAmp();
                 if (refund) GainCost(1);
                 if (tuneRefund > 0f) { sources.Push(CardLibrary.Rose); GainCost(tuneRefund); sources.Pop(); }
                 if (c.Def.Owner == CardLibrary.Spil) RenewPartyBuffs(); // 스필디 패시브 기간 갱신: 카드 효과가 끝난 뒤
                 MarienAfterPlay(c.Def); // 마리엔 패시브 캡슐 생성 (10단계~) · 방호 강화 30단계 (카드 사용도 소멸로 셈)
+                CastilAfterPlay(c.Def); // 카스틸 패시브 15단계 (카드 → 밀도 증가) · 10단계 (필살기 → 밀도 증가)
             }
             finally { cardFrameDepth = savedFrame; }
             if (Run.HasEquips && !c.Def.IsDerivative && !c.Def.IsCurse) EquipOnCardPlayed(c.Def.Owner);
@@ -2106,13 +2123,20 @@ namespace SteamPunkCard.Battle
             {
                 cardFrameDepth = sources.Count; // 리더 스킬도 카드 효과 (잔향 산란)
                 ArmAmp(Leader.LeaderCard); // 전파 증폭은 노랑 카드가 리더 스킬이 된 경우에도 걸림
-                Leader.LeaderCard.OnPlay?.Invoke(this, null);
+                int times = Leader.Id == CardLibrary.Cast && CastilProf.DoubleFire(CastLevel) ? 2 : 1; // 카스틸 25단계: 리더 스킬은 언제나 2번
+                for (int i = 0; i < times; i++)
+                {
+                    cannonHold = times > 1 && i == 0;
+                    Leader.LeaderCard.OnPlay?.Invoke(this, null);
+                }
+                cannonHold = false;
                 RosettaAfterUse(Leader.LeaderCard); // 로제타 패시브 자동 급수: 리더 스킬도 로제타의 카드
                 FlushAmp();
                 // 스필디 패시브 기간 갱신 (리더 스킬 처리 중이라 이 갱신으로는 리더 대기시간이 줄지 않음)
                 if (Leader.Id == CardLibrary.Spil) RenewPartyBuffs();
                 cardFrameDepth = savedFrame;
                 if (Run.HasEquips) EquipOnLeaderUsed(); // 리더 스킬 처리 중이라 이 회복으로는 리더 대기시간이 줄지 않음
+                CastilAfterLeader(); // 카스틸 패시브 10단계: 리더 스킬 → 밀도 증가
             }
             finally { cardFrameDepth = savedFrame; ampActive = 0; sources.Pop(); resolvingLeader = null; }
             FlushLifesteal();
@@ -2361,7 +2385,7 @@ namespace SteamPunkCard.Battle
 
         public void AddOvercharge(int n)
         {
-            Overcharge += n;
+            Overcharge = (int)Math.Max(0, Math.Min(OverchargeCap, (long)Overcharge + n)); // 상한은 int 넘침 방지용 (카스틸 30단계 연쇄 응집)
             if (n > 0 && Leader != null) ReduceLeaderCooldown(n * Leader.LeaderReducePerOvercharge); // 카스틸 리더: 스택 1당
         }
         public void ConsumeOvercharge() => Overcharge = 0;
@@ -2422,33 +2446,40 @@ namespace SteamPunkCard.Battle
         }
 
         /// <param name="fixedDamage">고정 피해: 적의 받는 피해 감소를 무시 (카드가 없는 리더 스킬은 이 값으로, 카드는 CardDef.FixedDamage로도 켜짐)</param>
-        public int DealDamage(Unit t, int baseAmount, DamageType type, CardInstance src, bool fixedDamage = false)
+        /// <param name="raw">배율을 하나도 받지 않는 피해 (카스틸 30단계 초과 피해 이월: 이미 배율을 받은 피해를 나눠 줌). 보스 · CPU의 받는 피해 감소는 그대로</param>
+        public int DealDamage(Unit t, int baseAmount, DamageType type, CardInstance src, bool fixedDamage = false, bool raw = false)
         {
             if (t == null || !t.Alive) return 0;
             float amt = baseAmount;
-            if (src != null && DivineOf(src.Def) == DivineKind.Power) amt = (float)Math.Ceiling(amt * 1.4f);
-            amt += RecycleBonus + GraftBonus; // 나유시우스 리사이클 보너스 + 비스티 접목광
+            bool weak = false, cracked = false, corroded = false, equipped = false;
+            float crit = 0f;
             string owner = src != null ? (src.Def.IsDerivative ? null : src.Def.Owner) : Src; // 카드 없이 들어온 피해는 지금 효과의 주인 것 (리더 스킬 = 리더, 방전 회로 = 콜스틴)
-            if (owner == CardLibrary.Cast && Overcharge >= 5) amt *= 1.35f; // 카스틸 패시브 포신 예열 (2026-11-21: +20% → +35%)
-            bool equipped = owner != null && Run.HasEquips && HasCharacter(owner); // 장비: 착용자가 살아 있을 때 그 전투원의 피해에 적용
-            if (equipped) amt *= 1f + EquipDamageBonus(owner, type);
-            if (Run.HasEquips) amt *= 1f + EquipPartyDamageBonus(); // 장비 (과열 배기관 · 출력 증폭기): 모든 아군의 피해
-            float crit = t.IsEnemy ? CriticalDamagePct : 0f; // 스필디 임계 가압: 보유 코스트 × 3%
-            if (crit > 0f) amt *= 1f + crit;
-            bool weak = type != DamageType.None && t.Statuses.ContainsKey(WeakStatus(type));
-            if (weak) amt *= BattleConfig.WeakMultiplier;
-            if (weak && equipped) amt *= 1f + Run.EquipSum(owner, e => e.WeakDamagePct);
-            // 균열 (기획 문서 3-6): 받는 피해 +10%. 피해 타입과 상관없이 적용되고 약점 배율과 곱해짐
-            bool cracked = t.Statuses.ContainsKey(Status.Crack);
-            if (cracked) amt *= BattleConfig.CrackDamageTaken;
-            // 2026-11-29 상태이상 상성: 부식 = 받는 피해 +20%, 적마다 약점 · 내성 피해 타입 ±30%
-            bool corroded = t.Statuses.ContainsKey(Status.Corrode);
-            if (corroded) amt *= BattleConfig.CorrodeDamageTaken;
-            if (type != DamageType.None && t.WeakType == type) amt *= BattleConfig.TypeWeakMul;
-            if (type != DamageType.None && t.ResistType == type) amt *= BattleConfig.TypeResistMul;
+            if (!raw)
+            {
+                if (src != null && DivineOf(src.Def) == DivineKind.Power) amt = (float)Math.Ceiling(amt * 1.4f);
+                amt += RecycleBonus + GraftBonus; // 나유시우스 리사이클 보너스 + 비스티 접목광
+                // 카스틸 패시브 포신 예열 (5단계 +35%, 숙련도로 단 수 · % · 걸리는 카드가 바뀜) · 조준경 (20단계)
+                if (owner == CardLibrary.Cast) amt *= CastilDamageMul(src, t);
+                equipped = owner != null && Run.HasEquips && HasCharacter(owner); // 장비: 착용자가 살아 있을 때 그 전투원의 피해에 적용
+                if (equipped) amt *= 1f + EquipDamageBonus(owner, type);
+                if (Run.HasEquips) amt *= 1f + EquipPartyDamageBonus(); // 장비 (과열 배기관 · 출력 증폭기): 모든 아군의 피해
+                crit = t.IsEnemy ? CriticalDamagePct : 0f; // 스필디 임계 가압: 보유 코스트 × 3%
+                if (crit > 0f) amt *= 1f + crit;
+                weak = type != DamageType.None && t.Statuses.ContainsKey(WeakStatus(type));
+                if (weak) amt *= BattleConfig.WeakMultiplier;
+                if (weak && equipped) amt *= 1f + Run.EquipSum(owner, e => e.WeakDamagePct);
+                // 균열 (기획 문서 3-6): 받는 피해 +10%. 피해 타입과 상관없이 적용되고 약점 배율과 곱해짐
+                cracked = t.Statuses.ContainsKey(Status.Crack);
+                if (cracked) amt *= BattleConfig.CrackDamageTaken;
+                // 2026-11-29 상태이상 상성: 부식 = 받는 피해 +20%, 적마다 약점 · 내성 피해 타입 ±30%
+                corroded = t.Statuses.ContainsKey(Status.Corrode);
+                if (corroded) amt *= BattleConfig.CorrodeDamageTaken;
+                if (type != DamageType.None && t.WeakType == type) amt *= BattleConfig.TypeWeakMul;
+                if (type != DamageType.None && t.ResistType == type && !CastilIgnoresResist(owner)) amt *= BattleConfig.TypeResistMul; // 카스틸 관통탄 (10단계): 내성 무시
+            }
             bool frozen = t.Statuses.ContainsKey(Status.Freeze), shocked = t.Statuses.ContainsKey(Status.Shock);
 
-            int dmg = (int)Math.Round(amt);
+            int dmg = amt >= MaxHitDamage ? MaxHitDamage : (int)Math.Round(amt); // 상한은 int 넘침 방지용
             bool fixedHit = fixedDamage || src != null && src.Def.FixedDamage;
             if (t.Rules != null && t.Rules.DamageTakenCut > 0f)
             {
@@ -2491,9 +2522,9 @@ namespace SteamPunkCard.Battle
                 burst = Math.Min(burst, before);
                 UnitNote?.Invoke(t, "부식 폭발");
             }
-            TotalDamage += dmg;
+            TotalDamage = SatAdd(TotalDamage, dmg);
             var who = Stats.Of(creditOverride ?? src?.Def.Owner ?? Src);
-            TotalDamage += burst;
+            TotalDamage = SatAdd(TotalDamage, burst);
             int counted = Math.Min(dmg, hpBefore) + burst; // 초과 피해는 빼고 (부식 폭발 포함)
             if (crit > 0f && who != Stats.Of(CardLibrary.Spil))
             {
@@ -2502,7 +2533,7 @@ namespace SteamPunkCard.Battle
                 Stats.Of(CardLibrary.Spil).Damage += share;
                 counted -= share;
             }
-            if (who != null) who.Damage += counted;
+            if (who != null) who.Damage = SatAdd(who.Damage, counted);
             if (equipped)
             {
                 // 장비 (흡열 도관): 준 피해(초과 피해 제외)의 일부를 모아 뒀다가 카드 1장이 끝날 때 한 번에 회복
@@ -2523,9 +2554,11 @@ namespace SteamPunkCard.Battle
                 if (Enemies.Contains(t) && HasCharacter(CardLibrary.Beast)) AddGraft(1);
             }
             // 스필디 잔향 산란: 카드 피해가 적힌 수치의 30%로 한 번 더 (대상이 이미 쓰러졌으면 사라짐)
-            if (t.IsEnemy && EchoActive) Echo(baseAmount, v => { if (t.Alive) DealDamage(t, v, type, src, fixedHit); });
+            if (t.IsEnemy && EchoActive && !raw) Echo(baseAmount, v => { if (t.Alive) DealDamage(t, v, type, src, fixedHit); });
             return dmg;
         }
+
+        static int SatAdd(int a, int b) => (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, (long)a + b));
 
         /// <param name="transfer">이소카 회복 전이로 생긴 회복이면 true (다시 전이되지 않음)</param>
         /// <param name="inversion">루시프 [반전]으로 생긴 회복이면 true (넘친 만큼 보호막, 이소카 과잉 수복과 중첩)</param>
