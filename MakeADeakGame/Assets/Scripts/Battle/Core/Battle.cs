@@ -107,6 +107,19 @@ namespace SteamPunkCard.Battle
         public float ValveSurgeTimer;
         /// <summary>기관 최신화 30단계 전면 최신화의 추가 발동을 처리하는 중 (추가 발동은 다시 추가 발동하지 않음)</summary>
         bool replayingDerivative;
+        /// <summary>[최신 기관] 15단계 증기 피스톤: 전투원 id → 다음 카드(피해 · 보호막 · 회복이 있는 카드)에 더할 비율. 쌓이고 상한 없음</summary>
+        readonly Dictionary<string, float> pistons = new Dictionary<string, float>();
+        public float PistonOf(string charId) => charId != null && pistons.TryGetValue(charId, out var v) ? v : 0f;
+        /// <summary>지금 내는 카드에 걸린 증기 피스톤 (0이면 없음) · 그 카드가 피해 · 보호막 · 회복을 냈는지</summary>
+        float activePiston;
+        bool pistonHit;
+        /// <summary>지금 내는 카드가 직접 낸 피해 · 보호막 · 회복이면 증기 피스톤 배율 (잔향 산란 · 패시브 · 장비처럼 한 단계 깊은 효과는 제외)</summary>
+        float PistonMul()
+        {
+            if (activePiston <= 0f || echoDepth > 0 || cardFrameDepth < 0 || sources.Count != cardFrameDepth) return 1f;
+            pistonHit = true;
+            return 1f + activePiston;
+        }
         /// <summary>이번 전투에서 소멸한 파생 카드 수 (손에서 사용 · 뽑혀서 발동). 카스틸 약점 저격의 피해에 씀</summary>
         public int DerivativesExhausted;
         public int AmpDraw;               // 콜스틴 전파 증폭: 다음에 쓰는 노랑 카드(노랑 리더 스킬)에 더해질 드로우 장수
@@ -912,7 +925,9 @@ namespace SteamPunkCard.Battle
             }
             Stats.NaturalCost += restRegen;
 
-            if (!NaturalDrawPaused)
+            // [최신 기관] 30단계 직결: 손패가 가득 차 있어도 뽑을 패 맨 위가 [최신 기관]이면 자연 드로우가 돎 (손에 들어오지 않고 발동)
+            bool engineDirect = NaturalDrawPaused && Deck.Count > 0 && Deck[0].Def.Id == CardLibrary.EngineId && RosettaProf.EngineDirect(RoseLevel);
+            if (!NaturalDrawPaused || engineDirect)
             {
                 DrawTimer -= dt * NaturalDrawSpeed;
                 if (DrawTimer <= 0f)
@@ -1630,6 +1645,7 @@ namespace SteamPunkCard.Battle
                 {
                     OnDerivativeExhausted();
                     ReplayDerivative(c, true); // 기관 최신화 30단계
+                    EngineReturn(c); // [최신 기관] 20단계 순환
                 }
                 if (Leader != null) ReduceLeaderCooldown(Leader.LeaderReducePerCardPlayed); // 로제타 리더: 사용한 카드 1장당
                 if (Run.HasEquips) EquipOnCapsuleBurst(owner); // 연동 급지기: 터진 것도 1장 쓴 것으로 셈 (2026-12-02 캡슐, 12-05 뽑히면 발동하는 카드 전부)
@@ -1961,6 +1977,8 @@ namespace SteamPunkCard.Battle
             if (played != null) played.Played++;
             int savedFrame = cardFrameDepth;
             cardFrameDepth = sources.Count; // 여기서 직접 일어난 피해 · 회복 · 보호막 = 이 카드의 효과 (잔향 산란)
+            activePiston = PistonOf(c.Def.Owner); // 증기 피스톤: 이 카드가 피해 · 보호막 · 회복을 내면 그 수치에 더하고 다 씀
+            pistonHit = false;
             try
             {
                 ArmAmp(c.Def);
@@ -1980,7 +1998,13 @@ namespace SteamPunkCard.Battle
                 MarienAfterPlay(c.Def); // 마리엔 패시브 캡슐 생성 (10단계~) · 방호 강화 30단계 (카드 사용도 소멸로 셈)
                 CastilAfterPlay(c.Def); // 카스틸 패시브 15단계 (카드 → 밀도 증가) · 10단계 (필살기 → 밀도 증가)
             }
-            finally { cardFrameDepth = savedFrame; }
+            finally
+            {
+                cardFrameDepth = savedFrame;
+                if (pistonHit && c.Def.Owner != null) pistons.Remove(c.Def.Owner); // 수치가 있는 카드였으면 피스톤을 다 씀 (없으면 다음 카드로)
+                activePiston = 0f;
+                pistonHit = false;
+            }
             if (Run.HasEquips && !c.Def.IsDerivative && !c.Def.IsCurse) EquipOnCardPlayed(c.Def.Owner);
             sources.Pop();
 
@@ -2266,6 +2290,39 @@ namespace SteamPunkCard.Battle
             return RosettaProf.EngineCost(lv) * mul;
         }
 
+        /// <summary>[최신 기관]이 뽑혀서 발동할 때의 단계 효과 (카드 효과라 전면 최신화의 추가 발동에도 나옴): 15단계 증기 피스톤 · 25단계 고철 소각</summary>
+        public void EngineMilestones()
+        {
+            int lv = RoseLevel;
+            float piston = RosettaProf.EnginePiston(lv);
+            if (piston > 0f)
+            {
+                var others = Allies.Where(a => a.Alive && a.Char != null && a.Char.Id != CardLibrary.Rose).ToList();
+                if (others.Count > 0)
+                {
+                    var who = others[Rng.Next(others.Count)].Char.Id;
+                    pistons[who] = PistonOf(who) + piston;
+                }
+            }
+            if (RosettaProf.EngineBurnJunk(lv))
+            {
+                var junk = Hand.FirstOrDefault(h => h.Def.IsJunk) ?? Hand.FirstOrDefault(h => h.Def.IsCurse);
+                if (junk != null) { RemoveJunk(junk); Toast?.Invoke($"고철 소각: {junk.Def.Name}"); }
+            }
+        }
+
+        /// <summary>[최신 기관] 20단계 순환: 소멸한 [최신 기관]이 확률로 뽑을 패 맨 아래로 (한 장은 한 번만)</summary>
+        void EngineReturn(CardInstance c)
+        {
+            if (c == null || c.Def.Id != CardLibrary.EngineId || c.EngineReturned || c.Zone != Zone.Exhausted) return;
+            float chance = RosettaProf.EngineReturnChance(RoseLevel);
+            if (chance <= 0f || Rng.NextDouble() >= chance) return;
+            Exhausted.Remove(c);
+            c.EngineReturned = true;
+            c.Zone = Zone.Deck;
+            Deck.Add(c);
+        }
+
         /// <summary>
         /// 기관 최신화 30단계 전면 최신화: 지속 중 파생 카드가 소멸하면 그 카드 효과만 한 번 더 (2026-12-09 사용자: 특성은 안 터짐).
         /// 로제타 패시브 · 리더 단축 · 소멸 판정 · 장비는 다시 일어나지 않음. 강화된 기관 최신화면 그 코스트 회복도 한 번 더
@@ -2306,8 +2363,12 @@ namespace SteamPunkCard.Battle
         /// </summary>
         public Func<CardDef, int> DeckInsertOverride;
 
-        int DeckInsertIndex(CardDef def) =>
-            DeckInsertOverride != null ? Math.Max(0, Math.Min(Deck.Count, DeckInsertOverride(def))) : Rng.Next(Deck.Count + 1);
+        int DeckInsertIndex(CardDef def)
+        {
+            if (DeckInsertOverride != null) return Math.Max(0, Math.Min(Deck.Count, DeckInsertOverride(def)));
+            if (def.Id == CardLibrary.EngineId && RosettaProf.EnginePriority(RoseLevel)) return Rng.Next(Deck.Count / 2 + 1); // [최신 기관] 10단계 우선 투입: 위쪽 절반
+            return Rng.Next(Deck.Count + 1);
+        }
 
         /// <summary>파생 카드를 뽑을 패의 무작위 위치에 넣음 (전투가 끝나면 사라짐)</summary>
         public List<CardInstance> AddToDeck(CardDef def, int count)
@@ -2458,6 +2519,7 @@ namespace SteamPunkCard.Battle
             {
                 if (src != null && DivineOf(src.Def) == DivineKind.Power) amt = (float)Math.Ceiling(amt * 1.4f);
                 amt += RecycleBonus + GraftBonus; // 나유시우스 리사이클 보너스 + 비스티 접목광
+                if (t.IsEnemy) amt *= PistonMul(); // 로제타 [최신 기관] 15단계 증기 피스톤 (적에게 주는 피해만)
                 // 카스틸 패시브 포신 예열 (5단계 +35%, 숙련도로 단 수 · % · 걸리는 카드가 바뀜) · 조준경 (20단계)
                 if (owner == CardLibrary.Cast) amt *= CastilDamageMul(src, t);
                 equipped = owner != null && Run.HasEquips && HasCharacter(owner); // 장비: 착용자가 살아 있을 때 그 전투원의 피해에 적용
@@ -2566,6 +2628,7 @@ namespace SteamPunkCard.Battle
         {
             if (u == null || !u.Alive) return;
             int written = amount; // 카드에 적힌 회복량 (잔향 산란은 이 값의 30%로 한 번 더)
+            if (!transfer && !u.IsEnemy && amount > 0) amount = (int)Math.Ceiling(amount * PistonMul()); // 증기 피스톤
             amount += RecycleBonus;
             // 마리엔 응급 준비 응급 처치 (6단계~): 아군이 받는 다음 회복 1번에 쌓아 둔 양을 더함 (치유증폭 전)
             if (!u.IsEnemy && AidPending > 0 && amount > 0) { amount += AidPending; AidPending = 0; }
@@ -3052,6 +3115,7 @@ namespace SteamPunkCard.Battle
         {
             if (u == null || !u.Alive) return;
             int written = amount;
+            if (!u.IsEnemy && amount > 0) amount = (int)Math.Ceiling(amount * PistonMul()); // 증기 피스톤
             amount += RecycleBonus;
             // 마리엔 패시브 증기식 치유증폭: 아군이 받는 보호막도 증가 (올림, 5단계 시그니처부터, 2026-11-20 추가). 늘어난 몫은 마리엔 기여
             int marienBonus = !u.IsEnemy ? (int)Math.Ceiling(amount * MarienAmpRate(u, true) - 0.0001) : 0;

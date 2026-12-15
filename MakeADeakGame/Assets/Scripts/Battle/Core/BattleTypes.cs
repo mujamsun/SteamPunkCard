@@ -127,6 +127,8 @@ namespace SteamPunkCard.Battle
         public int ReturnShield;
         /// <summary>카스틸 약점 저격 되돌이(15단계)로 손에 돌아온 카드: 손에 있는 동안 감전 없음 (강화 후는 피해 2배). 손에 들어올 때 지움</summary>
         public bool ReturnedShot;
+        /// <summary>로제타 [최신 기관] 20단계 순환으로 한 번 덱에 돌아감 (다시 돌아가지 않음)</summary>
+        public bool EngineReturned;
         public float JunkLeft;          // 고철 더미: 손에서 사라질 때까지 남은 시간
         /// <summary>이 카드로 합쳐진 카드들 (이소카 완전 수복 = 연쇄 수복 5장). 합쳐진 동안 그 카드들은 어느 더미에도 없음</summary>
         public List<CardInstance> Fused;

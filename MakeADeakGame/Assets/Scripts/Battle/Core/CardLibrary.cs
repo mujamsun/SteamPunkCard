@@ -384,8 +384,13 @@ namespace SteamPunkCard.Battle
                 LeaderConditionDesc = "재사용 대기시간 30초, 카드를 1장 사용할 때마다 5초 감소 (뽑혀서 발동한 파생 카드 포함)",
             };
             ch.Derivatives.Add(EngineCard);
-            EngineCard.Desc = $"뽑히면 손에 들어오지 않고 바로 발동: 코스트 {N(RosettaProf.EngineCost(lv))} 회복. 소멸\n" +
-                              "로제타의 카드를 사용한 것으로 셈 → [증기 저장 탱크] 발동";
+            EngineCard.Desc = $"뽑히면 손에 들어오지 않고 바로 발동: 코스트 {N(RosettaProf.EngineCost(lv))} 회복." +
+                              (RosettaProf.EnginePiston(lv) > 0f ? $" 로제타가 아닌 무작위 아군 1명의 다음 카드(피해 · 보호막 · 회복이 있는 카드) +{RosettaProf.EnginePiston(lv) * 100f:0}% (쌓임)." : "") +
+                              (RosettaProf.EngineBurnJunk(lv) ? " 손패의 고철 더미 · 저주 1장을 없앰." : "") + " 소멸" +
+                              (RosettaProf.EngineReturnChance(lv) > 0f ? $" ({RosettaProf.EngineReturnChance(lv) * 100f:0}% 확률로 뽑을 패 맨 아래로 한 번 돌아감)" : "") + "\n" +
+                              "로제타의 카드를 사용한 것으로 셈 → [증기 저장 탱크] 발동" +
+                              (RosettaProf.EnginePriority(lv) ? "\n덱에 들어갈 때 뽑을 패 위쪽 절반에 들어감" : "") +
+                              (RosettaProf.EngineDirect(lv) ? "\n손패가 가득 차 있어도 뽑을 차례가 오면 발동" : "");
 
             // 압력 조절: 패시브로 뽑은 카드를 공짜로. 강화되면 이 카드 자신도 0코스트
             // 2026-11-23 너프: 2장 → 1장 드로우, 코스트 회복 2 → 1
@@ -518,7 +523,7 @@ namespace SteamPunkCard.Battle
             IsDerivative = true, ExhaustOnPlay = true, DrawnDraws = 0,
             Desc = "뽑히면 손에 들어오지 않고 바로 발동: 코스트 0.1 회복. 소멸\n" +
                    "로제타의 카드를 사용한 것으로 셈 → [증기 저장 탱크] 발동",
-            OnDrawn = (b, c) => b.GainCost(b.EngineBurstCost()), // 숙련도: 5단계 0.1 · 30단계 0.25, 기관 최신화 15단계 과급
+            OnDrawn = (b, c) => { b.GainCost(b.EngineBurstCost()); b.EngineMilestones(); }, // 숙련도: 5단계 0.1 · 30단계 0.25, 기관 최신화 15단계 과급, 15 · 25단계 이정표
         });
 
         /// <summary>파티가 만들 수 있는 파생 카드 전부: 나유시우스가 있으면 색별 파생 카드 5종 + 전투원마다 가진 파생 카드</summary>

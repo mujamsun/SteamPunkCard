@@ -84,6 +84,16 @@ namespace SteamPunkCard.Battle
         // ───────── 파생 카드 [최신 기관] ─────────
         /// <summary>뽑혀서 발동할 때 코스트 회복: 5단계 0.1 · 30단계 0.25 (5단계 전에는 생기지 않지만, 생기면 0.1)</summary>
         public static float EngineCost(int lv) => lv < 5 ? 0.1f : Proficiency.Curve(lv, 0.1f, 0.02f);
+        /// <summary>10단계 우선 투입: 덱에 들어갈 때 뽑을 패 위쪽 절반 안에</summary>
+        public static bool EnginePriority(int lv) => lv >= 10;
+        /// <summary>15단계 증기 피스톤: 발동할 때 로제타가 아닌 무작위 아군 1명의 다음 카드 (피해 · 보호막 · 회복이 있는 카드) +5%. 쌓이고 상한 없음</summary>
+        public static float EnginePiston(int lv) => lv >= 15 ? 0.05f : 0f;
+        /// <summary>20단계 순환: 소멸할 때 이 확률로 뽑을 패 맨 아래로 (한 장은 한 번만)</summary>
+        public static float EngineReturnChance(int lv) => lv >= 20 ? 0.2f : 0f;
+        /// <summary>25단계 고철 소각: 발동할 때 손패의 고철 더미 · 저주 1장을 없앰 (고철 더미 먼저)</summary>
+        public static bool EngineBurnJunk(int lv) => lv >= 25;
+        /// <summary>30단계 직결: 손패가 가득 차 자연 드로우가 멈춰 있어도, 뽑을 패 맨 위가 [최신 기관]이면 자연 드로우가 돌아 뽑혀서 발동</summary>
+        public static bool EngineDirect(int lv) => lv >= 30;
 
         public static string N(float v) => v.ToString("0.###");
     }
