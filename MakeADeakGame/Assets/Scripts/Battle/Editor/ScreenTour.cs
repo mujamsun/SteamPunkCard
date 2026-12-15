@@ -224,6 +224,11 @@ namespace SteamPunkCard.Battle.EditorTools
             yield return Page("char_locked", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Iso, 0));
             yield return Page("char_guide", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Cast, 3));
             yield return Page("char_cards", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Rose, 1));
+            // 숙련도 탭 (2026-12-15): 로제타 숙련도를 조금 더해서 지난 단계 · 다음 단계가 같이 보이게.
+            // 메모리에만 더함 (저장하지 않음): 에디터의 PlayerPrefs는 같은 컴퓨터의 다른 Unity 창과 함께 쓰여서, 저장하면 되돌리기 전에 다른 창이 읽어 갈 수 있음
+            yield return Page("char_prof", MainMenuView.Page.Characters, () => { ProficiencyStore.Load().AddExp(CardLibrary.Rose, 1500); m.ShowProficiency(CardLibrary.Rose); });
+            yield return Page("char_prof_mile", MainMenuView.Page.Characters, () => m.ShowProficiency(CardLibrary.Mari, 15));
+            yield return Page("char_prof_none", MainMenuView.Page.Characters, () => m.ShowProficiency(CardLibrary.Cast));
             yield return Page("equip", MainMenuView.Page.Equipment);
             yield return Page("equip_engine", MainMenuView.Page.Equipment, () => Click("기관 2"));
             yield return Page("equip_attack", MainMenuView.Page.Equipment, () => Click("공격 1"));
