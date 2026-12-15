@@ -22,7 +22,7 @@ namespace SteamPunkCard.Battle.View
     /// </summary>
     public partial class MainMenuView : MonoBehaviour
     {
-        public enum Page { Hub, Entry, CardSwap, Party, Characters, Equipment, Saves, Tutorials, Challenge, Story } // Challenge = 세이브 데이터 도전 · 스테이지 고르기 (2026-12-01) · Story = 스토리 모드 · 장 고르기 (2026-12-02)
+        public enum Page { Hub, Entry, CardSwap, Party, Characters, Equipment, Saves, Tutorials, Challenge, Story, Archive } // Challenge = 세이브 데이터 도전 · 스테이지 고르기 (2026-12-01) · Story = 스토리 모드 · 장 고르기 (2026-12-02) · Archive = 기록관 (2026-12-15, MainMenuView.Archive.cs)
         // Saves = 세이브 데이터 (2026-12-15: 전투원 보기의 탭에서 다시 독립 화면으로, MainMenuView.Saves.cs)
 
         PartyBook book;
@@ -121,9 +121,11 @@ namespace SteamPunkCard.Battle.View
                 case Page.Tutorials: BuildTutorials(root); break;
                 case Page.Challenge: BuildChallenge(root); break; // MainMenuView.Challenge.cs
                 case Page.Story: BuildStory(root); break;         // MainMenuView.Story.cs
+                case Page.Archive: BuildArchive(root); break;     // MainMenuView.Archive.cs
                 default: BuildHub(root); break;
             }
             if (HasTabs(Current)) BuildTabBar(root);
+            ApplyLobbyWallpaper(); // 기록관에서 고른 로비 배경 (로비에서만, MainMenuView.Archive.cs)
         }
 
         void Update()
@@ -218,8 +220,8 @@ namespace SteamPunkCard.Battle.View
 
         const float TabBarH = 124f;
 
-        /// <summary>아래 탭 줄이 있는 화면 (메뉴 깊이 1단계: 어디서든 한 번에 이동). 전투 진입 · 시작 카드 · 세이브 데이터 · 도전처럼 로비에서 한 단계 들어간 화면에는 없음</summary>
-        static bool HasTabs(Page p) => p != Page.Entry && p != Page.CardSwap && p != Page.Challenge && p != Page.Saves;
+        /// <summary>아래 탭 줄이 있는 화면 (메뉴 깊이 1단계: 어디서든 한 번에 이동). 전투 진입 · 시작 카드 · 세이브 데이터 · 도전 · 기록관처럼 로비에서 한 단계 들어간 화면에는 없음</summary>
+        static bool HasTabs(Page p) => p != Page.Entry && p != Page.CardSwap && p != Page.Challenge && p != Page.Saves && p != Page.Archive;
 
         /// <summary>탭 줄에서 이 화면이 속한 탭</summary>
         static Page TabOf(Page p) => p;
@@ -343,29 +345,34 @@ namespace SteamPunkCard.Battle.View
             float cw = touch ? Mathf.Clamp((R - L) * 0.38f, 740f, 1080f) : 700f; // 터치: 화면이 길수록 같이 넓어짐 (2026-12-13)
             float cx = R - cw;
 
-            // ── 왼쪽: 리더 전투원을 크게 ──
-            float hw = cx - 40 - L, hx = L + hw * 0.56f, top = 936f;
+            // ── 왼쪽: 리더 전투원의 상반신을 크게 (2026-12-15 사용자 요청: 로비에서는 상반신만, UI는 가장자리로) ──
+            // 그림은 탭 줄 위 끝에 허리가 걸치고 머리는 화면 위 정보 띠 바로 아래까지. 왼쪽 칸 폭을 넘으면 폭에 맞춰 줄임 (아래 끝은 그대로)
+            float hw = cx - 40 - L, hx = L + hw * 0.5f;
             if (leader != null)
             {
                 var rgb = UIKit.Hex(leader.Rgb);
-                var glow = UIKit.Img("Glow", w, UIKit.Glow, new Color(rgb.r, rgb.g, rgb.b, 0.2f));
-                UIKit.Place(glow.rectTransform, new Vector2(hx, (top + bot) / 2), new Vector2(Mathf.Min(hw, 900), top - bot));
-                var profile = CharacterArt.Profile(leader.Id);
-                if (profile != null)
+                float artBot = TabBarH, artTop = touch ? 944f : 962f, artH = artTop - artBot;
+                var glow = UIKit.Img("Glow", w, UIKit.Glow, new Color(rgb.r, rgb.g, rgb.b, 0.22f));
+                UIKit.Place(glow.rectTransform, new Vector2(hx, artBot + artH * 0.62f), new Vector2(Mathf.Min(hw, 1000), artH));
+                if (CharacterArt.Bust(leader.Id, out var bustTex, out var bustUv, out var bustAspect))
                 {
-                    float artH = top - bot;
-                    var pic = UIKit.Img("Leader", w, profile, Color.white);
-                    pic.preserveAspect = true;
-                    UIKit.Place(pic.rectTransform, new Vector2(hx, bot), new Vector2(artH * profile.rect.width / profile.rect.height, artH), new Vector2(0.5f, 0));
+                    float artW = artH * bustAspect, maxW = hw + 40f;
+                    if (artW > maxW) { artW = maxW; artH = artW / bustAspect; }
+                    var bust = new GameObject("LeaderBust", typeof(RectTransform)).AddComponent<RawImage>();
+                    bust.transform.SetParent(w, false);
+                    bust.texture = bustTex;
+                    bust.uvRect = bustUv;
+                    bust.raycastTarget = false;
+                    UIKit.Place(bust.rectTransform, new Vector2(hx, artBot), new Vector2(artW, artH), new Vector2(0.5f, 0));
                 }
-                else MenuKit.Face(w, leader, 330, new Vector2(hx, (top + bot) / 2 + 40), MenuKit.Accent);
+                else MenuKit.Face(w, leader, 360, new Vector2(hx, (artTop + bot) / 2 + 60), MenuKit.Accent);
 
                 // 이름 칸: 그림 아래쪽을 바탕색으로 덮어 글자가 그림 위에서도 읽히게 (글자 밑은 평면)
                 // 터치: [전투 진입] 122 (44pt), 역할 36 · 이름 78 (명조) · "리더" 30을 아래에서부터 겹치지 않게 쌓음
                 float bh = touch ? 122f : MenuKit.H(64), ny = bot + bh + 24;
                 float leadY = ny + (touch ? 176 : 128);
-                var fade = UIKit.Img("NameFade", w, UIKit.FadeUp, new Color(MenuKit.Bg.r, MenuKit.Bg.g, MenuKit.Bg.b, 0.88f));
-                UIKit.Place(fade.rectTransform, new Vector2(L - 60, bot - 16), new Vector2(Mathf.Min(hw, 760) + 60, bh + (touch ? 320 : 250)), Vector2.zero);
+                var fade = UIKit.Img("NameFade", w, HubCornerFade, new Color(MenuKit.Bg.r, MenuKit.Bg.g, MenuKit.Bg.b, 0.9f)); // 위 · 오른쪽으로 사라지는 그늘 (상반신 위에 경계가 안 보이게)
+                UIKit.Place(fade.rectTransform, new Vector2(L - 60, bot - 16), new Vector2(Mathf.Min(hw, touch ? 1100 : 900) + 60, bh + (touch ? 340 : 270)), Vector2.zero);
                 MenuKit.Icon(w, Glyph.Star, touch ? 26 : 20, MenuKit.Accent, new Vector2(L + (touch ? 14 : 12), leadY));
                 MenuKit.Label(w, "리더", UIKit.FontSize(MenuKit.Caption, UIKit.TypeStyle.Caption2), MenuKit.Accent, new Vector2(L + (touch ? 36 : 30), leadY), new Vector2(200, touch ? 36 : 24), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Fit(MenuKit.Label(w, leader.Name, UIKit.FontSize(56, UIKit.TypeStyle.Title1), MenuKit.Text, new Vector2(L, ny + (touch ? 106 : 80)), new Vector2(Mathf.Min(hw, 620), touch ? 96 : 70), TextAnchor.MiddleLeft, FontStyle.Bold),
@@ -382,6 +389,7 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.IconButton(w, Glyph.Group, "파티 편성", MenuKit.Kind.Secondary, new Vector2(L + hw / 2, touch ? 460 : 490), new Vector2(touch ? 360 : 320, touch ? 122 : MenuKit.H(72)), () => GoTab(Page.Party), new Vector2(0.5f, 0.5f),
                     UIKit.FontSize(24, UIKit.TypeStyle.Subhead));
             }
+            BuildHubEdgeIcons(w); // 왼쪽 위 가장자리 아이콘 (기록관, MainMenuView.Archive.cs)
 
             // 아래에서부터 쌓는 높이들. 터치: 대표 버튼 144 (52pt) · 진행 칸 140 · 파티 칸 296 (위 끝 908: 화면 모드 안내 글(926~956) 아래)
             float goH = touch ? 144f : 136f, tg = 16f, th2 = touch ? 140f : 130f;
