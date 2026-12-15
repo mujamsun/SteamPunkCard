@@ -14,7 +14,7 @@ namespace SteamPunkCard.Battle.View
     public partial class MainMenuView
     {
         string codexChar, codexCard;   // 전투원 보기: 고른 전투원, 고른 카드
-        int codexTab;                  // 0 = 소개, 1 = 카드, 2 = 세이브 데이터 (2026-11-30)
+        int codexTab;                  // 0 = 소개, 1 = 카드, 3 = 상호작용 (2 = 세이브 데이터였던 번호는 2026-12-15에 독립 화면으로 빠져 비어 있음)
         float codexListScroll;
         int equipRole = -1;            // 장비 도감: -1 = 전체, 아니면 (int)EquipRole
         string equipId;
@@ -69,12 +69,12 @@ namespace SteamPunkCard.Battle.View
             MenuKit.FinishScroll(list, roster.Count * (rowH + rowGap), codexListScroll);
             list.onValueChanged.AddListener(_ => codexListScroll = lbody.anchoredPosition.y);
 
-            // 2026-11-30: [세이브 데이터] 탭 추가 (따로 있던 세이브 화면을 여기로)
             // 2026-12-08: [상호작용] 탭 추가 (MainMenuView.Guide). 탭 번호(codexTab)는 예전 것을 그대로 두고 보이는 순서만 소개 다음에
+            // 2026-12-15: [세이브 데이터] 탭은 로비에서 바로 들어가는 독립 화면으로 뺌 (MainMenuView.Saves.cs)
             bool hasGuide = CharacterGuides.Has(ch.Id);
-            if (codexTab == GuideTab && !hasGuide) codexTab = 0; // 나유시우스는 안내 없음
-            int[] order = hasGuide ? new[] { 0, GuideTab, 1, 2 } : new[] { 0, 1, 2 };
-            string[] names = order.Select(t => t == 0 ? "소개" : t == GuideTab ? "상호작용" : t == 1 ? "카드" : "세이브 데이터").ToArray();
+            if ((codexTab == GuideTab && !hasGuide) || codexTab == 2) codexTab = 0; // 나유시우스는 안내 없음
+            int[] order = hasGuide ? new[] { 0, GuideTab, 1 } : new[] { 0, 1 };
+            string[] names = order.Select(t => t == 0 ? "소개" : t == GuideTab ? "상호작용" : "카드").ToArray();
             // 터치: 탭 글자가 30 이상이라 칸을 넓히고, 탭 틀의 위 끝을 내용 위 끝(940)에 맞춤 (탭 높이가 바뀌어도 아래 줄과 겹치지 않게)
             float rx = touch ? L + lw + 24f : lw + 100f;
             float segW = touch ? Mathf.Clamp((R - rx) * 0.52f / order.Length, hasGuide ? 170f : 200f, 280f) : hasGuide ? 150f : 176f;
@@ -105,8 +105,7 @@ namespace SteamPunkCard.Battle.View
 
             if (codexTab == 0) BuildCharacterIntro(root, ch, rx);
             else if (codexTab == GuideTab) BuildCharacterGuide(root, ch, rx);
-            else if (codexTab == 1) BuildCharacterCards(root, ch, rx);
-            else BuildCharacterSaves(root, ch, rx);
+            else BuildCharacterCards(root, ch, rx);
         }
 
         /// <summary>숙련도 단계 · 경험치 막대 (2026-12-09). 5단계 = 지금 게임 수치</summary>

@@ -82,6 +82,21 @@ namespace SteamPunkCard.Battle.View
                         UIKit.FontSize(MenuKit.Caption, UIKit.TypeStyle.Caption2), MenuKit.Text2, new Vector2(tileW / 2, touch ? 54 : 60), new Vector2(tileW - 20, touch ? 80 : 56), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                 }
 
+                // 2026-12-15 사용자 요청: [전체 선택] · [전체 해제] (왼쪽 아래, 대표 버튼과 같은 줄). 이미 그 상태면 흐리게
+                float allW = touch ? 330f : 190f;
+                var selAll = MenuKit.IconButton(panel, Glyph.Check, "전체 선택", MenuKit.Kind.Secondary, new Vector2(40, 36 + bh / 2), new Vector2(allW, bh), () =>
+                {
+                    for (int i = 0; i < picked.Count; i++) picked[i] = true;
+                    Build();
+                }, null, UIKit.FontSize(MenuKit.Body, UIKit.TypeStyle.Footnote));
+                MenuKit.SetEnabled(selAll, picked.Any(p => !p));
+                var selNone = MenuKit.IconButton(panel, Glyph.Close, "전체 해제", MenuKit.Kind.Secondary, new Vector2(40 + allW + 16, 36 + bh / 2), new Vector2(allW, bh), () =>
+                {
+                    for (int i = 0; i < picked.Count; i++) picked[i] = false;
+                    Build();
+                }, null, UIKit.FontSize(MenuKit.Body, UIKit.TypeStyle.Footnote));
+                MenuKit.SetEnabled(selNone, picked.Any(p => p));
+
                 MenuKit.IconButton(panel, Glyph.Check, "저장하고 끝내기", MenuKit.Kind.Primary, new Vector2(W - 40, 36 + bh / 2), new Vector2(touch ? 480 : 340, bh), () =>
                 {
                     if (run.SaveSettled) return; // 같은 여정을 두 번 정산하지 않음 (영혼석으로 바꾼 전투원이 저장까지 되던 버그)

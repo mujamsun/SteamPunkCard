@@ -224,7 +224,6 @@ namespace SteamPunkCard.Battle.EditorTools
             yield return Page("char_locked", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Iso, 0));
             yield return Page("char_guide", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Cast, 3));
             yield return Page("char_cards", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Rose, 1));
-            yield return Page("char_saves", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Cast, 2));
             yield return Page("equip", MainMenuView.Page.Equipment);
             yield return Page("equip_engine", MainMenuView.Page.Equipment, () => Click("기관 2"));
             yield return Page("equip_attack", MainMenuView.Page.Equipment, () => Click("공격 1"));
@@ -233,9 +232,42 @@ namespace SteamPunkCard.Battle.EditorTools
             yield return Page("story_own", MainMenuView.Page.Story, () => Click("내 세이브 파티"));
             StoryStore.UseOwnDeck = false;
             yield return Page("tutorials", MainMenuView.Page.Tutorials);
+            SeedSaves();
+            yield return Page("saves", MainMenuView.Page.Saves);
+            yield return Page("saves_divine", MainMenuView.Page.Saves, () => // 초강화 · 강화 · 공용 카드가 가장 많은 세이브
+            {
+                var all = SaveStore.Load().saves;
+                int best = Enumerable.Range(0, all.Count).OrderByDescending(i => all[i].epiphanies.Count(e => e.divine != 0) * 10 + all[i].epiphanies.Count + all[i].commons.Count).First();
+                m.ShowSave(best);
+            });
             yield return Page("challenge", MainMenuView.Page.Challenge);
+            yield return Page("challenge_pick", MainMenuView.Page.Challenge, () => m.OpenChallengePartySheet());
             CloseAll();
             yield return 0.1f;
+        }
+
+        /// <summary>
+        /// 세이브 데이터 화면 · 도전 파티 창을 찍을 세이브 (2026-12-15). 세이브가 4개보다 적으면 렌탈덱 넷 + 덜 키운 세이브 둘을 넣음
+        /// (끝나면 Restore가 원래 세이브로 되돌림)
+        /// </summary>
+        static void SeedSaves()
+        {
+            var book = SaveStore.Load();
+            if (book.saves.Count >= 4) return;
+            var rent = Story.RentalSaves();
+            for (int i = 0; i < rent.Count; i++) { rent[i].date = $"2026-12-1{i} 2{i}:0{i}"; rent[i].partyName = "점검 파티"; }
+            rent[0].commons.AddRange(new[] { CardLibrary.OverhandId, CardLibrary.OverhandId, CardLibrary.OverguardId }); // 공용 카드 칸도 보이게
+            book.saves.AddRange(rent);
+            var partial = Story.RentalSaves();
+            foreach (var s in partial.Take(2))
+            {
+                s.cleared = false; s.floor = 17; s.date = "2026-12-14 18:30"; s.partyName = "덜 키운 파티";
+                s.epiphanies.RemoveAll(e => e.divine == 0);
+                s.cards.ForEach(c => c.count = Math.Max(1, c.count - 1));
+                s.equips.RemoveAt(0);
+                book.saves.Add(s);
+            }
+            SaveStore.Save(book);
         }
 
         // ───────────────────────────── 여정 ─────────────────────────────
