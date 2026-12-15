@@ -234,6 +234,8 @@ namespace SteamPunkCard.Battle.EditorTools
             StoryStore.UseOwnDeck = false;
             yield return Page("tutorials", MainMenuView.Page.Tutorials);
             yield return Page("challenge", MainMenuView.Page.Challenge);
+            yield return Page("archive", MainMenuView.Page.Archive); // 기록관 (2026-12-15)
+            if (MemorialStore.UnlockedCount > 0) yield return Page("archive_view", MainMenuView.Page.Archive, () => m.ShowFirstMemorial()); // 해금한 장면이 있을 때만
             CloseAll();
             yield return 0.1f;
         }

@@ -13,6 +13,7 @@ namespace SteamPunkCard.Battle.View
     ///   icon_round · icon_square                                    256×256
     ///   icon_leader                                                 256×256 원 (필살기 카드 원화의 머리. 리더 스킬 버튼에 들어감, 2026-12-03)
     ///   icon_strip                                                  512×128 (체력바 옆 눈~코 띠. 없으면 icon_square에서 잘라 씀, 2026-11-29)
+    ///   lobby_bust                                                  투명 배경 허리 위 그림 (로비, 2026-12-15. 없으면 profile 위쪽 절반을 잘라 씀)
     /// </summary>
     public static class CharacterArt
     {
@@ -54,6 +55,28 @@ namespace SteamPunkCard.Battle.View
         public static Sprite IconLeader(string charId) => Load(charId, "icon_leader");
         /// <summary>소개 원화 (투명 배경, 그림에 맞게 잘라 둔 세로 그림)</summary>
         public static Sprite Profile(string charId) => Load(charId, "profile");
+
+        /// <summary>로비 상반신 그림이 없을 때 소개 원화에서 잘라 쓰는 위쪽 비율 (머리 ~ 허리)</summary>
+        public const float BustFraction = 0.5f;
+
+        /// <summary>
+        /// 로비에 크게 놓는 상반신 (2026-12-15 사용자 요청: 로비에서는 캐릭터 상반신만).
+        /// lobby_bust(투명 배경, 허리 위, 그림 전체를 씀)가 있으면 그것, 없으면 소개 원화(profile)의 위쪽 BustFraction만 잘라 씀.
+        /// uv = 텍스처에서 쓸 부분 (RawImage.uvRect), aspect = 폭 / 높이. 둘 다 없으면 false
+        /// </summary>
+        public static bool Bust(string charId, out Texture texture, out Rect uv, out float aspect)
+        {
+            var s = Load(charId, "lobby_bust");
+            float frac = 1f;
+            if (s == null) { s = Profile(charId); frac = BustFraction; }
+            texture = s != null ? s.texture : null;
+            if (texture == null) { uv = default; aspect = 1f; return false; }
+            var tr = s.textureRect;
+            float tw = texture.width, th = texture.height, h = tr.height * frac;
+            uv = new Rect(tr.x / tw, (tr.yMax - h) / th, tr.width / tw, h / th);
+            aspect = tr.width / h;
+            return true;
+        }
 
         /// <summary>
         /// SD 그림에서 실제로 그려진 맨 위(모자 · 머리카락 끝)의 높이, 캔버스 아래에서부터 0~1.
