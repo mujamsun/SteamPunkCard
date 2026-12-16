@@ -571,8 +571,10 @@ namespace SteamPunkCard.Battle.EditorTools
                 int hp0 = low.Hp;
                 p.Play(Take(p, "c_shock"));
                 int sd = CastilProf.ShockBase(lv, false) + p.DerivativesExhausted * CastilProf.ShockPerExhaust(lv, false);
-                int want = (int)Math.Round(sd * (lv >= 5 ? 1f + CastilProf.PreheatPct(lv) : 1f));
-                Check(hp0 - low.Hp == want, $"{lv}단계 약점 저격 피해 {hp0 - low.Hp} ({want}, 예열 {(lv >= 5 ? "적용" : "없음")})");
+                double exact = sd * (lv >= 5 ? 1.0 + CastilProf.PreheatPct(lv) : 1.0);
+                int want = (int)Math.Round(exact);
+                // 딱 .5에 걸리면 float 계산 순서 · 런타임(Unity Mono / .NET)에 따라 반올림이 위아래로 갈림 → 그때만 ±1 허용
+                Check(hp0 - low.Hp == want || Math.Abs(exact - Math.Floor(exact) - 0.5) < 0.001 && Math.Abs(hp0 - low.Hp - exact) <= 0.5001, $"{lv}단계 약점 저격 피해 {hp0 - low.Hp} ({want}, 예열 {(lv >= 5 ? "적용" : "없음")})");
                 Check(low.Statuses.ContainsKey(Status.Shock) == (lv >= 5), $"{lv}단계 약점 저격 감전 {(low.Statuses.ContainsKey(Status.Shock) ? "있음" : "없음")}");
 
                 // 밀도 증가가 터짐: 응집 · 관통탄 · 각인 · 조준경
