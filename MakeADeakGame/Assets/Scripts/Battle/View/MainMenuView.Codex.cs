@@ -38,7 +38,8 @@ namespace SteamPunkCard.Battle.View
             // 왼쪽: 전투원 목록 (얼굴마다 그 캐릭터의 고리)
             const float rowGap = 6f;
             float lw = touch ? Mathf.Clamp(EdgeW * 0.24f, 440f, 600f) : 340f; // 2026-12-13 반응형: 화면이 길면 목록도 넓어짐
-            float bot = Bot, rowH = touch ? 150f : 84f;
+            // 2026-12-16: 컴퓨터도 직함 / 단계 · 파티 두 줄 (한 줄은 목록 폭 194에 안 들어가 꺾이면서 이름과 겹쳤음) → 줄 높이 84 → 100
+            float bot = Bot, rowH = touch ? 150f : 100f;
             float faceX = touch ? 62f : 56f, textX = touch ? 116f : 104f, textW = lw - 30f - textX - 12f;
             MenuKit.Panel(root, new Vector2(L, bot), new Vector2(lw, 940 - bot), null, "전투원 명부");
             var list = MenuKit.Scroll("CharacterList", root, new Vector2(L + 8, bot + 8), new Vector2(lw - 16, 940 - bot - 16), out var lbody);
@@ -52,18 +53,18 @@ namespace SteamPunkCard.Battle.View
                 var rowPortrait = MenuKit.Face(row, c, touch ? 72 : 54, new Vector2(faceX, rowH / 2), on ? MenuKit.Accent : SteamKit.Brass);
                 if (rowLocked) { DimPortrait(rowPortrait); MenuKit.Icon(row, Glyph.Lock, touch ? 32 : 24, MenuKit.Text, new Vector2(faceX, rowH / 2)); }
                 TouchType.Sans(MenuKit.Label(row, c.Name, UIKit.FontSize(MenuKit.Body, TS.Footnote), rowLocked ? MenuKit.Text2 : MenuKit.Text,
-                    new Vector2(textX, rowH / 2 + (touch ? 42 : 13)), new Vector2(textW, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold));
+                    new Vector2(textX, rowH / 2 + (touch ? 42 : 22)), new Vector2(textW, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold));
                 string title = c.Title.Split('·')[0].Trim(), role;
                 if (rowLocked) role = LockTag(id);
                 else
                 {
                     string tag = !p.members.Contains(id) ? "" : id == p.leader ? " · ★ 리더" : " · 파티";
                     string level = $"{ProficiencyStore.LevelOf(id)}단계"; // 숙련도 (2026-12-09)
-                    // 터치: 30 크기로는 한 줄에 안 들어감 → 직함 / 단계 · 파티 두 줄로 (내용은 같음)
-                    role = touch ? title + "\n" + level + tag : level + " · " + title + tag;
+                    // 한 줄에 안 들어감 (터치 30 크기 · 컴퓨터 목록 폭) → 직함 / 단계 · 파티 두 줄로
+                    role = title + "\n" + level + tag;
                 }
                 var roleLabel = MenuKit.Label(row, role, UIKit.FontSize(MenuKit.Caption, TS.Caption2), rowLocked ? MenuKit.Text3 : MenuKit.Text2,
-                    new Vector2(textX, rowH / 2 - (touch ? 27 : 15)), new Vector2(textW, touch ? 76 : 22), touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft);
+                    new Vector2(textX, rowH / 2 - (touch ? 27 : 17)), new Vector2(textW, touch ? 76 : 44), TextAnchor.UpperLeft);
                 if (!touch) MenuKit.Fit(roleLabel);
             }
             MenuKit.FinishScroll(list, roster.Count * (rowH + rowGap), codexListScroll);
@@ -127,7 +128,13 @@ namespace SteamPunkCard.Battle.View
             float ratio = max ? 1f : Mathf.Clamp01((float)(exp - from) / Mathf.Max(1f, to - from));
             // 터치: 글자 36 · 30 (컴퓨터 20 · 16). 글자 칸을 넓히고 막대는 조금 짧고 굵게 (오른쪽 끝에 잠긴 전투원의 푸는 방법이 들어감)
             bool touch = MobileUI.Active;
-            float barW = touch ? Mathf.Clamp(width - 226f - 16f - 430f, 240f, 900f) : 360f, barH = touch ? 20f : 14f, barX = touch ? 226f : 150f;
+            // 단계 글자 칸은 글자 폭만큼 (2026-12-16): 터치 굵은 글자는 '숙련도 19단계'가 216 칸에 안 들어가 두 줄로 꺾여 위 소개 줄과 겹쳤음
+            var lvLabel = TouchType.Sans(MenuKit.Label(root, $"<b>숙련도 {lv}단계</b>", UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Accent, left, new Vector2(touch ? 216 : 150, touch ? 46 : 28), TextAnchor.MiddleLeft));
+            lvLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float labelW = Mathf.Max(touch ? 216f : 150f, lvLabel.preferredWidth + (touch ? 18f : 12f));
+            lvLabel.rectTransform.sizeDelta = new Vector2(labelW, lvLabel.rectTransform.sizeDelta.y);
+            float barX = touch ? labelW + 10f : labelW;
+            float barW = touch ? Mathf.Clamp(width - barX - 16f - 430f, 240f, 900f) : 360f, barH = touch ? 20f : 14f;
             var barSprite = SteamKit.Sprites(FrameLook.All(Corner.Chamfer, 4f, 0f)).Fill;
             var bg = UIKit.Img("ProfBg", root, barSprite, SteamKit.Track, true);
             UIKit.Place(bg.rectTransform, left + new Vector2(barX, 0), new Vector2(barW, barH), new Vector2(0, 0.5f));
@@ -137,7 +144,6 @@ namespace SteamPunkCard.Battle.View
                 UIKit.Place(fill.rectTransform, left + new Vector2(barX, 0), new Vector2(Mathf.Max(14f, barW * ratio), barH), new Vector2(0, 0.5f));
             }
             UIKit.GaugeTicks(bg.rectTransform, 10, 0.4f, 2f); // 계기 눈금
-            TouchType.Sans(MenuKit.Label(root, $"<b>숙련도 {lv}단계</b>", UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Accent, left, new Vector2(touch ? 216 : 150, touch ? 46 : 28), TextAnchor.MiddleLeft));
             string next = max ? "최대 단계" : $"{Proficiency.Format(exp)} / {Proficiency.Format(to)}";
             MenuKit.Label(root, next + (lv < Proficiency.BaseLevel ? $"   <color={MenuKit.Text3Hex}>(5단계 = 기본 수치)</color>" : ""),
                 UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text2, left + new Vector2(barX + barW + 16, 0), new Vector2(touch ? 430 : 520, touch ? 40 : 26), TextAnchor.MiddleLeft);
