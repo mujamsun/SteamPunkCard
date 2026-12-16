@@ -44,6 +44,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 MarienUnits();
                 CastilTables();
                 CastilUnits();
+                DerivativeSweep();
                 if (journeys > 0) Journeys(journeys);
             }
             finally { RunState.LevelSource = savedSource; }
@@ -735,6 +736,94 @@ namespace SteamPunkCard.Battle.EditorTools
         }
 
         // ───────────────────────────── 4) 자동 여정 ─────────────────────────────
+        // ───────────────────────────── 파생 카드 0~30단계 (2026-12-16) ─────────────────────────────
+        /// <summary>
+        /// 숙련도 탭에 보이는 파생 카드 문구(그 단계로 만든 카드 설명)와 실제 전투 효과가 0~30단계 전부에서 맞는지.
+        /// [최신 기관]: 5단계 전에는 아무 카드도 넣지 않음 · 발동 코스트 회복 · 증기 피스톤 / 문구의 이정표 4개가 단계표와 같은 단계에서 켜짐.
+        /// [구급 캡슐]: 회복량 · 문구의 회복 · 보호막 · 연막 · 두 명 처치 · 비상 개봉. [밀도 증가]: 응집 · 관통탄 · 각인 · 조준경과 문구
+        /// </summary>
+        static void DerivativeSweep()
+        {
+            log("[파생 카드 0~30단계 · 문구와 효과]");
+            int before = fails;
+            var keep = RunState.LevelSource;
+            string Desc(string charId, CardDef d, int lv)
+            {
+                try { RunState.LevelSource = id => lv; CardLibrary.Character(charId); return d.Desc; }
+                finally { RunState.LevelSource = keep; CardLibrary.Character(charId); }
+            }
+            for (int lv = Proficiency.MinLevel; lv <= Proficiency.MaxLevel; lv++)
+            {
+                // ── 로제타 [최신 기관] ──
+                string eng = Desc(CardLibrary.Rose, CardLibrary.EngineCard, lv);
+                int engines = 0;
+                foreach (var id in new[] { "r_valve", "r_tune", "r_update", "r_overclock" })
+                {
+                    var b = Make(lv);
+                    b.Cost = 10f;
+                    var c = Take(b, id);
+                    if (c == null) continue;
+                    b.Play(c);
+                    engines += InDeck(b, CardLibrary.EngineId);
+                }
+                if (lv < 5) Check(engines == 0, $"{lv}단계: [최신 기관]이 생기지 않아야 함 ({engines}장)");
+                else Check(engines > 0, $"{lv}단계: 로제타 카드를 쓰면 [최신 기관]이 생겨야 함");
+                {
+                    var b = Make(lv);
+                    float cost = b.Cost;
+                    BurstEngine(b);
+                    float want = RosettaProf.EngineCost(lv) + RosettaProf.PassiveCost(lv);
+                    Check(Near(b.Cost - cost, want), $"{lv}단계 최신 기관 발동 코스트 +{b.Cost - cost} (발동 {RosettaProf.EngineCost(lv)} + 패시브 {RosettaProf.PassiveCost(lv)})");
+                    Check(Near(b.PistonOf(CardLibrary.Mari), RosettaProf.EnginePiston(lv)), $"{lv}단계 증기 피스톤 {b.PistonOf(CardLibrary.Mari)} ({RosettaProf.EnginePiston(lv)})");
+                }
+                Check(eng.Contains($"코스트 {RosettaProf.N(RosettaProf.EngineCost(lv))} 회복"), $"{lv}단계 최신 기관 문구의 코스트 회복 ({eng})");
+                Check(eng.Contains("위쪽 절반") == RosettaProf.EnginePriority(lv), $"{lv}단계 최신 기관 문구: 우선 투입");
+                Check(eng.Contains("다음 카드") == (RosettaProf.EnginePiston(lv) > 0f), $"{lv}단계 최신 기관 문구: 증기 피스톤");
+                Check(eng.Contains("돌아감") == (RosettaProf.EngineReturnChance(lv) > 0f), $"{lv}단계 최신 기관 문구: 순환");
+                Check(eng.Contains("고철 더미") == RosettaProf.EngineBurnJunk(lv), $"{lv}단계 최신 기관 문구: 고철 소각");
+                Check(eng.Contains("가득 차 있어도") == RosettaProf.EngineDirect(lv), $"{lv}단계 최신 기관 문구: 직결");
+
+                // ── 마리엔 [구급 캡슐] ──
+                string cap = Desc(CardLibrary.Mari, CardLibrary.CapsuleCard, lv);
+                {
+                    var b = MakeM(lv);
+                    var rose = Ally(b, CardLibrary.Rose);
+                    rose.Hp = 1;
+                    b.AddToDeck(CardLibrary.CapsuleCard, 1);
+                    Top(b, CardLibrary.CapsuleId);
+                    b.DrawOne(DrawSource.Natural);
+                    int h = MarienProf.CapsuleHeal(lv);
+                    float rate = MarienProf.Amp(lv) * (MarienProf.CriticalBelow(lv) > 0f ? 2f : 1f);
+                    int want = 1 + h + (int)Math.Ceiling(h * rate - 0.0001);
+                    Check(rose.Hp == Math.Min(rose.MaxHp, want), $"{lv}단계 캡슐 회복 1 → {rose.Hp} ({want})");
+                }
+                Check(cap.Contains($"아군 {MarienProf.CapsuleHeal(lv)} 회복") && cap.Contains($"보호막 {MarienProf.CapsuleShield(lv)}"), $"{lv}단계 캡슐 문구의 회복 · 보호막 ({cap})");
+                Check(cap.Contains("행동 게이지") == (MarienProf.Smoke(lv) > 0f) && (MarienProf.Smoke(lv) == 0f || cap.Contains($"-{MarienProf.Pct(MarienProf.Smoke(lv))}")), $"{lv}단계 캡슐 문구: 증기 연막");
+                Check(cap.Contains("두 번째로") == (MarienProf.SecondTarget(lv) > 0f), $"{lv}단계 캡슐 문구: 두 명 처치");
+                Check(cap.Contains("남은 캡슐") == MarienProf.EmergencyOpen(lv), $"{lv}단계 캡슐 문구: 비상 개봉");
+
+                // ── 카스틸 [밀도 증가] ──
+                string den = Desc(CardLibrary.Cast, CardLibrary.DensityCard, lv);
+                {
+                    var d = MakeC(lv);
+                    d.Overcharge = 20;
+                    d.AddToDeck(CardLibrary.DensityCard, 1);
+                    Top(d, CardLibrary.DensityId);
+                    d.DrawOne(DrawSource.Natural);
+                    Check(d.Overcharge == 20 + CastilProf.DensityGain(lv, 20), $"{lv}단계 밀도 증가 응집 {d.Overcharge} ({20 + CastilProf.DensityGain(lv, 20)})");
+                    Check(Near(d.PierceTimer, CastilProf.PierceSeconds(lv)) && d.BarrelEngraveBonus == CastilProf.BarrelEngrave(lv) && d.CaseEngraveBonus == CastilProf.CaseEngrave(lv),
+                        $"{lv}단계 관통탄 {d.PierceTimer} · 포신 각인 {d.BarrelEngraveBonus} · 탄피 각인 {d.CaseEngraveBonus}");
+                    Check((d.ScopeTarget != null) == (CastilProf.ScopeMul(lv) > 1f), $"{lv}단계 조준경 {(d.ScopeTarget != null ? d.ScopeTarget.Name : "없음")}");
+                }
+                Check(den.Contains("내성") == (CastilProf.PierceSeconds(lv) > 0f), $"{lv}단계 밀도 증가 문구: 관통탄");
+                Check(den.Contains("전탄 발사 기본 피해") == (CastilProf.BarrelEngrave(lv) > 0), $"{lv}단계 밀도 증가 문구: 포신 각인");
+                Check(den.Contains("조준 표식") == (CastilProf.ScopeMul(lv) > 1f), $"{lv}단계 밀도 증가 문구: 조준경");
+                Check(den.Contains("카스틸 카드 피해") == (CastilProf.CaseEngrave(lv) > 0), $"{lv}단계 밀도 증가 문구: 탄피 각인");
+                Check(den.Contains("10%") == (lv >= 30), $"{lv}단계 밀도 증가 문구: 연쇄 응집");
+            }
+            log($"  0~30단계 31개 × 파생 카드 3종: 실패 {fails - before}건");
+        }
+
         static void Journeys(int journeys)
         {
             log("[기본덱 자동 여정 · 고정 5전] 단계\t완주\t보스 평균 초\t남은 체력%");

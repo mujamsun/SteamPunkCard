@@ -147,6 +147,31 @@ namespace SteamPunkCard.Battle.View
                     dy += MenuKit.Block(dbody, d.Rich, bodyF, MenuKit.Text, touch ? 24 : 18, dy, dtw - (touch ? 24 : 18)) + (touch ? 8 : 6);
                 }
             }
+            // ── 파생 카드: 고른 단계의 카드 그림과 전체 문구 (2026-12-16 사용자 요청). 바뀐 곳만 보이는 위 비교와 달리 늘 보임 ──
+            var ders = hasTable ? ProfSheet.Derivatives(ch.Id, sel) : new List<ProfSheet.Der>();
+            if (ders.Count > 0)
+            {
+                dy += touch ? 26 : 18;
+                var rule2 = UIKit.Img("Rule", dbody, null, MenuKit.LineDim);
+                MenuKit.Top(rule2.rectTransform, 0, dy, new Vector2(dtw, 2));
+                dy += touch ? 20 : 14;
+                dy += MenuKit.Block(dbody, $"파생 카드 · {sel}단계", capF, MenuKit.Accent, 0, dy, dtw, FontStyle.Bold) + (touch ? 12 : 8);
+                float ts = touch ? 0.9f : 0.62f;
+                Vector2 tsz = CardView.Size * ts + new Vector2(14, 14); // CardTile 틀 크기
+                float textX = tsz.x + (touch ? 26 : 18), textW = dtw - textX;
+                foreach (var dv in ders)
+                {
+                    string body = $"<b>{dv.Title}</b>\n" + (dv.Open ? MenuKit.Escape(dv.Text)
+                        : $"<color={MenuKit.Text3Hex}>{dv.OpenLevel}단계에서 생겨요. 그 전에는 이 카드를 넣는 문구가 꺼져 있어요.</color>");
+                    float th = MenuKit.Block(dbody, body, bodyF, dv.Open ? MenuKit.Text : MenuKit.Text2, textX, dy, textW);
+                    var tile = MenuKit.CardTile(dbody, dv.Def, Vector2.zero, ts, false, null); // 카드 그림에는 설명 글이 없어서 단계와 상관없음
+                    tile.anchorMin = tile.anchorMax = new Vector2(0, 1); // 이 스크롤은 위에서부터 쌓음
+                    tile.anchoredPosition = new Vector2(tsz.x / 2f, -(dy + tsz.y / 2f));
+                    if (!dv.Open) tile.gameObject.AddComponent<CanvasGroup>().alpha = 0.35f;
+                    dy += Mathf.Max(th, tsz.y) + (touch ? 18 : 12);
+                }
+            }
+
             dy += touch ? 22 : 16;
             dy += MenuKit.Block(dbody, $"<color={MenuKit.Text3Hex}>문구는 게임이 그 단계로 만든 카드 설명에서 바뀐 곳만 골랐어요. " +
                 $"<color={ProfUpHex}>초록</color>은 새로 생기거나 커진 값, 흐린 글자는 지금 값이에요.</color>", capF, MenuKit.Text3, 0, dy, dtw) + 10;
@@ -283,7 +308,8 @@ namespace SteamPunkCard.Battle.View
                     if (ch.LeaderCard != null && ch.Cards.All(c => c.Id != ch.LeaderCard.Id))
                         list.Add(new Entry { Key = "leader:" + ch.LeaderCard.Id, Kind = "필살기", Title = ch.LeaderCard.Name, Text = ch.LeaderCard.Desc });
                     foreach (var d in ch.Derivatives)
-                        list.Add(new Entry { Key = "der:" + d.Id, Kind = "파생 카드", Title = d.Name, Text = d.Desc });
+                        if (lv >= OpenLevel(d)) // 아직 생기지 않는 파생 카드는 빼서, 생기는 단계(4 → 5)의 비교에 '새로'로 나오게
+                            list.Add(new Entry { Key = "der:" + d.Id, Kind = "파생 카드", Title = d.Name, Text = d.Desc });
                 }
             }
             finally
@@ -293,6 +319,30 @@ namespace SteamPunkCard.Battle.View
             }
             list = list.GroupBy(e => e.Key).Select(g => g.First()).ToList(); // 같은 카드가 두 번 들어간 경우 (예: 파생 카드 목록과 카드 목록에 모두)
             cache[key] = list;
+            return list;
+        }
+
+        /// <summary>
+        /// 파생 카드가 생기기 시작하는 단계. 시그니처 파생 카드는 5단계 전에는 아예 생기지 않음 (숙련도_강화수칙 3):
+        /// 로제타 [최신 기관]은 넣는 장수가 0~4단계에 0 (RosettaProf). 마리엔 구급 캡슐 · 카스틸 밀도 증가는 0단계부터 생김
+        /// </summary>
+        public static int OpenLevel(CardDef d) => d.Id == CardLibrary.EngineId ? Proficiency.BaseLevel : Proficiency.MinLevel;
+
+        /// <summary>숙련도 탭의 파생 카드 칸 한 장</summary>
+        public class Der { public CardDef Def; public string Title, Text; public bool Open; public int OpenLevel; }
+
+        /// <summary>그 단계의 파생 카드 (아직 안 생긴 것도 Open = false로 넣음)</summary>
+        public static List<Der> Derivatives(string charId, int lv)
+        {
+            var ch = CardLibrary.Character(charId);
+            var list = new List<Der>();
+            if (ch == null) return list;
+            var at = At(charId, lv).ToDictionary(e => e.Key);
+            foreach (var d in ch.Derivatives.GroupBy(x => x.Id).Select(g => g.First()))
+            {
+                at.TryGetValue("der:" + d.Id, out var e);
+                list.Add(new Der { Def = d, Title = d.Name, Text = e?.Text, Open = e != null, OpenLevel = OpenLevel(d) });
+            }
             return list;
         }
 
