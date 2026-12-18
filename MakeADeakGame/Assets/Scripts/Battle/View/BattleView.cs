@@ -482,7 +482,7 @@ namespace SteamPunkCard.Battle.View
                 if (heal > 0) Popup(u, $"+{heal}", UIKit.Hex(0x6BFF9E), 28);
                 if (toShield > 0) Popup(u, $"과잉 회복 → 보호막 +{toShield}", UIKit.Hex(0xBFF3FF), 20);
             });
-            b.Shielded += (u, amt) => impacts.Defer(u, () => { if (GameSettings.Current.damageNumbers) Popup(u, $"보호막 +{amt}", UIKit.Hex(0xBFF3FF), 22); });
+            b.Shielded += (u, amt) => impacts.Defer(u, () => { if (GameSettings.Current.damageNumbers) Popup(u, $"+{amt}", UIKit.Hex(0xBFF3FF), 22, 0f, Glyph.Shield); }); // 보호막 = 방패 아이콘 + 양 (2026-12-18)
             b.StatusApplied += (u, s) => impacts.Defer(u, () => Popup(u, UIKit.StatusName(s), UIKit.StatusColor(s), 20));
             b.UnitDied += u => impacts.Defer(u, () => Popup(u, u.IsEnemy ? "격파!" : "전투 불능", u.IsEnemy ? UIKit.Hex(0xFFD36B) : UIKit.Hex(0xFF6B6B), 34), died: true);
             b.EnemyActed += OnEnemyActed;
@@ -2155,18 +2155,21 @@ namespace SteamPunkCard.Battle.View
 
         Vector2 UnitPos(Unit u) => unitViews.TryGetValue(u, out var v) ? v.HomePos : new Vector2(960, 600);
 
-        void Popup(Unit u, string text, Color color, int size, float yOffset = 0f)
+        /// <summary>떠오르는 글자. lead가 있으면 그 아이콘을 글자 앞에 (낱말 대신, 2026-12-18)</summary>
+        void Popup(Unit u, string text, Color color, int size, float yOffset = 0f, Glyph? lead = null)
         {
             float h = unitViews.TryGetValue(u, out var v) ? v.BodySize : 100f;
             var pos = UnitPos(u) + new Vector2(Random.Range(-40f, 40f), h * 0.5f + 20f + yOffset + Random.Range(0f, 30f));
-            StartCoroutine(PopupRoutine(text, color, size, pos));
+            StartCoroutine(PopupRoutine(text, color, size, pos, lead));
         }
 
-        IEnumerator PopupRoutine(string text, Color color, int size, Vector2 pos)
+        IEnumerator PopupRoutine(string text, Color color, int size, Vector2 pos, Glyph? lead = null)
         {
             var t = UIKit.Label("Popup", fxLayer, text, Mathf.Max(size, UIKit.MinFont), color, TextAnchor.MiddleCenter, FontStyle.Bold); // 터치: 30보다 작은 알림 글자는 30으로
             UIKit.Place(t.rectTransform, pos, new Vector2(touch ? 620 : 420, 50));
             UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);
+            Image icon = null;
+            if (lead != null) { MenuKit.LeadIcon(t, lead.Value, color); icon = t.transform.Find("LeadIcon").GetComponent<Image>(); UIKit.AddOutline(icon, new Color(0, 0, 0, 0.9f), 2f); }
             for (float e = 0; e < 0.9f; e += Time.unscaledDeltaTime)
             {
                 float k = e / 0.9f;
@@ -2174,6 +2177,7 @@ namespace SteamPunkCard.Battle.View
                 float pop = e < 0.1f ? Mathf.Lerp(1.5f, 1f, e / 0.1f) : 1f;
                 t.rectTransform.localScale = Vector3.one * pop;
                 t.color = new Color(color.r, color.g, color.b, 1f - Mathf.Clamp01((k - 0.6f) / 0.4f));
+                if (icon != null) icon.color = t.color;
                 yield return null;
             }
             Destroy(t.gameObject);

@@ -246,10 +246,14 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Fit(MenuKit.Label(tile.transform, ch.Name, MenuKit.Body, locked ? MenuKit.Text2 : MenuKit.Text, new Vector2(tileW / 2, 44), new Vector2(tileW - 8, 28), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f)));
                 // 상태 한 줄 (색만이 아니라 글자 · 기호로도). 예전에 저장한 파티에 잠긴 전투원이 남아 있으면 경고색으로 (누르면 빠짐)
                 string state = inParty ? (locked ? "✓ 파티 · 잠김" : id == p.leader ? "✓ 파티 · ★ 리더" : "✓ 파티")
-                    : soulLocked ? $"영혼석 {SoulUnlock.NextCost(soulBook)}개" : locked ? "최종 보스 보상" : "";
+                    : soulLocked ? SoulUnlock.NextCost(soulBook).ToString() : locked ? "최종 보스 보상" : ""; // 영혼석 = 보석 아이콘 + 개수 (2026-12-18)
                 if (state.Length > 0)
-                    MenuKit.Fit(MenuKit.Label(tile.transform, state, MenuKit.Caption, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3,
-                        new Vector2(tileW / 2, 18), new Vector2(tileW - 6, 22), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f)));
+                {
+                    var st = MenuKit.Label(tile.transform, state, MenuKit.Caption, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3,
+                        new Vector2(tileW / 2, 18), new Vector2(tileW - 6, 22), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
+                    if (!inParty && soulLocked) MenuKit.LeadIcon(st, MenuKit.IconGem, MenuKit.GemTint);
+                    MenuKit.Fit(st);
+                }
             }
         }
 
@@ -543,12 +547,15 @@ namespace SteamPunkCard.Battle.View
                 if (isLeader) LeaderStar(tile.transform, faceCenter + new Vector2(ringD * 0.36f, ringD * 0.36f), 28);
                 // 상태 한 줄 (색만이 아니라 글자 · 기호로도)
                 string state = inParty ? (locked ? "✓ 파티 · 잠김" : isLeader ? "✓ 파티 · 리더" : "✓ 파티")
-                    : soulLocked ? $"영혼석 {SoulUnlock.NextCost(soulBook)}개" : locked ? "최종 보스 보상" : "";
+                    : soulLocked ? SoulUnlock.NextCost(soulBook).ToString() : locked ? "최종 보스 보상" : ""; // 영혼석 = 보석 아이콘 + 개수 (2026-12-18)
                 float tx = 8 + ringD + 10, tw = tileW - tx - 8;
                 bool hasState = state.Length > 0;
                 MenuKit.Fit(MenuKit.Label(tile.transform, ch.Name, foot, locked ? MenuKit.Text2 : MenuKit.Text, new Vector2(tx, hasState ? tileH / 2 + 20 : tileH / 2), new Vector2(tw, 44), TextAnchor.MiddleLeft, FontStyle.Bold));
                 if (hasState)
-                    MenuKit.Label(tile.transform, state, cap, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3, new Vector2(tx, tileH / 2 - 22), new Vector2(tw, 36), TextAnchor.MiddleLeft, FontStyle.Bold);
+                {
+                    var st = MenuKit.Label(tile.transform, state, cap, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3, new Vector2(tx, tileH / 2 - 22), new Vector2(tw, 36), TextAnchor.MiddleLeft, FontStyle.Bold);
+                    if (!inParty && soulLocked) MenuKit.LeadIcon(st, MenuKit.IconGem, MenuKit.GemTint);
+                }
             }
         }
 

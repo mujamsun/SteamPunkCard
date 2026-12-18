@@ -53,7 +53,7 @@ namespace SteamPunkCard.Battle.View
         void BuildUnlockBar(RectTransform root, CharacterDef ch)
         {
             int stones = soulBook.soulStones, cost = SoulUnlock.NextCost(soulBook), lack = SoulUnlock.Shortage(soulBook);
-            string have = $"<color={MenuKit.AccentHex}><b>영혼석 {stones}개</b></color>";
+            string have = $"<color={MenuKit.AccentHex}><b>{stones}</b></color>"; // 가진 영혼석: 보석 아이콘 + 개수 (2026-12-18)
             // 2026-12-13 HIG 글자 크기: 터치는 36 (컴퓨터 24), 해금 버튼은 글자가 들어가게 넓힘
             bool touch = MobileUI.Active;
             int stoneF = UIKit.FontSize(MenuKit.Headline, TS.Footnote);
@@ -63,7 +63,7 @@ namespace SteamPunkCard.Battle.View
                 // 살 것이 없는 전투원: 가진 영혼석과 다음 비용만
                 bool anyLeft = !prototype && SoulUnlock.LockedIds(soulBook).Count > 0;
                 string next = prototype ? "" : anyLeft ? $"   <color={MenuKit.Text2Hex}>다음 해금 {cost}개</color>" : $"   <color={MenuKit.Text2Hex}>전투원을 모두 해금했어요</color>";
-                TouchType.Sans(MenuKit.Label(root, have + next, stoneF, MenuKit.Text, new Vector2(EdgeR, MenuKit.NavY), new Vector2(700, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
+                MenuKit.LeadIcon(TouchType.Sans(MenuKit.Label(root, have + next, stoneF, MenuKit.Text, new Vector2(EdgeR, MenuKit.NavY), new Vector2(700, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f))), MenuKit.IconGem, MenuKit.GemTint);
                 return;
             }
 
@@ -74,7 +74,7 @@ namespace SteamPunkCard.Battle.View
             buy.name = "UnlockButton";
             MenuKit.SetEnabled(buy, lack == 0);
             string note = lack > 0 ? $"   <color={MenuKit.WarnHex}>{lack}개 모자라요</color>" : "";
-            TouchType.Sans(MenuKit.Label(root, have + note, stoneF, MenuKit.Text, new Vector2(EdgeR - bw - 24, MenuKit.NavY), new Vector2(560, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)));
+            MenuKit.LeadIcon(TouchType.Sans(MenuKit.Label(root, have + note, stoneF, MenuKit.Text, new Vector2(EdgeR - bw - 24, MenuKit.NavY), new Vector2(560, lineH), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f))), MenuKit.IconGem, MenuKit.GemTint);
         }
 
         /// <summary>해금 확인 창 (화면 점검 스크립트에서도 씀)</summary>
