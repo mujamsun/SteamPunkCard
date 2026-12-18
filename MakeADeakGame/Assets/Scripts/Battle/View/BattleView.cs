@@ -2842,7 +2842,8 @@ namespace SteamPunkCard.Battle.View
                 y -= rowGap;
 
                 // 위 줄: 초상 · (★) 이름 · 체력 (상태가 없으면 이름 옆에 '특수상태 없음')
-                float topMid = rowH - ip - Mathf.Max(nameH, face * 1.1f) / 2f;
+                // 2026-12-18: 남는 높이(extra)를 위아래로 반씩 → 이름 줄 + 상태 줄 덩어리가 칸의 세로 가운데 (예전엔 이름 줄이 위에 붙고 남는 높이가 전부 아래로 가서, 상태가 없는 칸은 글이 위쪽에 몰렸음)
+                float topMid = rowH - ip - Mathf.Max(nameH, face * 1.1f) / 2f - extra * 0.5f;
                 var faceRt = CharacterArt.Portrait(row.transform, u.Char, face);
                 UIKit.Place(faceRt, new Vector2(ip + face * 0.64f, topMid), new Vector2(face, face));
                 SteamKit.PortraitRing(faceRt, u.Char.Id, u.Char.Id == Battle.Leader.Id ? SteamKit.BrassHi : Color.Lerp(UIKit.Hex(u.Rgb), SteamKit.Brass, 0.4f));

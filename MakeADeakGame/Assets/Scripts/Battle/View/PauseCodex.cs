@@ -83,10 +83,18 @@ namespace SteamPunkCard.Battle.View
                 if (on) MenuKit.SelectionBar(row.transform);
                 UIKit.Place(CharacterArt.Portrait(row.transform, c, faceD), new Vector2(faceX, rowH / 2), new Vector2(faceD, faceD));
                 bool isLeader = b.Leader != null && b.Leader.Id == c.Id;
-                TouchType.Sans(MenuKit.Label(row.transform, c.Name + (isLeader ? $"  <size={capF}><color={MenuKit.AccentHex}>★ 리더</color></size>" : ""),
-                    bodyF, MenuKit.Text, new Vector2(textX, rowH / 2 + (touch ? 42 : 14)), new Vector2(textW, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold));
+                var nameLabel = MenuKit.Label(row.transform, c.Name + (isLeader ? $"  <size={capF}><color={MenuKit.AccentHex}>★ 리더</color></size>" : ""),
+                    bodyF, MenuKit.Text, new Vector2(textX, rowH / 2 + (touch ? 42 : 14)), new Vector2(textW, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold);
+                TouchType.Sans(nameLabel);
                 // 터치: 상태 글이 길면 ("파티에서 제외 · 카드 없음") 두 줄까지
-                MenuKit.WordIcon(MenuKit.Label(row.transform, HpText(b, c), capF, MenuKit.Text2, new Vector2(textX, rowH / 2 - (touch ? 27 : 16)), new Vector2(textW, touch ? 76 : 22), touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft), "체력", SteamIcons.Hp, MenuKit.HpTint);
+                var hpLabel = MenuKit.WordIcon(MenuKit.Label(row.transform, HpText(b, c), capF, MenuKit.Text2, new Vector2(textX, rowH / 2 - (touch ? 27 : 16)), new Vector2(textW, touch ? 76 : 22), touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft), "체력", SteamIcons.Hp, MenuKit.HpTint);
+                // 2026-12-18: 두 줄 자리를 잡아 둔 상자에 한 줄만 적히면 (대부분) 이름 + 체력 덩어리가 초상 가운데보다 위로 치우침 → 비는 높이의 절반만큼 둘 다 내림
+                float spare = touch ? hpLabel.rectTransform.sizeDelta.y - hpLabel.preferredHeight : 0f;
+                if (spare > 8f)
+                {
+                    nameLabel.rectTransform.anchoredPosition += new Vector2(0f, -spare / 2f);
+                    hpLabel.rectTransform.anchoredPosition += new Vector2(0f, -spare / 2f);
+                }
             }
 
             // 오른쪽 위: 고른 전투원 + 탭 (터치: 탭 틀의 위 끝을 940에 맞춤)

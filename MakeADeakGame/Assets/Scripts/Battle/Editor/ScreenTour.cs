@@ -140,6 +140,7 @@ namespace SteamPunkCard.Battle.EditorTools
             ScreenCapture.CaptureScreenshot($"{dir}/{name}.png");
             report.AppendLine($"== {name}");
             try { report.Append(TextClipScan.Scan()); } catch (Exception e) { report.AppendLine("  글자 점검 실패: " + e.Message); }
+            try { TextAlignScan.Log(dir, name); } catch (Exception e) { report.AppendLine("  정렬 재기 실패: " + e.Message); } // 글자 덩어리가 칸 가운데에서 벗어난 정도 → align.tsv (2026-12-18)
             yield return 0.25f;
         }
 
@@ -179,6 +180,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 Directory.CreateDirectory(dir);
                 report.Length = 0;
                 TextClipScan.Reset();
+                TextAlignScan.Reset(dir);
                 if (Want("menu")) yield return Menus();
                 if (Want("journey")) yield return Journeys();
                 if (Want("battle")) yield return Battles();

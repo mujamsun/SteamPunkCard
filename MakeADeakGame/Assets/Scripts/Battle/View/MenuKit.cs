@@ -218,7 +218,11 @@ namespace SteamPunkCard.Battle.View
             Vector2? pivot = null, int fontSize = Body, string look = null, bool flip = false) =>
             IconButton(parent, SteamIcons.Get(glyph), text, kind, pos, size, onClick, pivot, fontSize, look ?? (string.IsNullOrEmpty(text) ? "아이콘" + glyph + (flip ? "뒤집음" : "") : null), flip);
 
-        /// <summary>이미 만든 버튼에 아이콘을 붙임. 뾰족한 끝(꼬리표 · 육각 볼트)에서도 틀 밖으로 나가지 않게 높이의 0.36만큼 안쪽에 둠</summary>
+        /// <summary>
+        /// 이미 만든 버튼에 아이콘을 붙임. 뾰족한 끝(꼬리표 · 육각 볼트)에서도 틀 밖으로 나가지 않게 높이의 0.36만큼 안쪽에 둠.
+        /// 2026-12-18: 아이콘 + 글자를 한 덩어리로 버튼 가운데에 (IconBeside). 예전엔 아이콘은 왼쪽 끝, 글자는 남은 칸의 가운데라
+        /// 넓은 버튼([계속] · [여정 시작])에서 둘이 멀리 떨어지고 글자가 버튼 가운데에서 오른쪽으로 밀렸음. 글자가 쓰는 폭은 예전과 같음
+        /// </summary>
         public static Image AddIcon(Button b, Sprite sprite, bool flip = false)
         {
             var rt = (RectTransform)b.transform;
@@ -237,11 +241,15 @@ namespace SteamPunkCard.Battle.View
             else
             {
                 float pad = Mathf.Min(Mathf.Max(16f, h * 0.36f), w * 0.18f);
-                ir.anchorMin = ir.anchorMax = new Vector2(0f, 0.5f);
-                ir.pivot = new Vector2(0f, 0.5f);
-                ir.anchoredPosition = new Vector2(pad, 0f);
-                t.rectTransform.offsetMin = new Vector2(pad + s + 6f, t.rectTransform.offsetMin.y);
-                t.rectTransform.offsetMax = new Vector2(-Mathf.Max(8f, pad * 0.6f), t.rectTransform.offsetMax.y);
+                float gap = Mathf.Clamp(s * 0.22f, 6f, 14f);
+                float side = (pad + 6f + Mathf.Max(8f, pad * 0.6f) - gap) * 0.5f; // 양옆 여백: 글자 상자 폭이 예전 (w - pad - s - 6 - 오른쪽 여백)과 같게
+                ir.anchorMin = ir.anchorMax = ir.pivot = new Vector2(0.5f, 0.5f);
+                // 글자 상자를 (아이콘 + 간격)만큼 오른쪽으로 → 가운데 정렬된 글자의 가운데가 버튼 가운데 + (아이콘 + 간격) / 2, 아이콘은 글자 바로 왼쪽
+                t.rectTransform.offsetMin = new Vector2(side + s + gap, t.rectTransform.offsetMin.y);
+                t.rectTransform.offsetMax = new Vector2(-side, t.rectTransform.offsetMax.y);
+                var beside = b.gameObject.AddComponent<IconBeside>();
+                beside.Icon = ir; beside.Label = t; beside.Gap = gap;
+                beside.Place();
             }
             if (flip) ir.localScale = new Vector3(-1f, 1f, 1f);
             return icon;
