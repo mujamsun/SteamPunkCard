@@ -136,7 +136,7 @@ namespace SteamPunkCard.Battle.View
             var nameT = MenuKit.Label(panel, $"<color=#{hex}>{ch?.Name ?? sel.charId}</color>  <size={headF}>{SaveWhere(sel)}</size>", nameF, MenuKit.Text,
                 new Vector2(tx, ph - 20 - (touch ? 34 : 22)), new Vector2(tw, touch ? 66 : 42), TextAnchor.MiddleLeft, FontStyle.Bold);
             nameT.font = UIKit.TitleFont;
-            MenuKit.Fit(TouchType.Sans(MenuKit.Label(panel, $"최대 체력 {sel.maxHp} · 카드 {sel.CardCount}장 · {SaveStats(sel)}", bodyF, MenuKit.Text2,
+            MenuKit.Fit(TouchType.Sans(MenuKit.Label(panel, $"최대 체력 {sel.maxHp} · 강화 {sel.epiphanies.Count(e => e.epiphany)}종 · 초강화 {sel.epiphanies.Count(e => e.divine != 0)}종" /* 카드 · 장비 수는 아래 칸 머리말에 있음 (2026-12-18) */, bodyF, MenuKit.Text2,
                 new Vector2(tx, ph - 20 - (touch ? 92 : 60)), new Vector2(tw, touch ? 46 : 28))), capF);
             FitIfLong(MenuKit.Label(panel, SaveWhen(sel), capF, MenuKit.Text3, new Vector2(tx, ph - 20 - (touch ? 140 : 88)), new Vector2(tw, touch ? 42 : 22)), capF);
             MenuKit.Button(panel, saveDeleteArmed ? "한 번 더 누르면 삭제" : "이 세이브 지우기", MenuKit.Kind.Destructive, new Vector2(pw - 30, ph - 20 - delH / 2), new Vector2(delW, delH),
@@ -169,14 +169,13 @@ namespace SteamPunkCard.Battle.View
             y += touch ? 20f : 14f;
             y += MenuKit.Block(gbody, $"<b>장비</b>   <color={MenuKit.Text2Hex}>{sel.equips.Count}개</color>", headF, MenuKit.Text, 10, y, innerW) + (touch ? 10f : 6f);
             var eq = new System.Text.StringBuilder();
-            if (sel.equips.Count == 0) eq.Append($"<color={MenuKit.Text3Hex}>없음</color>");
             foreach (var id in sel.equips)
             {
                 var e = Equipment.Get(id);
                 if (eq.Length > 0) eq.Append('\n');
                 eq.Append(e == null ? $"·  {id}" : $"·  <b>{e.Name}</b>   <color={MenuKit.Text2Hex}>{MenuKit.RoleName(e.Role)} · {e.Short}</color>");
             }
-            y += MenuKit.Block(gbody, eq.ToString(), bodyF, MenuKit.Text, 10, y, innerW) + 16f;
+            if (eq.Length > 0) y += MenuKit.Block(gbody, eq.ToString(), bodyF, MenuKit.Text, 10, y, innerW) + 16f; // 장비가 없으면 머리말의 0개로 충분 ('없음' 줄 삭제)
             MenuKit.FinishScroll(grid, y, saveCardScroll);
             grid.onValueChanged.AddListener(_ => saveCardScroll = gbody.anchoredPosition.y);
         }
@@ -211,7 +210,7 @@ namespace SteamPunkCard.Battle.View
                 if (up) tile.GetComponent<Image>().color = divine != DivineKind.None ? DivineColor : EpiColor; // 강화한 카드: 그림 둘레를 그 색으로
                 string tag = divine != DivineKind.None ? $"<color={DivineHex}><b>초강화</b></color>\n<size={smallF}><color={DivineHex}>{Story.DivineName(divine, def)}</color></size>"
                     : up ? $"<color={EpiHex}><b>강화</b></color>"
-                    : save != null && def.CanEpiphany ? $"<size={smallF}><color={MenuKit.Text3Hex}>강화 전</color></size>" : "";
+                    : ""; // 강화하지 않은 카드는 꼬리표 없이 (2026-12-18: '강화 전' 삭제)
                 var label = MenuKit.Label(holder, $"<size={countF}><b>×{count}</b></size>" + (tag.Length > 0 ? "\n" + tag : ""), tagF, MenuKit.Text,
                     new Vector2(x0 + card.x + cellGap, top - 4), new Vector2(textW, card.y - 8), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1));
                 label.lineSpacing = 1.05f;

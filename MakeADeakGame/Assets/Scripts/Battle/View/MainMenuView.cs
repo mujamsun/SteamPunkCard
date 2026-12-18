@@ -348,17 +348,17 @@ namespace SteamPunkCard.Battle.View
             string wire; System.Action wireGo;
             if (hubLocked.Count > 0) { wire = $"<color={MenuKit.WarnHex}>잠긴 전투원: {string.Join(" · ", hubLocked)} · 해금하거나 파티에서 빼 주세요</color>"; wireGo = () => GoTab(Page.Party); }
             else if (!p.IsComplete) { wire = $"<color={MenuKit.WarnHex}>파티원 {p.members.Count}/{PartyBook.PartySize}명 · 파티 편성에서 채워 주세요</color>"; wireGo = () => GoTab(Page.Party); }
-            else if (!Tutorials.IsDone(Tutorials.Basics)) { wire = $"<color={MenuKit.AccentHex}>처음이라면 튜토리얼부터!</color> 직접 해 보며 배워요"; wireGo = () => GoTab(Page.Tutorials); }
-            else if (canUnlock) { wire = $"<color={MenuKit.AccentHex}>전투원을 해금할 수 있어요!</color> 영혼석 {soulBook.soulStones}개 · 해금 {SoulUnlock.NextCost(soulBook)}개"; wireGo = () => GoTab(Page.Characters); }
-            else { wire = prototype ? $"<color={MenuKit.WarnHex}>전투 프로토타입</color>" : "여정 준비"; wireGo = null; }
-            if (sw > 240f)
+            else if (!Tutorials.IsDone(Tutorials.Basics)) { wire = $"<color={MenuKit.AccentHex}>처음이라면 튜토리얼부터!</color>"; wireGo = () => GoTab(Page.Tutorials); }
+            else if (canUnlock) { wire = $"<color={MenuKit.AccentHex}>전투원을 해금할 수 있어요!</color> 해금 {SoulUnlock.NextCost(soulBook)}개"; wireGo = () => GoTab(Page.Characters); }
+            else { wire = prototype ? $"<color={MenuKit.WarnHex}>전투 프로토타입</color>" : null; wireGo = null; } // 알릴 것이 없으면 띠를 그리지 않음 (2026-12-18: '여정 준비' 채움 글 삭제)
+            if (sw > 240f && wire != null)
             {
                 float stripH = touch ? 84f : 52f;
                 var strip = MenuKit.Plate(w, "Wire", new Vector2(sx, MenuKit.NavY), new Vector2(sw, stripH), "전신 띠", new Color(MenuKit.Bg.r, MenuKit.Bg.g, MenuKit.Bg.b, 0.78f), MenuKit.LineDim, new Vector2(0, 0.5f));
                 MenuKit.Clickable(strip, wireGo);
                 if (wireGo != null) MinHit(strip, new Vector2(sw, stripH));
-                MenuKit.Label(strip.transform, "전신", UIKit.FontSize(MenuKit.Caption, UIKit.TypeStyle.Caption2), SteamKit.Brass, new Vector2(20, stripH / 2), new Vector2(touch ? 62 : 50, touch ? 36 : 24), TextAnchor.MiddleLeft, FontStyle.Bold);
-                MenuKit.Fit(MenuKit.Label(strip.transform, wire, UIKit.FontSize(18, UIKit.TypeStyle.Caption2), MenuKit.Text2, new Vector2(touch ? 92 : 76, stripH / 2), new Vector2(sw - (touch ? 112 : 96), touch ? 76 : 30)));
+                // 2026-12-18: 꾸밈 머리말 '전신'을 지우고 알림 글을 왼쪽 끝까지
+                FitIfLong(MenuKit.Label(strip.transform, wire, UIKit.FontSize(18, UIKit.TypeStyle.Caption2), MenuKit.Text2, new Vector2(20, stripH / 2), new Vector2(sw - 40, touch ? 76 : 30)), MenuKit.Caption); // 짧은 알림은 줄이지 않음
             }
 
             // ── 오른쪽: 선택한 파티 · 진행 칸 · 대표 버튼 (엄지 자리) ──
@@ -463,14 +463,14 @@ namespace SteamPunkCard.Battle.View
                 $"{ChallengeStore.ClearedCount} / {ChallengeRun.StageCount}", () => Go(Page.Challenge));
             // 튜토리얼 (2026-11-29): 기본 덱 파티로 직접 해 보며 배움
             InfoTile(w, new Vector2(cx, rowB), new Vector2(tw2, th2), SteamIcons.Get(Glyph.Flag), "튜토리얼",
-                $"{Tutorials.DoneCount} / {Tutorials.All.Length} 완료", () => GoTab(Page.Tutorials));
+                $"{Tutorials.DoneCount} / {Tutorials.All.Length}", () => GoTab(Page.Tutorials));
             // 2026-12-15: 세이브 데이터는 다시 독립 화면 (예전 2026-11-30 ~ : 전투원 보기의 탭)
             InfoTile(w, new Vector2(cx + tw2 + tg, rowB), new Vector2(tw2, th2), SteamIcons.Get(Glyph.Book), "세이브 데이터",
-                $"저장 {soulBook.saves.Count}개", () => Go(Page.Saves));
+                $"{soulBook.saves.Count}개", () => Go(Page.Saves));
 
             // 이 화면의 대표 동작: 오른쪽 아래 엄지 자리의 황동 버튼 하나
             var go = BigPrimary(w, prototype ? "전투 시작" : "여정 출발",
-                ready ? $"리더 {leader?.Name} · {(prototype ? "덱" : "시작 덱")} {DeckSize(p)}장" : "파티를 먼저 채워 주세요",
+                ready ? null : "파티를 먼저 채워 주세요" /* 2026-12-18: 리더 · 덱 장수는 왼쪽 · 파티 칸에 이미 있음 */,
                 new Vector2(cx, bot), new Vector2(cw, goH), StartJourney);
             go.name = "StartButton";
             MenuKit.SetEnabled(go, ready);
@@ -709,7 +709,6 @@ namespace SteamPunkCard.Battle.View
                 {
                     string id = ch.Id;
                     MenuKit.CardTile(root, pick, new Vector2(kx, 620), 1.75f, false, () => OpenCardSwap(id));
-                    MenuKit.Label(root, "눌러서 교체", capFont, MenuKit.Text2, new Vector2(kx, 386), new Vector2(500, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                 }
                 else // 고를 수 있는 시작 카드가 없는 전투원 (이소카가 리더일 때: 기본 카드와 리더 스킬뿐)
                     MenuKit.Label(root, "이 전투원은 기본 카드만 들고 가요", MenuKit.Body, MenuKit.Text3, new Vector2(kx, 620), new Vector2(500, 30), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
@@ -807,10 +806,9 @@ namespace SteamPunkCard.Battle.View
             {
                 string id = ch.Id;
                 // 카드 배율: 폭과 높이에 들어가는 가장 큰 크기. 카드 위로 솟는 얼굴 핀(카드 좌표 32쯤) 자리까지 셈
-                float y0 = bot + 76f, y1 = top - 88f, s = Mathf.Min((kw - 70f) / CardView.Size.x, (y1 - y0) / (CardView.Size.y + 32f));
+                float y0 = bot + 24f, y1 = top - 88f, /* 2026-12-18: 카드 아래 '눌러서 교체' 안내를 지우고 그 자리까지 카드를 키움 */ s = Mathf.Min((kw - 70f) / CardView.Size.x, (y1 - y0) / (CardView.Size.y + 32f));
                 float cy = y0 + CardView.Size.y * s / 2f + (y1 - y0 - (CardView.Size.y + 32f) * s) / 2f;
                 MenuKit.CardTile(root, pick, new Vector2(kx, cy), s, false, () => OpenCardSwap(id));
-                MenuKit.Label(root, "눌러서 교체", foot, MenuKit.Text2, new Vector2(kx, bot + 40), new Vector2(kw - 30, 44), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
             }
             else // 고를 수 있는 시작 카드가 없는 전투원 (이소카가 리더일 때: 기본 카드와 리더 스킬뿐)
                 MenuKit.Label(root, "이 전투원은 기본 카드만 들고 가요", foot, MenuKit.Text3, new Vector2(kx, (top + bot) / 2f), new Vector2(kw - 60, 100), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));

@@ -37,7 +37,7 @@ namespace SteamPunkCard.Battle.View
             if (challengeStage < 0 || challengeStage >= S) challengeStage = ChallengeStore.NextStage;
 
             // 위: 도전 파티 · 진행
-            string names = team.Count == 0 ? $"<color={MenuKit.WarnHex}>비어 있어요 · [도전 파티 고르기]에서 세이브를 골라 주세요</color>"
+            string names = team.Count == 0 ? $"<color={MenuKit.WarnHex}>비어 있어요</color>"
                 : string.Join("  ", team.Select((s, k) => (k == 0 ? $"<color={MenuKit.AccentHex}>★</color>" : "") + (CardLibrary.Character(s.charId)?.Name ?? s.charId)));
             // 2026-12-13 HIG 글자 크기: 터치는 본문 36 · 꼬리표 30 · 제목 55 (컴퓨터 20 · 16 · 34). 목록은 줄을 높여 이름과 상태를 두 줄로,
             // 오른쪽 칸은 머리 세 줄의 간격을 벌리고 [도전 시작]을 높이 122로
@@ -68,7 +68,7 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Fit(TouchType.Sans(MenuKit.Label(row.transform, Encounters.Challenge(i).Name, bodyF, open ? MenuKit.Text : MenuKit.Text3,
                     new Vector2(touch ? 96 : 84, rowH / 2 + (touch ? 24 : 0)), new Vector2(touch ? lw - 30 - 96 - 22 : 270, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold)), capF);
                 float best = ChallengeStore.BestSeconds(i);
-                string state = done ? "<color=#7CFF9B>✔ 클리어</color>" + (best > 0f ? $"  <color={MenuKit.Text2Hex}>{(int)best / 60:00}:{(int)best % 60:00}</color>" : "")
+                string state = done ? "<color=#7CFF9B>✔</color>" + (best > 0f ? $"  <color={MenuKit.Text2Hex}>{(int)best / 60:00}:{(int)best % 60:00}</color>" : "")
                     : open ? $"<color={MenuKit.AccentHex}>도전 가능</color>" : "잠김";
                 MenuKit.Label(row.transform, state, capF, MenuKit.Text3, new Vector2(lw - 30 - 22, rowH / 2 - (touch ? 26 : 0)), new Vector2(touch ? 400 : 200, touch ? 38 : 24), TextAnchor.MiddleRight, FontStyle.Bold, new Vector2(1, 0.5f));
             }

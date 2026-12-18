@@ -67,7 +67,7 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Label(row, c.Label, capF, open ? MenuKit.Accent : MenuKit.Text3, new Vector2(textX, rowH / 2 + (touch ? 30 : 22)), new Vector2(touch ? 240 : 200, touch ? 38 : 22), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Fit(TouchType.Sans(MenuKit.Label(row, open ? c.Title : "???", headF, open ? MenuKit.Text : MenuKit.Text3,
                     new Vector2(textX, rowH / 2 - (touch ? 18 : 8)), new Vector2(touch ? lw - 30 - textX - 22 : 300, touch ? 54 : 32), TextAnchor.MiddleLeft, FontStyle.Bold)), capF);
-                string state = done ? "<color=#7CFF9B>✔ 완료</color>" : open ? $"<color={MenuKit.AccentHex}>진행 가능</color>" : "잠김";
+                string state = done ? "<color=#7CFF9B>✔</color>" : open ? $"<color={MenuKit.AccentHex}>진행 가능</color>" : "잠김";
                 MenuKit.Label(row, state, capF, MenuKit.Text3, new Vector2(lw - 30 - 22, rowH / 2 + (touch ? 30 : 0)), new Vector2(touch ? 200 : 130, touch ? 38 : 24), TextAnchor.MiddleRight, FontStyle.Bold, new Vector2(1, 0.5f));
             }
             MenuKit.FinishScroll(list, N * (rowH + rowGap));
