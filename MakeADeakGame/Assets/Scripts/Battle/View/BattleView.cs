@@ -2770,9 +2770,7 @@ namespace SteamPunkCard.Battle.View
             var title = MenuKit.Label(panel, "일시정지", UIKit.FontSize(MenuKit.Title, UIKit.TypeStyle.Title2), MenuKit.Text, new Vector2(pad + 4f, ph - pad - headH / 2f), new Vector2(pw * 0.3f, headH),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
             title.font = UIKit.TitleFont;
-            MenuKit.Label(panel, touch ? "손패는 아래에서 끌어 순서를 바꾸고, 길게 눌러 정보를 볼 수 있어요" : "손패는 아래에서 끌어 순서를 바꾸고, 눌러서 정보를 고정할 수 있어요",
-                UIKit.FontSize(16, UIKit.TypeStyle.Footnote), MenuKit.Text2, new Vector2(pw - pad, ph - pad - headH / 2f), new Vector2(pw * 0.66f, headH),
-                TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1f, 0.5f));
+            // 2026-12-18: 제목 오른쪽의 손패 조작 안내 줄은 지움 (조작법은 설정의 [조작법])
             var rule = UIKit.Img("Rule", panel, null, new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.45f));
             UIKit.Place(rule.rectTransform, new Vector2(pad, ph - pad - headH - 4f), new Vector2(pw - pad * 2f, 2f), new Vector2(0f, 0.5f));
 
@@ -2836,7 +2834,7 @@ namespace SteamPunkCard.Battle.View
                 int hp = impacts != null ? impacts.ShownHp(u) : u.Hp;
                 string lead = u.Char.Id == Battle.Leader.Id ? $"<color={SteamKit.BrassHex}>★</color> " : "";
                 string hpText = !alive[i] ? $"<color={SteamKit.SignalHex}>전투 불능</color>" : $"{hp}<color={SteamKit.Ink3Hex}>/{u.MaxHp}</color>";
-                string none = marks.Count == 0 ? $"   <size={lineFont}><color={MenuKit.Text3Hex}>{(alive[i] ? "특수상태 없음" : "다음 전투에 나갈 수 없어요")}</color></size>" : "";
+                string none = marks.Count == 0 && !alive[i] ? $"   <size={lineFont}><color={MenuKit.Text3Hex}>다음 전투에 나갈 수 없어요</color></size>" : ""; // 2026-12-18: '특수상태 없음' 삭제
                 MenuKit.Label(row.transform, lead + u.Name + none, nameFont, MenuKit.Text, new Vector2(tx, topMid), new Vector2(tw * 0.72f, nameH), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Label(row.transform, hpText, nameFont, MenuKit.Text, new Vector2(tx + tw, topMid), new Vector2(tw * 0.3f, nameH), TextAnchor.MiddleRight, FontStyle.Bold, new Vector2(1f, 0.5f));
 
@@ -3089,7 +3087,7 @@ namespace SteamPunkCard.Battle.View
                 var mc = run.Party.Find(x => x.Id == top.Id);
                 var box = MenuKit.Panel(panel, new Vector2(40, H - 250), new Vector2(W - 80, 124), MenuKit.Surface2);
                 if (mc != null) UIKit.Place(CharacterArt.Portrait(box, mc, 84), new Vector2(74, 62), new Vector2(84, 84));
-                MenuKit.Label(box, "MVP · 최고의 아군", Mf(MenuKit.Caption), MenuKit.Accent, new Vector2(136, 96), new Vector2(500, 22), TextAnchor.MiddleLeft, FontStyle.Bold);
+                MenuKit.Label(box, "MVP", Mf(MenuKit.Caption), MenuKit.Accent, new Vector2(136, 96), new Vector2(500, 22), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Label(box, mc == null ? top.Id : $"<color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(mc.Rgb))}>{mc.Name}</color>", 30, MenuKit.Text,
                     new Vector2(136, 60), new Vector2(500, 40), TextAnchor.MiddleLeft, FontStyle.Bold);
                 MenuKit.Label(box, $"공격 {top.Attack * 100f:0}% · 수호 {top.Guard * 100f:0}% · 운영 {top.Engine * 100f:0}% · 버팀 {top.Front * 100f:0}%", Mf(MenuKit.Caption), MenuKit.Text2,
@@ -3141,7 +3139,7 @@ namespace SteamPunkCard.Battle.View
             else if (actDone) hint = $"<color={MenuKit.AccentHex}>{map.Act + 1}막으로 가면 참전 중인 전투원 체력 {RunState.ActHealPct * 100:0}% 회복 · 2막 보스는 {Encounters.CpuName}</color>";
             else if (canFinal) hint = $"<color={MenuKit.AccentHex}>최종 보스 · {Encounters.FinalBossName}에게 도전할 수 있어요 · 이기면 나유시우스 합류</color>";
             else if (cleared && challenge == null) hint = $"<color={MenuKit.AccentHex}>보스를 쓰러뜨렸어요 · 연장전은 보스가 15% 강해져요</color>";
-            else if (win && map != null) hint = run.PendingLoot != null ? "지도로 돌아가면 장비를 누구에게 줄지 골라요" : "지도에서 다음 칸을 골라요";
+            // 2026-12-18: '지도로 돌아가면 장비를 …' · '지도에서 다음 칸을 골라요'는 버튼 이름([장비 확인 · 지도로] · [지도로 돌아가기])과 같은 말이라 지움
             if (win && !run.NeedsNewLeader)
             {
                 var fallen = run.ExcludedParty();

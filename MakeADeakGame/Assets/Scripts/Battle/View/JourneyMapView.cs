@@ -192,7 +192,7 @@ namespace SteamPunkCard.Battle.View
 
             float titleW = 250f;
             string where = $"{map.Act}막 · " + (map.Current == null ? "출발 전" : $"{map.Floor}층");
-            string sub = (map.BossCleared ? "보스 격파" : $"보스까지 {JourneyMap.Layers - map.Floor}층") + $" · {run.BattlesWon}승";
+            string sub = (map.BossCleared ? "보스 격파 · " : "") + $"{run.BattlesWon}승"; // 보스 층은 아래 진행 띠 끝에 있음 (2026-12-18: '보스까지 N층' 삭제)
             int cap = UIKit.MinFont;
             if (Touch)
             {
@@ -360,7 +360,7 @@ namespace SteamPunkCard.Battle.View
                     UIKit.Place(slot.rectTransform, new Vector2(40 + s * (slotW + 12f), top - 74), new Vector2(slotW, 68), new Vector2(0, 1));
                     string text = filled
                         ? $"<b>{equips[s].Name}</b>\n<size={MenuKit.Caption}><color={MenuKit.Text2Hex}>{run.EquipText(equips[s], brief: true)}</color></size>"
-                        : $"<size={MenuKit.Caption}><color={MenuKit.Text3Hex}>빈 장비 칸</color></size>";
+                        : ""; // 빈 칸은 흐린 테두리만 (2026-12-18: '빈 장비 칸' 글 삭제)
                     var t = UIKit.Label("Text", slot.transform, text, 18, MenuKit.Text, TextAnchor.MiddleLeft);
                     UIKit.Stretch(t.rectTransform, 4);
                     t.rectTransform.offsetMin = new Vector2(20, 2);
@@ -442,12 +442,7 @@ namespace SteamPunkCard.Battle.View
                         filled ? A(SteamKit.Brass, 0.8f) : A(SteamKit.Ink3, 0.3f));
                     UIKit.Place(slot.rectTransform, new Vector2(slotX + s * (slotW + 12f), top), new Vector2(slotW, SlotH), new Vector2(0, 1));
                     float iw = slotW - 40f;
-                    if (!filled)
-                    {
-                        var none = UIKit.Label("Text", slot.transform, "빈 장비 칸", cap, MenuKit.Text3, TextAnchor.MiddleLeft);
-                        UIKit.Place(none.rectTransform, new Vector2(20, SlotH / 2f), new Vector2(iw, cap + 8), new Vector2(0, 0.5f));
-                        continue;
-                    }
+                    if (!filled) continue; // 빈 칸은 흐린 테두리만 (2026-12-18: '빈 장비 칸' 글 삭제)
                     var en = UIKit.Label("Name", slot.transform, equips[s].Name, hpF, MenuKit.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
                     UIKit.Place(en.rectTransform, new Vector2(20, SlotH - 10f), new Vector2(iw, hpF + 8), new Vector2(0, 1));
                     FitLine(en, cap);
@@ -736,10 +731,7 @@ namespace SteamPunkCard.Battle.View
                 UIKit.Place(names[i].rectTransform, new Vector2(x + m + 8f, cy), new Vector2(w + 4f, font + 8), new Vector2(0, 0.5f));
                 x += m + 8f + w + gap;
             }
-            float room = pw - 26f - x;
-            string hint = MobileUI.Pick("끌거나 휠을 굴려 앞뒤 층 보기", "끌어서 앞뒤 층 보기");
-            var ht = Label(panel, hint, font, new Vector2(pw - 26f, cy), new Vector2(Mathf.Max(10f, room), font + 8), TextAnchor.MiddleRight, FontStyle.Normal, SteamKit.Ink3, new Vector2(1, 0.5f));
-            if (ht.preferredWidth > room) Destroy(ht.gameObject); // 자리가 없으면 안내는 뺌
+            // 2026-12-18: 오른쪽 끝의 '끌어서 앞뒤 층 보기' 안내는 지움
         }
 
         /// <summary>지금 갈 수 있는 칸을 지도의 위쪽 줄부터. 처음에는 맨 위 칸이 골라져 있음</summary>
@@ -782,12 +774,12 @@ namespace SteamPunkCard.Battle.View
             UIKit.Place(band, new Vector2(X0, BandBottom), new Vector2(W, BandH), Vector2.zero);
             bandRt = band;
             int font = Fs(16, TCap2);
-            Label(band, "진행", font, new Vector2(4, cy), new Vector2(Touch ? 80 : 70, font + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
+            // 2026-12-18: 띠 앞의 '진행' 낱말을 지우고 띠를 왼쪽 끝까지
             var rest = Enumerable.Range(0, JourneyMap.Layers - 1).Where(l => map.LayerNodes(l).Any() && map.LayerNodes(l).All(n => n.Kind == NodeKind.Workshop)).ToList();
             string tail = (rest.Count > 0 ? string.Join(" · ", rest.Select(l => (l + 1).ToString())) + "층 정비소 · " : "") + $"{JourneyMap.Layers}층 보스";
             var tl = Label(band, tail, font, new Vector2(W - 4f, cy), new Vector2(Touch ? 600 : 360, font + 8), TextAnchor.MiddleRight, FontStyle.Normal, SteamKit.Ink3, new Vector2(1, 0.5f));
             float bossM = Touch ? 48f : 46f, restM = Touch ? 40f : 34f;
-            bandT0 = Touch ? 84f : 70f;
+            bandT0 = Touch ? 22f : 18f;
             bandT1 = W - tl.preferredWidth - 24f - bossM / 2f;
 
             bandWindow = UIKit.Img("Window", band, UIKit.RoundRectSmall, A(SteamKit.Ink, 0.10f), true).rectTransform;
@@ -880,16 +872,14 @@ namespace SteamPunkCard.Battle.View
                 return;
             }
 
-            string caption = $"{n.Layer + 1}층 · {KindLabel(n)}" + (n.IsFight ? $" · 웨이브 {n.Waves}개" : "");
+            string caption = $"{n.Layer + 1}층 · {KindLabel(n)}"; // 웨이브 수는 아래 W1 · W2 줄로 보임 (2026-12-18)
             float y = SheetHead(rt, n.Kind, n.WithShop, caption, NodeTitle(n), pad, iw, null);
-            int hintF = Fs(16, TCap2);
-            bool hint = choices.Count > 1;
             // 터치: 글자가 커서 웨이브 3개 + 딱지 여러 줄이면 시트를 넘칠 수 있음 → 머리와 [출발] 사이를 세로로 미는 칸으로 (다 들어가면 그냥 보임)
             RectTransform host = rt;
             ScrollRect scroll = null;
             if (Touch)
             {
-                float bottom = pad + bh + (hint ? 12f + hintF + 8f : 0f) + 6f;
+                float bottom = pad + bh + 6f;
                 scroll = MenuKit.Scroll("Detail", rt, new Vector2(0, bottom), new Vector2(w, h - y - bottom), out host);
                 y = 0f;
             }
@@ -906,9 +896,7 @@ namespace SteamPunkCard.Battle.View
             else y += Para(host, NodeBody(n), Fs(17, TFoot), SteamKit.Ink2, pad, y, iw);
             if (scroll != null) MenuKit.FinishScroll(scroll, y + 4f);
 
-            if (hint)
-                Label(rt, $"갈 수 있는 칸 {choices.Count}곳 · 지도에서 눌러 비교", hintF, new Vector2(w / 2f, pad + bh + 12f + hintF / 2f), new Vector2(iw, hintF + 8),
-                    TextAnchor.MiddleCenter, FontStyle.Normal, SteamKit.Ink3, new Vector2(0.5f, 0.5f));
+            // 2026-12-18: [출발] 위의 '갈 수 있는 칸 N곳 · 지도에서 눌러 비교' 안내는 지움 (갈 수 있는 칸은 지도에서 빛남)
             var node = n;
             BigButton(rt, "Depart", n.IsFight ? "출발 · 전투" : "출발", pad, iw, bh, () => Depart(node));
         }
@@ -1359,10 +1347,10 @@ namespace SteamPunkCard.Battle.View
             CloseModal();
             float colW = Mathf.Min(Touch ? 1500f : 1060f, (X1 - X0) * 0.59f);
             string place = n.WithShop ? "정비소 · 상점" : "상점";
-            var col = Scene("event_shop", NodeKind.Shop, $"{map.Act}막 · {n.Layer + 1}층 · {place}", place,
+            var col = Scene("event_shop", NodeKind.Shop, $"{map.Act}막 · {n.Layer + 1}층", place, // 바로 아래 제목이 곳 이름이라 머리말에서는 뺌 (2026-12-18)
                 $"증기 냄새가 밴 노점. 주인이 반갑게 톱니 한 줌을 쥐여 준다.\n<color={SteamKit.CopperHex}>서비스 톱니 +{shop.Service}</color>", colW);
             int headF = Fs(16, TCap2), smallF = Fs(15, TCap2);
-            Label((RectTransform)col, $"살 것을 누르세요   <color={SteamKit.Ink3Hex}>여정 복제 {run.DuplicatesUsed}/{RunState.MaxDuplicates}</color>", headF,
+            Label((RectTransform)col, $"<color={SteamKit.Ink3Hex}>여정 복제 {run.DuplicatesUsed}/{RunState.MaxDuplicates}</color>", headF, // 2026-12-18: '살 것을 누르세요' 삭제
                 new Vector2(4, 948), new Vector2(colW - 8f, headF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink2);
 
             float leaveH = Touch ? 112f : 72f, gap = 10f, top = 924f, bottom = 40f + leaveH + 22f;
@@ -1632,11 +1620,9 @@ namespace SteamPunkCard.Battle.View
             float colW = MobileUI.PanelW(620f, 0.44f, 820f, 1300f);
             string place = n.Kind == NodeKind.Workshop ? "정비소" : "이벤트";
             var col = Scene(EventArtKey(n.EventId), n.Kind, $"{map.Act}막 · {n.Layer + 1}층 · {place}", ev.Title, ev.Text, colW); // 삽화 (2026-12-06, 없으면 큰 메달)
-            int headF = Fs(16, TCap2);
-            Label((RectTransform)col, "하나를 고르세요", headF, new Vector2(4, 948), new Vector2(colW - 8f, headF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, SteamKit.Ink3);
-
+            // 2026-12-18: 선택지 위의 '하나를 고르세요'를 지우고 선택지를 그 자리까지 올림
             int count = Mathf.Max(1, ev.Options.Count);
-            float gap = Touch ? 16f : 12f, top = 924f, bottom = Touch ? 36f : 48f;
+            float gap = Touch ? 16f : 12f, top = 956f, bottom = Touch ? 36f : 48f;
             float oh = Mathf.Min(116f, (top - bottom - gap * (count - 1)) / count);
             var tiles = new List<TileSpec>(); // 터치: 다 모은 뒤 한꺼번에 놓음 (FillTiles)
             for (int i = 0; i < ev.Options.Count; i++)

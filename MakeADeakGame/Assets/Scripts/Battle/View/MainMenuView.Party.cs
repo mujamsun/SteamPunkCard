@@ -113,7 +113,7 @@ namespace SteamPunkCard.Battle.View
                 BuildPartySlot(w, p, i, new Vector2(L + i * (sw + sgap), sy), new Vector2(sw, sh));
 
             MenuKit.Label(w, "전투원", MenuKit.Headline, MenuKit.Text, new Vector2(L, bot + rosterH - 16), new Vector2(120, 34), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(w, $"파티원 {p.members.Count}/{PartyBook.PartySize}명 · 눌러서 넣거나 빼요", MenuKit.Caption, MenuKit.Text2, new Vector2(L + 100, bot + rosterH - 18), new Vector2(700, 24));
+            MenuKit.Label(w, $"파티원 {p.members.Count}/{PartyBook.PartySize}명", MenuKit.Caption, MenuKit.Text2, new Vector2(L + 100, bot + rosterH - 18), new Vector2(700, 24));
             BuildRoster(w, p, new Vector2(L, bot), new Vector2(lw, rosterH - 36));
         }
 
@@ -130,7 +130,6 @@ namespace SteamPunkCard.Battle.View
                 SteamKit.LineColor(empty, MenuKit.LineDim);
                 MenuKit.Icon(empty, MenuKit.IconBust, 72, new Color(SteamKit.Ink3.r, SteamKit.Ink3.g, SteamKit.Ink3.b, 0.3f), new Vector2(sw / 2, sh / 2 + 70));
                 MenuKit.Label(empty, "빈 자리", MenuKit.Headline, MenuKit.Text3, new Vector2(sw / 2, sh / 2 - 4), new Vector2(sw - 20, 34), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
-                MenuKit.Label(empty, "아래에서 전투원을 눌러 넣어요", MenuKit.Caption, MenuKit.Text3, new Vector2(sw / 2, sh / 2 - 40), new Vector2(sw - 20, 24), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                 return;
             }
             var ch = CardLibrary.Character(p.members[index]);
@@ -336,7 +335,7 @@ namespace SteamPunkCard.Battle.View
 
             float hy = bot + rosterViewH + headH / 2f;
             MenuKit.Label(w, "전투원", UIKit.Pt(UIKit.TypeStyle.Body), MenuKit.Text, new Vector2(L, hy), new Vector2(150, headH), TextAnchor.MiddleLeft, FontStyle.Bold);
-            MenuKit.Label(w, $"파티원 {p.members.Count}/{PartyBook.PartySize}명 · 눌러서 넣거나 빼요", cap, MenuKit.Text2, new Vector2(L + 160, hy - 3), new Vector2(lw - 160, 36));
+            MenuKit.Label(w, $"파티원 {p.members.Count}/{PartyBook.PartySize}명", cap, MenuKit.Text2, new Vector2(L + 160, hy - 3), new Vector2(lw - 160, 36));
             BuildRosterTouch(w, p, new Vector2(L, bot), new Vector2(lw, rosterViewH));
         }
 
@@ -422,8 +421,7 @@ namespace SteamPunkCard.Battle.View
                 var empty = MenuKit.Panel(parent, pos, size, new Color(1, 1, 1, 0.03f), "빈 자리");
                 SteamKit.LineColor(empty, MenuKit.LineDim);
                 MenuKit.Icon(empty, MenuKit.IconBust, 80, new Color(SteamKit.Ink3.r, SteamKit.Ink3.g, SteamKit.Ink3.b, 0.3f), new Vector2(96, sh / 2));
-                MenuKit.Label(empty, "빈 자리", sub, MenuKit.Text3, new Vector2(170, sh / 2 + 26), new Vector2(sw - 190, 52), TextAnchor.MiddleLeft, FontStyle.Bold);
-                MenuKit.Label(empty, "아래에서 전투원을 눌러 넣어요", cap, MenuKit.Text3, new Vector2(170, sh / 2 - 22), new Vector2(sw - 190, 36));
+                MenuKit.Label(empty, "빈 자리", sub, MenuKit.Text3, new Vector2(170, sh / 2), new Vector2(sw - 190, 52), TextAnchor.MiddleLeft, FontStyle.Bold); // 2026-12-18: '아래에서 전투원을 눌러 넣어요' 삭제
                 return;
             }
             var ch = CardLibrary.Character(p.members[index]);
