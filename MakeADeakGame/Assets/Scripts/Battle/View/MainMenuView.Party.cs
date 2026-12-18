@@ -166,7 +166,7 @@ namespace SteamPunkCard.Battle.View
 
             int hp = (int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(ProficiencyStore.LevelOf(id)));
             MenuKit.Fit(MenuKit.Label(slot, ch.Name, MenuKit.Headline, MenuKit.Text, new Vector2(18, yName), new Vector2(sw - 36 - 96, 34), TextAnchor.MiddleLeft, FontStyle.Bold));
-            MenuKit.Label(slot, $"체력 {hp}", MenuKit.Caption, MenuKit.Text2, new Vector2(sw - 18, yName - 2), new Vector2(96, 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"체력 {hp}", MenuKit.Caption, MenuKit.Text2, new Vector2(sw - 18, yName - 2), new Vector2(96, 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f);
             MenuKit.Fit(MenuKit.Label(slot, slotLocked ? LockTag(id) + " · 출발 불가" : ch.Title.Split('·')[0].Trim(), MenuKit.Caption, slotLocked ? MenuKit.Warn : soft,
                 new Vector2(18, yRole), new Vector2(sw - 36, 24)));
 
@@ -192,7 +192,7 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Icon(cardBox.transform, Glyph.Back, 18, MenuKit.Text3, new Vector2(sw - 28 - 24, ch2 / 2)).rectTransform.localScale = new Vector3(-1, 1, 1);
 
             // 장비 칸: 장비는 여정에서 얻으므로 편성 화면에서는 빈 칸 (칸 수만 보여 줌)
-            MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", MenuKit.Caption, MenuKit.Text3, new Vector2(18, yEq + 15), new Vector2(100, 22));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", MenuKit.Caption, MenuKit.Text3, new Vector2(18, yEq + 15), new Vector2(100, 22)), "장비", SteamIcons.Equip, MenuKit.Text2, 1.8f);
             float pipX = 118f, pipW = (sw - 16f - pipX - 6f * (Equipment.Slots - 1)) / Equipment.Slots;
             for (int k = 0; k < Equipment.Slots; k++)
             {
@@ -461,12 +461,12 @@ namespace SteamPunkCard.Battle.View
             float y1 = sh - 33f, y2 = y1 - 40f, y3 = y2 - 35f;
             int hp = (int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(ProficiencyStore.LevelOf(id)));
             MenuKit.Fit(MenuKit.Label(slot, ch.Name, sub, MenuKit.Text, new Vector2(tx, y1), new Vector2(tw - 140, 50), TextAnchor.MiddleLeft, FontStyle.Bold));
-            MenuKit.Label(slot, $"체력 {hp}", cap, MenuKit.Text2, new Vector2(right, y1 - 2), new Vector2(134, 36), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"체력 {hp}", cap, MenuKit.Text2, new Vector2(right, y1 - 2), new Vector2(134, 36), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f);
             MenuKit.Label(slot, slotLocked ? LockTag(id) + " · 출발 불가" : ch.Title.Split('·')[0].Trim(), cap, slotLocked ? MenuKit.Warn : soft, new Vector2(tx, y2), new Vector2(tw, 36))
                 .verticalOverflow = VerticalWrapMode.Truncate;
 
             // 장비 칸: 장비는 여정에서 얻으므로 편성 화면에서는 빈 칸 (칸 수만 보여 줌)
-            MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", cap, MenuKit.Text3, new Vector2(tx, y3), new Vector2(124, 36));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", cap, MenuKit.Text3, new Vector2(tx, y3), new Vector2(124, 36)), "장비", SteamIcons.Equip, MenuKit.Text2, 1.8f);
             float pipX = tx + 130f, pipW = (right - pipX - 6f * (Equipment.Slots - 1)) / Equipment.Slots;
             for (int k = 0; k < Equipment.Slots; k++)
             {

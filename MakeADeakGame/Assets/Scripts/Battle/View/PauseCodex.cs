@@ -86,7 +86,7 @@ namespace SteamPunkCard.Battle.View
                 TouchType.Sans(MenuKit.Label(row.transform, c.Name + (isLeader ? $"  <size={capF}><color={MenuKit.AccentHex}>★ 리더</color></size>" : ""),
                     bodyF, MenuKit.Text, new Vector2(textX, rowH / 2 + (touch ? 42 : 14)), new Vector2(textW, touch ? 46 : 28), TextAnchor.MiddleLeft, FontStyle.Bold));
                 // 터치: 상태 글이 길면 ("파티에서 제외 · 카드 없음") 두 줄까지
-                MenuKit.Label(row.transform, HpText(b, c), capF, MenuKit.Text2, new Vector2(textX, rowH / 2 - (touch ? 27 : 16)), new Vector2(textW, touch ? 76 : 22), touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft);
+                MenuKit.WordIcon(MenuKit.Label(row.transform, HpText(b, c), capF, MenuKit.Text2, new Vector2(textX, rowH / 2 - (touch ? 27 : 16)), new Vector2(textW, touch ? 76 : 22), touch ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft), "체력", SteamIcons.Hp, MenuKit.HpTint);
             }
 
             // 오른쪽 위: 고른 전투원 + 탭 (터치: 탭 틀의 위 끝을 940에 맞춤)

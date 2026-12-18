@@ -136,8 +136,8 @@ namespace SteamPunkCard.Battle.View
             var nameT = MenuKit.Label(panel, $"<color=#{hex}>{ch?.Name ?? sel.charId}</color>  <size={headF}>{SaveWhere(sel)}</size>", nameF, MenuKit.Text,
                 new Vector2(tx, ph - 20 - (touch ? 34 : 22)), new Vector2(tw, touch ? 66 : 42), TextAnchor.MiddleLeft, FontStyle.Bold);
             nameT.font = UIKit.TitleFont;
-            MenuKit.Fit(TouchType.Sans(MenuKit.Label(panel, $"최대 체력 {sel.maxHp} · 카드 {sel.CardCount}장 · {SaveStats(sel)}", bodyF, MenuKit.Text2,
-                new Vector2(tx, ph - 20 - (touch ? 92 : 60)), new Vector2(tw, touch ? 46 : 28))), capF);
+            MenuKit.Fit(MenuKit.WordIcon(TouchType.Sans(MenuKit.Label(panel, $"최대 체력 {sel.maxHp} · 카드 {sel.CardCount}장 · {SaveStats(sel)}", bodyF, MenuKit.Text2,
+                new Vector2(tx, ph - 20 - (touch ? 92 : 60)), new Vector2(tw, touch ? 46 : 28))), "최대 체력", SteamIcons.Hp, MenuKit.HpTint), capF);
             FitIfLong(MenuKit.Label(panel, SaveWhen(sel), capF, MenuKit.Text3, new Vector2(tx, ph - 20 - (touch ? 140 : 88)), new Vector2(tw, touch ? 42 : 22)), capF);
             MenuKit.Button(panel, saveDeleteArmed ? "한 번 더 누르면 삭제" : "이 세이브 지우기", MenuKit.Kind.Destructive, new Vector2(pw - 30, ph - 20 - delH / 2), new Vector2(delW, delH),
                 () =>

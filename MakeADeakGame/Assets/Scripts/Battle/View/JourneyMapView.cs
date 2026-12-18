@@ -345,8 +345,8 @@ namespace SteamPunkCard.Battle.View
                     if (d.CanEpiphany && run.EpiState(d).Epiphany) epi++;
                 }
                 MenuKit.LeadIcon(MenuKit.Label(panel, $"{owned}/{total} · 강화 {epi}종", MenuKit.Caption, MenuKit.Text2, new Vector2(118, top - 46), new Vector2(360, 22)), Glyph.Cards, MenuKit.Accent, 1.8f); // 작은 글자 줄이라 아이콘을 더 키움
-                MenuKit.Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", MenuKit.Body, MenuKit.Text,
-                    new Vector2(W - 40, top - 18), new Vector2(360, 30), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+                MenuKit.WordIcon(MenuKit.Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", MenuKit.Body, MenuKit.Text,
+                    new Vector2(W - 40, top - 18), new Vector2(360, 30), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), "체력", SteamIcons.Hp, MenuKit.HpTint);
                 HpBar(panel, new Vector2(W - 40 - 360, top - 46), 360f, max > 0 && !excluded ? (float)hp / max : 0f);
 
                 var equips = run.EquipsOf(ch.Id);
@@ -420,8 +420,8 @@ namespace SteamPunkCard.Battle.View
                 FitLine(name, hpF);
                 if (leader)
                     Label(panel, "★ 리더", cap, new Vector2(tx + nameW + 12f, top - 26), new Vector2(leadW + 16f, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Accent);
-                FitLine(Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", hpF,
-                    new Vector2(tx, top - 68), new Vector2(tw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text), cap);
+                FitLine(MenuKit.WordIcon(Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", hpF,
+                    new Vector2(tx, top - 68), new Vector2(tw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text), "체력", SteamIcons.Hp, MenuKit.HpTint), cap);
                 HpBar(panel, new Vector2(tx, top - 95), tw, max > 0 && !excluded ? (float)hp / max : 0f);
 
                 int owned = 0, total = 0, epi = 0;
@@ -972,14 +972,14 @@ namespace SteamPunkCard.Battle.View
                 UIKit.Place(t1.rectTransform, new Vector2(lx, h - 8f), new Vector2(lw, whoF + 8f), new Vector2(0, 1));
                 FitLine(t1, capF);
                 UIKit.Place(t2.rectTransform, new Vector2(lx, h - 8f - (whoF + 8f)), new Vector2(lw, sh), new Vector2(0, 1));
-                FitLine(t2, capF);
+                FitLine(MenuKit.WordIcon(t2, "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f), capF);
             }
             else
             {
                 UIKit.Place(t1.rectTransform, new Vector2(lx, h / 2f + 1f), new Vector2(lw, h / 2f - 9f), Vector2.zero);
                 FitLine(t1, 12);
                 UIKit.Place(t2.rectTransform, new Vector2(lx, h / 2f - 1f), new Vector2(lw, h / 2f - 9f), new Vector2(0, 1));
-                FitLine(t2, 12);
+                FitLine(MenuKit.WordIcon(t2, "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f), 12);
             }
             MenuKit.Top(row.rectTransform, x, y, new Vector2(w, h));
             UIKit.Place(wave.rectTransform, new Vector2(6, 0), new Vector2(wl, h), Vector2.zero);
