@@ -345,13 +345,14 @@ namespace SteamPunkCard.Battle.View
             costArrow.rectTransform.anchoredPosition = new Vector2(BadgeSize / 2f, BadgeSize / 2f);
         }
 
-        /// <summary>전투 밖 (카드 소개창 · 도감, 2026-12-11 사용자 요청): 코스트가 가득 찬 압력계에서 이 카드가 쓰는 양을 붉게</summary>
+        /// <summary>
+        /// 전투 밖 (카드 소개창 · 도감, 2026-12-11 사용자 요청): 코스트가 가득 찬 압력계에서 이 카드가 쓰는 양을 붉게.
+        /// 2026-12-18 사용자 요청: 전투 밖에서는 절대로 멈춰 있을 것 → 만들 때 바로 꽉 찬 모습을 그리고 압력계를 멈춤 (PressureGauge.Freeze)
+        /// </summary>
         void ShowCostOnFullGauge()
         {
-            costGauge.Set(BattleConfig.CostSoftCap, BattleConfig.CostSoftCap);
-            costGauge.Preview(Card.Def.Cost);
-            costGauge.SetBlocked(false);
-            costGauge.SetTint(GaugeTint.None);
+            costGauge.Freeze(BattleConfig.CostSoftCap, Card.Def.Cost);
+            costGauge.SetRing(costRingColor);
             ShowCostDelta(GaugeTint.None);
         }
 

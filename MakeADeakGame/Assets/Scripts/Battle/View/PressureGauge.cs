@@ -276,12 +276,9 @@ namespace SteamPunkCard.Battle.View
         /// <summary>테에서 고리가 번쩍 퍼짐</summary>
         public void Pulse(Color color) { pulseColor = color; pulseT = 0f; }
 
-        void Update()
+        /// <summary>호 · 칸 색 · 바늘 색을 지금 값(shown · spend · blocked · over · tint)으로 그림. amount = shown ÷ 칸 수 (0~1)</summary>
+        void DrawArc(float amount)
         {
-            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-            if (shown < 0f) return;
-            shown = Mathf.MoveTowards(shown, target, Mathf.Max(6f, Mathf.Abs(target - shown) * 10f) * dt); // 호는 빠르게 따라감
-            float amount = Mathf.Clamp01(shown / cells);
             if (blocked)
             {
                 fill.fillAmount = 0f;
@@ -298,6 +295,39 @@ namespace SteamPunkCard.Battle.View
             }
             fill.color = over ? UIKit.Hex(0xFF8A3A) : SteamKit.Brass;
             needleImg.color = tint == GaugeTint.Up ? NeedleUp : tint == GaugeTint.Down ? NeedleDown : SteamKit.Ink;
+        }
+
+        /// <summary>
+        /// 멈춘 압력계 (2026-12-18 사용자 요청: 전투 밖 화면의 카드 압력계는 절대로 멈춰 있을 것, 처음부터 꽉 찬 상태로).
+        /// cost만큼 찬 호 · 그 끝의 spendCost만큼 붉은 칸 · 바늘을 지금 바로 그리고 Update를 끔 → 첫 프레임부터 그 모습 그대로, 차오름 · 바늘 떨림 · 김 · 번쩍임 없음.
+        /// 모자람(빨강) · 코스트 증감(바늘 색 · 김) · 과압은 끔. 다시 움직이게 하는 길은 없음 (전투 손패는 이것을 부르지 않음)
+        /// </summary>
+        public void Freeze(float cost, float spendCost)
+        {
+            target = shown = Mathf.Max(0f, cost);
+            spend = Mathf.Max(0f, spendCost);
+            over = false; blocked = false; tint = GaugeTint.None;
+            velocity = 0f;
+            float amount = Mathf.Clamp01(shown / cells);
+            needleT = amount;
+            DrawArc(amount);
+            SetNeedle(amount);
+            if (glow != null) glow.color = new Color(1f, 0.45f, 0.1f, 0f);
+            pulseT = 1f;
+            pulse.color = Color.clear;
+            pulse.rectTransform.sizeDelta = Vector2.one * size;
+            puffLive = 0;
+            if (puffImg != null) for (int i = 0; i < PuffCount; i++) { puffK[i] = 1f; puffImg[i].enabled = false; }
+            enabled = false;
+        }
+
+        void Update()
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            if (shown < 0f) return;
+            shown = Mathf.MoveTowards(shown, target, Mathf.Max(6f, Mathf.Abs(target - shown) * 10f) * dt); // 호는 빠르게 따라감
+            float amount = Mathf.Clamp01(shown / cells);
+            DrawArc(amount);
 
             // 바늘: 용수철 (툭 치면 넘어갔다 되돌아옴). 과압이면 끝에서 가늘게 떪
             float goal = amount;
