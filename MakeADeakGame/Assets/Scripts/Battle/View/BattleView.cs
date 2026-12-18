@@ -482,7 +482,7 @@ namespace SteamPunkCard.Battle.View
                 if (heal > 0) Popup(u, $"+{heal}", UIKit.Hex(0x6BFF9E), 28);
                 if (toShield > 0) Popup(u, $"과잉 회복 → 보호막 +{toShield}", UIKit.Hex(0xBFF3FF), 20);
             });
-            b.Shielded += (u, amt) => impacts.Defer(u, () => { if (GameSettings.Current.damageNumbers) Popup(u, $"보호막 +{amt}", UIKit.Hex(0xBFF3FF), 22); });
+            b.Shielded += (u, amt) => impacts.Defer(u, () => { if (GameSettings.Current.damageNumbers) Popup(u, $"+{amt}", UIKit.Hex(0xBFF3FF), 22, 0f, Glyph.Shield); }); // 보호막 = 방패 아이콘 + 양 (2026-12-18)
             b.StatusApplied += (u, s) => impacts.Defer(u, () => Popup(u, UIKit.StatusName(s), UIKit.StatusColor(s), 20));
             b.UnitDied += u => impacts.Defer(u, () => Popup(u, u.IsEnemy ? "격파!" : "전투 불능", u.IsEnemy ? UIKit.Hex(0xFFD36B) : UIKit.Hex(0xFF6B6B), 34), died: true);
             b.EnemyActed += OnEnemyActed;
@@ -1286,11 +1286,17 @@ namespace SteamPunkCard.Battle.View
             // 위 가운데 한 줄: 웨이브 · 어디쯤(막 / 층) · 상대 이름 · 시간
             int sec = (int)b.Time;
             var boss = b.Enemies.FirstOrDefault(e => e.IsBoss);
-            string wave = b.WaveCount > 1 ? $"<b>웨이브 {b.Wave + 1} / {b.WaveCount}</b> · " : "";
+            bool waveIcon = b.WaveCount > 1 && SteamIcons.Wave != null; // "웨이브" = 셰브런 아이콘 (2026-12-18)
+            string wave = b.WaveCount > 1 ? $"<b>{(waveIcon ? "" : "웨이브 ")}{b.Wave + 1} / {b.WaveCount}</b> · " : "";
             string stage = b.Run.IsPrototype ? "" : b.Run.IsTutorial ? "튜토리얼 · " : $"{StageLabel(b.Run, b.Result != BattleResult.Victory)} · ";
             string foe = boss != null ? boss.Name : b.Encounter?.Name ?? "적";
             string info = $"{wave}<color={SteamKit.Ink2Hex}>{stage}{foe} · </color>{sec / 60:00}:{sec % 60:00}";
-            if (info != topInfoShown) { topInfoShown = info; topInfoText.text = info; }
+            if (info != topInfoShown)
+            {
+                topInfoShown = info; topInfoText.text = info;
+                if (waveIcon && topInfoText.transform.Find("LeadIcon") == null) MenuKit.LeadIcon(topInfoText, SteamIcons.Wave, SteamKit.BrassHi, 1.5f);
+                else MenuKit.RefreshLeadIcon(topInfoText); // 글 폭이 바뀌면 (시간 · 웨이브) 아이콘을 따라 옮김
+            }
             if (boss != null)
             {
                 int bossHp = impacts.ShownHp(boss); // 탄이 닿을 때 줄어듦 (ImpactGate)
@@ -1343,7 +1349,13 @@ namespace SteamPunkCard.Battle.View
             discardMedal.Rim.color = cooling ? SteamKit.Brass : SteamKit.CopperHi;
             discardMedal.Glyph.color = new Color(SteamKit.Ink.r, SteamKit.Ink.g, SteamKit.Ink.b, cooling ? 0.3f : 1f);
             discardLabel.text = touch ? "버리기" : "버리기 (D)";
-            exhaustText.text = b.Exhausted.Count > 0 ? $"소멸 {b.Exhausted.Count}" : "";
+            string exhaust = b.Exhausted.Count <= 0 ? "" : SteamIcons.Exhaust != null ? b.Exhausted.Count.ToString() : $"소멸 {b.Exhausted.Count}"; // "소멸" = 증기 카드 아이콘 (2026-12-18)
+            if (exhaustText.text != exhaust)
+            {
+                exhaustText.text = exhaust;
+                if (SteamIcons.Exhaust != null && exhaustText.transform.Find("LeadIcon") == null) MenuKit.LeadIcon(exhaustText, SteamIcons.Exhaust, SteamKit.Ink2, 1.8f);
+                else MenuKit.RefreshLeadIcon(exhaustText);
+            }
 
             // 대기시간이 없는 리더 스킬(비스티 난망질)은 사용 조건의 진행도를 대신 보여 줌
             var leaderCard = b.Leader.LeaderCard;
@@ -2155,18 +2167,21 @@ namespace SteamPunkCard.Battle.View
 
         Vector2 UnitPos(Unit u) => unitViews.TryGetValue(u, out var v) ? v.HomePos : new Vector2(960, 600);
 
-        void Popup(Unit u, string text, Color color, int size, float yOffset = 0f)
+        /// <summary>떠오르는 글자. lead가 있으면 그 아이콘을 글자 앞에 (낱말 대신, 2026-12-18)</summary>
+        void Popup(Unit u, string text, Color color, int size, float yOffset = 0f, Glyph? lead = null)
         {
             float h = unitViews.TryGetValue(u, out var v) ? v.BodySize : 100f;
             var pos = UnitPos(u) + new Vector2(Random.Range(-40f, 40f), h * 0.5f + 20f + yOffset + Random.Range(0f, 30f));
-            StartCoroutine(PopupRoutine(text, color, size, pos));
+            StartCoroutine(PopupRoutine(text, color, size, pos, lead));
         }
 
-        IEnumerator PopupRoutine(string text, Color color, int size, Vector2 pos)
+        IEnumerator PopupRoutine(string text, Color color, int size, Vector2 pos, Glyph? lead = null)
         {
             var t = UIKit.Label("Popup", fxLayer, text, Mathf.Max(size, UIKit.MinFont), color, TextAnchor.MiddleCenter, FontStyle.Bold); // 터치: 30보다 작은 알림 글자는 30으로
             UIKit.Place(t.rectTransform, pos, new Vector2(touch ? 620 : 420, 50));
             UIKit.AddOutline(t, new Color(0, 0, 0, 0.9f), 2f);
+            Image icon = null;
+            if (lead != null) { MenuKit.LeadIcon(t, lead.Value, color); icon = t.transform.Find("LeadIcon").GetComponent<Image>(); UIKit.AddOutline(icon, new Color(0, 0, 0, 0.9f), 2f); }
             for (float e = 0; e < 0.9f; e += Time.unscaledDeltaTime)
             {
                 float k = e / 0.9f;
@@ -2174,6 +2189,7 @@ namespace SteamPunkCard.Battle.View
                 float pop = e < 0.1f ? Mathf.Lerp(1.5f, 1f, e / 0.1f) : 1f;
                 t.rectTransform.localScale = Vector3.one * pop;
                 t.color = new Color(color.r, color.g, color.b, 1f - Mathf.Clamp01((k - 0.6f) / 0.4f));
+                if (icon != null) icon.color = t.color;
                 yield return null;
             }
             Destroy(t.gameObject);

@@ -24,6 +24,35 @@ namespace SteamPunkCard.Battle.View
         static readonly Dictionary<int, Sprite> cache = new Dictionary<int, Sprite>();
         const int Size = 128;
 
+        // ───────── 로컬 AI로 만든 아이콘 (2026-12-18, Z-Image Turbo · 사용자가 후보에서 고름) ─────────
+        // Resources/Icons/icon_<이름>.png = 흰 실루엣 512px (투명 배경) → 쓰는 쪽에서 틴트. 없으면 null (그 자리는 글자 그대로)
+        /// <summary>체력 · 최대 체력 (황동 심장)</summary>
+        public static Sprite Hp => Art("hp");
+        /// <summary>웨이브 (셰브런 세 줄)</summary>
+        public static Sprite Wave => Art("wave");
+        /// <summary>소멸 (증기로 흩어지는 카드)</summary>
+        public static Sprite Exhaust => Art("exhaust");
+        /// <summary>장비 (고글)</summary>
+        public static Sprite Equip => Art("equip");
+        /// <summary>숙련도 (월계수 별)</summary>
+        public static Sprite Mastery => Art("mastery");
+
+        static readonly Dictionary<string, Sprite> art = new Dictionary<string, Sprite>();
+
+        static Sprite Art(string name)
+        {
+            if (art.TryGetValue(name, out var s) && s != null) return s;
+            string path = "Icons/icon_" + name;
+            s = Resources.Load<Sprite>(path);
+            if (s == null)
+            {
+                var tex = Resources.Load<Texture2D>(path); // 스프라이트로 가져오기 전이어도 텍스처로
+                if (tex != null) s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            }
+            art[name] = s;
+            return s;
+        }
+
         public static Sprite Get(Glyph g)
         {
             if (cache.TryGetValue((int)g, out var s) && s != null) return s;

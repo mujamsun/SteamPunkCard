@@ -555,6 +555,67 @@ namespace SteamPunkCard.Battle.View
 
         public static Image Icon(Transform parent, Glyph glyph, float size, Color color, Vector2 center) => Icon(parent, SteamIcons.Get(glyph), size, color, center);
 
+        /// <summary>
+        /// 글자 앞에 아이콘 (2026-12-18 사용자 요청: 낱말 라벨을 아이콘 + 숫자로). 아이콘은 글자 크기의 scale배, 첫 줄의 세로 가운데에 맞춤.
+        /// 왼쪽 정렬 = 글자 칸을 아이콘만큼 오른쪽으로 밀고 폭을 줄임 · 가운데 정렬 = 아이콘 + 글자를 한 덩어리로 가운데에 · 오른쪽 정렬 = 글자 바로 왼쪽.
+        /// 아이콘은 글자의 자식이라 같이 움직이고 같이 지워짐. 글자 칸의 크기 · 위치를 다 정한 뒤에 부름 (Fit보다 먼저). 돌려준 값 = 아이콘 + 간격 폭
+        /// </summary>
+        public static float LeadIcon(Text t, Sprite icon, Color color, float scale = 1.5f)
+        {
+            float size = Mathf.Round(t.fontSize * scale), gap = Mathf.Round(t.fontSize * 0.25f), lead = size + gap;
+            var rt = t.rectTransform;
+            int h = (int)t.alignment % 3, v = (int)t.alignment / 3; // h: 0 왼 · 1 가운데 · 2 오른, v: 0 위 · 1 가운데 · 2 아래
+            float textW = Mathf.Min(t.preferredWidth, rt.sizeDelta.x);
+            if (h == 0) { rt.sizeDelta -= new Vector2(lead, 0f); rt.anchoredPosition += new Vector2(lead * (1f - rt.pivot.x), 0f); }
+            else if (h == 1) rt.anchoredPosition += new Vector2(lead / 2f, 0f);
+            var img = UIKit.Img("LeadIcon", rt, icon, color);
+            img.preserveAspect = true; // 로컬 AI 아이콘은 가로 · 세로가 다름 (고글은 넓적, 셰브런은 길쭉)
+            var irt = img.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(h == 0 ? 0f : h == 1 ? 0.5f : 1f, v == 0 ? 1f : v == 1 ? 0.5f : 0f);
+            irt.pivot = new Vector2(0.5f, 0.5f);
+            irt.sizeDelta = new Vector2(size, size);
+            float line = t.fontSize * 1.2f; // 한 줄 높이 (위 · 아래 정렬일 때 첫 줄 · 끝 줄 가운데)
+            irt.anchoredPosition = new Vector2(0f, v == 0 ? -line / 2f : v == 1 ? 0f : line / 2f);
+            RefreshLeadIcon(t, textW);
+            return lead;
+        }
+
+        public static float LeadIcon(Text t, Glyph glyph, Color color, float scale = 1.5f) => LeadIcon(t, SteamIcons.Get(glyph), color, scale);
+
+        /// <summary>
+        /// 글이 바뀌는 칸 (전투 위 줄 · 소멸 수): 글 폭에 맞춰 LeadIcon을 다시 놓고, 글이 비면 아이콘도 숨김.
+        /// 왼쪽 정렬은 글 폭과 상관없어서 숨김만 바뀜
+        /// </summary>
+        public static void RefreshLeadIcon(Text t, float textW = -1f)
+        {
+            var irt = t.transform.Find("LeadIcon") as RectTransform;
+            if (irt == null) return;
+            irt.GetComponent<Image>().enabled = !string.IsNullOrEmpty(t.text);
+            if (textW < 0f) textW = Mathf.Min(t.preferredWidth, t.rectTransform.sizeDelta.x);
+            int h = (int)t.alignment % 3;
+            float size = irt.sizeDelta.x, gap = Mathf.Round(t.fontSize * 0.25f);
+            float x = h == 0 ? -gap - size / 2f : h == 1 ? -textW / 2f - gap - size / 2f : -textW - gap - size / 2f;
+            irt.anchoredPosition = new Vector2(x, irt.anchoredPosition.y);
+        }
+
+        /// <summary>
+        /// 글이 "낱말 값"으로 시작하면 (예: "체력 120/150") 낱말을 떼고 그 자리에 아이콘 (2026-12-18). 아니면 (전투 불능 등) 그대로.
+        /// 아이콘 그림이 없으면 (Resources에 없음) 글자 그대로 둠. LeadIcon처럼 칸 크기 · 위치를 정한 뒤에 부름
+        /// </summary>
+        public static Text WordIcon(Text t, string word, Sprite icon, Color color, float scale = 1.5f)
+        {
+            if (t == null || icon == null || t.text == null || !t.text.StartsWith(word + " ")) return t;
+            t.text = t.text.Substring(word.Length + 1);
+            LeadIcon(t, icon, color, scale);
+            return t;
+        }
+
+        /// <summary>체력 아이콘의 색 (심장 붉은색)</summary>
+        public static readonly Color HpTint = UIKit.Hex(0xE8665A);
+
+        /// <summary>영혼석 아이콘의 색 (메인 화면 위 띠와 같은 보라)</summary>
+        public static readonly Color GemTint = UIKit.Hex(0xB48CE0);
+
         /// <summary>알림 띠의 틀 (화면 아래 가운데에 잠깐 뜨는 글). 실선 그림을 line으로 돌려줌 (같이 흐려지게)</summary>
         public static Image ToastPlate(Transform layer, Vector2 center, Vector2 size, out Image line)
         {

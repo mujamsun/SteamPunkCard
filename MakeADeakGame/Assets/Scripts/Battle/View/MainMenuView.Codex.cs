@@ -129,10 +129,15 @@ namespace SteamPunkCard.Battle.View
             // 터치: 글자 36 · 30 (컴퓨터 20 · 16). 글자 칸을 넓히고 막대는 조금 짧고 굵게 (오른쪽 끝에 잠긴 전투원의 푸는 방법이 들어감)
             bool touch = MobileUI.Active;
             // 단계 글자 칸은 글자 폭만큼 (2026-12-16): 터치 굵은 글자는 '숙련도 19단계'가 216 칸에 안 들어가 두 줄로 꺾여 위 소개 줄과 겹쳤음
-            var lvLabel = TouchType.Sans(MenuKit.Label(root, $"<b>숙련도 {lv}단계</b>", UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Accent, left, new Vector2(touch ? 216 : 150, touch ? 46 : 28), TextAnchor.MiddleLeft));
+            var lvLabel = TouchType.Sans(MenuKit.Label(root, $"<b>{lv}단계</b>", UIKit.FontSize(MenuKit.Body, TS.Footnote), MenuKit.Accent, left, new Vector2(touch ? 216 : 150, touch ? 46 : 28), TextAnchor.MiddleLeft));
             lvLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             float labelW = Mathf.Max(touch ? 216f : 150f, lvLabel.preferredWidth + (touch ? 18f : 12f));
             lvLabel.rectTransform.sizeDelta = new Vector2(labelW, lvLabel.rectTransform.sizeDelta.y);
+            // "숙련도"는 월계수 별 아이콘으로 (2026-12-18): 아이콘만큼 글 칸 · 막대를 오른쪽으로
+            float lead = SteamIcons.Mastery != null ? MenuKit.LeadIcon(lvLabel, SteamIcons.Mastery, MenuKit.Accent, 1.6f) : 0f;
+            if (lead <= 0f) lvLabel.text = $"<b>숙련도 {lv}단계</b>";
+            lvLabel.rectTransform.sizeDelta += new Vector2(lead, 0f);
+            labelW += lead;
             float barX = touch ? labelW + 10f : labelW;
             float barW = touch ? Mathf.Clamp(width - barX - 16f - 430f, 240f, 900f) : 360f, barH = touch ? 20f : 14f;
             var barSprite = SteamKit.Sprites(FrameLook.All(Corner.Chamfer, 4f, 0f)).Fill;

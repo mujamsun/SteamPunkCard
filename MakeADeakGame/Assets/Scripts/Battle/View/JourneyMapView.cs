@@ -279,13 +279,13 @@ namespace SteamPunkCard.Battle.View
             }
         }
 
-        /// <summary>톱니 아이콘 + "톱니 n" (오른쪽 가운데 기준). 그린 것의 왼쪽 끝 x를 돌려줌</summary>
+        /// <summary>톱니 아이콘 + 숫자 (오른쪽 가운데 기준, 2026-12-18 낱말 "톱니"는 아이콘으로). 그린 것의 왼쪽 끝 x를 돌려줌</summary>
         float CogCount(Transform parent, Vector2 rightCenter)
         {
             int cf = Fs(24, TFoot);
-            var num = UIKit.Label("Label", parent, $"톱니 {run.Cogs}", cf, SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
+            var num = UIKit.Label("Label", parent, run.Cogs.ToString(), cf, SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
             UIKit.Place(num.rectTransform, rightCenter, new Vector2(Touch ? 320 : 240, cf + 10), new Vector2(1, 0.5f));
-            float w = num.preferredWidth, icon = Touch ? 44f : 34f;
+            float w = num.preferredWidth, icon = Mathf.Round(cf * 1.7f);
             var cog = UIKit.Img("CogIcon", parent, SteamIcons.Get(Glyph.Cog), SteamKit.Brass);
             UIKit.Place(cog.rectTransform, rightCenter - new Vector2(w + 10f, 0), new Vector2(icon, icon), new Vector2(1, 0.5f));
             return rightCenter.x - w - 10f - icon;
@@ -344,9 +344,9 @@ namespace SteamPunkCard.Battle.View
                     total += d.Copies;
                     if (d.CanEpiphany && run.EpiState(d).Epiphany) epi++;
                 }
-                MenuKit.Label(panel, $"카드 {owned}/{total}장 · 강화 {epi}종", MenuKit.Caption, MenuKit.Text2, new Vector2(118, top - 46), new Vector2(360, 22));
-                MenuKit.Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", MenuKit.Body, MenuKit.Text,
-                    new Vector2(W - 40, top - 18), new Vector2(360, 30), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+                MenuKit.LeadIcon(MenuKit.Label(panel, $"{owned}/{total} · 강화 {epi}종", MenuKit.Caption, MenuKit.Text2, new Vector2(118, top - 46), new Vector2(360, 22)), Glyph.Cards, MenuKit.Accent, 1.8f); // 작은 글자 줄이라 아이콘을 더 키움
+                MenuKit.WordIcon(MenuKit.Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", MenuKit.Body, MenuKit.Text,
+                    new Vector2(W - 40, top - 18), new Vector2(360, 30), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), "체력", SteamIcons.Hp, MenuKit.HpTint);
                 HpBar(panel, new Vector2(W - 40 - 360, top - 46), 360f, max > 0 && !excluded ? (float)hp / max : 0f);
 
                 var equips = run.EquipsOf(ch.Id);
@@ -420,8 +420,8 @@ namespace SteamPunkCard.Battle.View
                 FitLine(name, hpF);
                 if (leader)
                     Label(panel, "★ 리더", cap, new Vector2(tx + nameW + 12f, top - 26), new Vector2(leadW + 16f, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Accent);
-                FitLine(Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", hpF,
-                    new Vector2(tx, top - 68), new Vector2(tw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text), cap);
+                FitLine(MenuKit.WordIcon(Label(panel, excluded ? $"<color={SteamKit.SignalHex}>전투 불능 · 파티에서 제외</color>" : $"체력 {hp}/{max}", hpF,
+                    new Vector2(tx, top - 68), new Vector2(tw, hpF + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text), "체력", SteamIcons.Hp, MenuKit.HpTint), cap);
                 HpBar(panel, new Vector2(tx, top - 95), tw, max > 0 && !excluded ? (float)hp / max : 0f);
 
                 int owned = 0, total = 0, epi = 0;
@@ -432,7 +432,9 @@ namespace SteamPunkCard.Battle.View
                     total += d.Copies;
                     if (d.CanEpiphany && run.EpiState(d).Epiphany) epi++;
                 }
-                FitLine(Label(panel, $"카드 {owned}/{total}장 · 강화 {epi}종", cap, new Vector2(tx, top - 119), new Vector2(tw, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text2), cap);
+                var cardsT = Label(panel, $"{owned}/{total} · 강화 {epi}종", cap, new Vector2(tx, top - 119), new Vector2(tw, cap + 8), TextAnchor.MiddleLeft, FontStyle.Normal, MenuKit.Text2);
+                MenuKit.LeadIcon(cardsT, Glyph.Cards, MenuKit.Accent);
+                FitLine(cardsT, cap);
 
                 var equips = run.EquipsOf(ch.Id);
                 for (int s = 0; s < Equipment.Slots; s++)
@@ -958,14 +960,14 @@ namespace SteamPunkCard.Battle.View
                 UIKit.Place(t1.rectTransform, new Vector2(lx, h - 8f), new Vector2(lw, whoF + 8f), new Vector2(0, 1));
                 FitLine(t1, capF);
                 UIKit.Place(t2.rectTransform, new Vector2(lx, h - 8f - (whoF + 8f)), new Vector2(lw, sh), new Vector2(0, 1));
-                FitLine(t2, capF);
+                FitLine(MenuKit.WordIcon(t2, "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f), capF);
             }
             else
             {
                 UIKit.Place(t1.rectTransform, new Vector2(lx, h / 2f + 1f), new Vector2(lw, h / 2f - 9f), Vector2.zero);
                 FitLine(t1, 12);
                 UIKit.Place(t2.rectTransform, new Vector2(lx, h / 2f - 1f), new Vector2(lw, h / 2f - 9f), new Vector2(0, 1));
-                FitLine(t2, 12);
+                FitLine(MenuKit.WordIcon(t2, "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f), 12);
             }
             MenuKit.Top(row.rectTransform, x, y, new Vector2(w, h));
             UIKit.Place(wave.rectTransform, new Vector2(6, 0), new Vector2(wl, h), Vector2.zero);
@@ -1208,10 +1210,11 @@ namespace SteamPunkCard.Battle.View
             float padX = 26f, padTop = Touch ? 14f : 11f, th = titleF + 8f, rw = 0f;
             if (!string.IsNullOrEmpty(right))
             {
-                var rt = UIKit.Label("Right", btn.transform, right, Fs(20, TFoot), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
+                var rt = UIKit.Label("Right", btn.transform, CogValue(right, out bool cog), Fs(20, TFoot), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
                 rt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 rw = rt.preferredWidth + 6f;
                 UIKit.Place(rt.rectTransform, new Vector2(size.x - padX, size.y - padTop), new Vector2(rw, th), new Vector2(1, 1));
+                if (cog) rw += MenuKit.LeadIcon(rt, Glyph.Cog, SteamKit.Brass);
                 rw += 14f;
             }
             var tt = btn.transform.Find("Text").GetComponent<Text>();
@@ -1229,6 +1232,13 @@ namespace SteamPunkCard.Battle.View
             return btn;
         }
 
+        /// <summary>오른쪽 값이 "톱니 n"(값 · 가격)이면 낱말을 떼고 cog = true → 톱니 아이콘 + 숫자로 그림 (2026-12-18)</summary>
+        static string CogValue(string right, out bool cog)
+        {
+            cog = right.StartsWith("톱니 ");
+            return cog ? right.Substring(3) : right;
+        }
+
         /// <summary>
         /// 터치용 큰 누름 칸 (2026-12-13): 위에서부터 쌓는 목록(MenuKit.Scroll의 body) 안에 놓고, 글이 들어가는 만큼 높이가 정해짐 (최소 122 = 44pt).
         /// 글자를 11pt 아래로 줄일 수 없어서 칸을 키우고 목록을 밀어 보는 쪽으로. 제목 줄 = 제목 (+ 자리가 되면 옆에 meta) + 오른쪽 값, 그 아래 (meta ·) 설명
@@ -1244,10 +1254,11 @@ namespace SteamPunkCard.Battle.View
             float padX = grow >= 2 ? 40f : 28f, padTop = 14f, th = titleF + 10f, iw = width - padX * 2f, rw = 0f;
             if (!string.IsNullOrEmpty(right))
             {
-                var rt = UIKit.Label("Right", btn.transform, right, UIKit.Pt(size.right), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
+                var rt = UIKit.Label("Right", btn.transform, CogValue(right, out bool cog), UIKit.Pt(size.right), SteamKit.BrassHi, TextAnchor.MiddleRight, FontStyle.Bold);
                 rt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 rw = rt.preferredWidth + 6f;
                 MenuKit.Top(rt.rectTransform, width - padX - rw, padTop, new Vector2(rw, th));
+                if (cog) rw += MenuKit.LeadIcon(rt, Glyph.Cog, SteamKit.Brass);
                 rw += 16f;
             }
             var tt = btn.transform.Find("Text").GetComponent<Text>();

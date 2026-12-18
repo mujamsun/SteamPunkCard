@@ -165,7 +165,7 @@ namespace SteamPunkCard.Battle.View
 
             int hp = (int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(ProficiencyStore.LevelOf(id)));
             MenuKit.Fit(MenuKit.Label(slot, ch.Name, MenuKit.Headline, MenuKit.Text, new Vector2(18, yName), new Vector2(sw - 36 - 96, 34), TextAnchor.MiddleLeft, FontStyle.Bold));
-            MenuKit.Label(slot, $"체력 {hp}", MenuKit.Caption, MenuKit.Text2, new Vector2(sw - 18, yName - 2), new Vector2(96, 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"체력 {hp}", MenuKit.Caption, MenuKit.Text2, new Vector2(sw - 18, yName - 2), new Vector2(96, 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f);
             MenuKit.Fit(MenuKit.Label(slot, slotLocked ? LockTag(id) + " · 출발 불가" : ch.Title.Split('·')[0].Trim(), MenuKit.Caption, slotLocked ? MenuKit.Warn : soft,
                 new Vector2(18, yRole), new Vector2(sw - 36, 24)));
 
@@ -191,7 +191,7 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Icon(cardBox.transform, Glyph.Back, 18, MenuKit.Text3, new Vector2(sw - 28 - 24, ch2 / 2)).rectTransform.localScale = new Vector3(-1, 1, 1);
 
             // 장비 칸: 장비는 여정에서 얻으므로 편성 화면에서는 빈 칸 (칸 수만 보여 줌)
-            MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", MenuKit.Caption, MenuKit.Text3, new Vector2(18, yEq + 15), new Vector2(100, 22));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", MenuKit.Caption, MenuKit.Text3, new Vector2(18, yEq + 15), new Vector2(100, 22)), "장비", SteamIcons.Equip, MenuKit.Text2, 1.8f);
             float pipX = 118f, pipW = (sw - 16f - pipX - 6f * (Equipment.Slots - 1)) / Equipment.Slots;
             for (int k = 0; k < Equipment.Slots; k++)
             {
@@ -245,10 +245,14 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.Fit(MenuKit.Label(tile.transform, ch.Name, MenuKit.Body, locked ? MenuKit.Text2 : MenuKit.Text, new Vector2(tileW / 2, 44), new Vector2(tileW - 8, 28), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f)));
                 // 상태 한 줄 (색만이 아니라 글자 · 기호로도). 예전에 저장한 파티에 잠긴 전투원이 남아 있으면 경고색으로 (누르면 빠짐)
                 string state = inParty ? (locked ? "✓ 파티 · 잠김" : id == p.leader ? "✓ 파티 · ★ 리더" : "✓ 파티")
-                    : soulLocked ? $"영혼석 {SoulUnlock.NextCost(soulBook)}개" : locked ? "최종 보스 보상" : "";
+                    : soulLocked ? SoulUnlock.NextCost(soulBook).ToString() : locked ? "최종 보스 보상" : ""; // 영혼석 = 보석 아이콘 + 개수 (2026-12-18)
                 if (state.Length > 0)
-                    MenuKit.Fit(MenuKit.Label(tile.transform, state, MenuKit.Caption, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3,
-                        new Vector2(tileW / 2, 18), new Vector2(tileW - 6, 22), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f)));
+                {
+                    var st = MenuKit.Label(tile.transform, state, MenuKit.Caption, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3,
+                        new Vector2(tileW / 2, 18), new Vector2(tileW - 6, 22), TextAnchor.MiddleCenter, FontStyle.Bold, new Vector2(0.5f, 0.5f));
+                    if (!inParty && soulLocked) MenuKit.LeadIcon(st, MenuKit.IconGem, MenuKit.GemTint);
+                    MenuKit.Fit(st);
+                }
             }
         }
 
@@ -455,12 +459,12 @@ namespace SteamPunkCard.Battle.View
             float y1 = sh - 33f, y2 = y1 - 40f, y3 = y2 - 35f;
             int hp = (int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(ProficiencyStore.LevelOf(id)));
             MenuKit.Fit(MenuKit.Label(slot, ch.Name, sub, MenuKit.Text, new Vector2(tx, y1), new Vector2(tw - 140, 50), TextAnchor.MiddleLeft, FontStyle.Bold));
-            MenuKit.Label(slot, $"체력 {hp}", cap, MenuKit.Text2, new Vector2(right, y1 - 2), new Vector2(134, 36), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"체력 {hp}", cap, MenuKit.Text2, new Vector2(right, y1 - 2), new Vector2(134, 36), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f)), "체력", SteamIcons.Hp, MenuKit.HpTint, 1.8f);
             MenuKit.Label(slot, slotLocked ? LockTag(id) + " · 출발 불가" : ch.Title.Split('·')[0].Trim(), cap, slotLocked ? MenuKit.Warn : soft, new Vector2(tx, y2), new Vector2(tw, 36))
                 .verticalOverflow = VerticalWrapMode.Truncate;
 
             // 장비 칸: 장비는 여정에서 얻으므로 편성 화면에서는 빈 칸 (칸 수만 보여 줌)
-            MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", cap, MenuKit.Text3, new Vector2(tx, y3), new Vector2(124, 36));
+            MenuKit.WordIcon(MenuKit.Label(slot, $"장비 0/{Equipment.Slots}", cap, MenuKit.Text3, new Vector2(tx, y3), new Vector2(124, 36)), "장비", SteamIcons.Equip, MenuKit.Text2, 1.8f);
             float pipX = tx + 130f, pipW = (right - pipX - 6f * (Equipment.Slots - 1)) / Equipment.Slots;
             for (int k = 0; k < Equipment.Slots; k++)
             {
@@ -541,12 +545,15 @@ namespace SteamPunkCard.Battle.View
                 if (isLeader) LeaderStar(tile.transform, faceCenter + new Vector2(ringD * 0.36f, ringD * 0.36f), 28);
                 // 상태 한 줄 (색만이 아니라 글자 · 기호로도)
                 string state = inParty ? (locked ? "✓ 파티 · 잠김" : isLeader ? "✓ 파티 · 리더" : "✓ 파티")
-                    : soulLocked ? $"영혼석 {SoulUnlock.NextCost(soulBook)}개" : locked ? "최종 보스 보상" : "";
+                    : soulLocked ? SoulUnlock.NextCost(soulBook).ToString() : locked ? "최종 보스 보상" : ""; // 영혼석 = 보석 아이콘 + 개수 (2026-12-18)
                 float tx = 8 + ringD + 10, tw = tileW - tx - 8;
                 bool hasState = state.Length > 0;
                 MenuKit.Fit(MenuKit.Label(tile.transform, ch.Name, foot, locked ? MenuKit.Text2 : MenuKit.Text, new Vector2(tx, hasState ? tileH / 2 + 20 : tileH / 2), new Vector2(tw, 44), TextAnchor.MiddleLeft, FontStyle.Bold));
                 if (hasState)
-                    MenuKit.Label(tile.transform, state, cap, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3, new Vector2(tx, tileH / 2 - 22), new Vector2(tw, 36), TextAnchor.MiddleLeft, FontStyle.Bold);
+                {
+                    var st = MenuKit.Label(tile.transform, state, cap, inParty ? (locked ? MenuKit.Warn : MenuKit.Accent) : MenuKit.Text3, new Vector2(tx, tileH / 2 - 22), new Vector2(tw, 36), TextAnchor.MiddleLeft, FontStyle.Bold);
+                    if (!inParty && soulLocked) MenuKit.LeadIcon(st, MenuKit.IconGem, MenuKit.GemTint);
+                }
             }
         }
 
