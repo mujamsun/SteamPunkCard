@@ -1841,13 +1841,16 @@ namespace SteamPunkCard.Battle.View
                         if (filled)
                         {
                             int eqF = UIKit.Pt(TCap1);
+                            // 2026-12-18: 이름 줄(위 8 + 41) 아래에 효과 두 줄(80)이 들어갈 자리가 75뿐이라 둘째 줄이 칸 아래 테두리 밖으로 내려갔음
+                            // → 이름 줄을 위 4 + 높이 37로 올려 효과 글에 83을 줌 (칸 124 안에 이름 + 두 줄이 다 들어감)
+                            float padT = 4f, nameH = eqF + 4f;
                             var swap = UIKit.Label("Swap", btn.transform, $"<color={SteamKit.SignalHex}>교체</color>", capF, SteamKit.Ink, TextAnchor.MiddleRight);
-                            UIKit.Place(swap.rectTransform, new Vector2(slotW - 14f, slotH - 8f), new Vector2(66, eqF + 8), new Vector2(1, 1));
+                            UIKit.Place(swap.rectTransform, new Vector2(slotW - 14f, slotH - padT), new Vector2(66, nameH), new Vector2(1, 1));
                             var en = UIKit.Label("Name", btn.transform, equips[s].Name, eqF, SteamKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-                            UIKit.Place(en.rectTransform, new Vector2(14, slotH - 8f), new Vector2(slotW - 28f - 72f, eqF + 8), new Vector2(0, 1));
+                            UIKit.Place(en.rectTransform, new Vector2(14, slotH - padT), new Vector2(slotW - 28f - 72f, nameH), new Vector2(0, 1));
                             FitLine(en, capF);
                             var ef = UIKit.Label("Effect", btn.transform, run.EquipText(equips[s], brief: true), capF, SteamKit.Ink2, TextAnchor.UpperLeft);
-                            UIKit.Place(ef.rectTransform, new Vector2(14, slotH - 8f - (eqF + 8)), new Vector2(slotW - 28f, 75), new Vector2(0, 1));
+                            UIKit.Place(ef.rectTransform, new Vector2(14, slotH - padT - nameH), new Vector2(slotW - 28f, slotH - padT - nameH), new Vector2(0, 1));
                             FitLine(ef, capF);
                         }
                     }

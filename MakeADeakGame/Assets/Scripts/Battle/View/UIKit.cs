@@ -17,6 +17,7 @@ namespace SteamPunkCard.Battle.View
                 if (font == null)
                 {
                     font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Arial" }, 32);
+                    MidText.Calibrate(font); // 가운데 정렬 글자가 이 글꼴에서 얼마나 내려앉는지 재 둠 (2026-12-18)
                 }
                 return font;
             }
@@ -33,7 +34,10 @@ namespace SteamPunkCard.Battle.View
             get
             {
                 if (titleFont == null)
+                {
                     titleFont = Font.CreateDynamicFontFromOSFont(new[] { "Noto Serif KR", "Noto Serif CJK KR", "Batang", "바탕", "AppleMyungjo", "Malgun Gothic" }, 32);
+                    MidText.Calibrate(titleFont);
+                }
                 return titleFont;
             }
         }
@@ -252,7 +256,7 @@ namespace SteamPunkCard.Battle.View
         public static Text Label(string name, Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Normal)
         {
             var rt = Rect(name, parent);
-            var t = rt.gameObject.AddComponent<Text>();
+            var t = rt.gameObject.AddComponent<MidText>(); // 세로 가운데 정렬 = 글자 덩어리의 가운데 (2026-12-18, MidText)
             t.font = Font;
             t.text = text;
             t.fontSize = size;
