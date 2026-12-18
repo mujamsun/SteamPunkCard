@@ -132,6 +132,8 @@ namespace SteamPunkCard.Battle.View
                 s.damageNumbers, on => s.damageNumbers = on);
             Toggle("스킬 이름 띠", "리더 스킬 · 필살기를 쓰면 왼쪽에서 들어오는 이름 띠",
                 s.skillBanner, on => s.skillBanner = on);
+            Toggle("카드 남은 시간", "코스트가 모자란 카드 위의 모래시계와 남은 초. 끄면 어두운 막이 압력계처럼 돌며 걷히는 것만 보여요",
+                s.cardWaitSeconds, on => s.cardWaitSeconds = on);
             Row("웨이브 알림", "한 줄: 화면을 가리지 않고 위쪽에 한 줄로만 알려요 (다음 웨이브까지 기다리는 시간은 같아요)",
                 new[] { "화면 전체", "한 줄" }, s.waveBanner ? 0 : 1, i => s.waveBanner = i == 0);
 

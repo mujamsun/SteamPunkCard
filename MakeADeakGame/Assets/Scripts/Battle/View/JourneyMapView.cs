@@ -1203,7 +1203,7 @@ namespace SteamPunkCard.Battle.View
             FrameLook.All(Corner.Chamfer, 7f, 3f, 0f, 0f, true),
             FrameLook.Mix(Corner.Notch, 12f, Corner.Chamfer, 12f, Corner.Chamfer, 12f, Corner.Notch, 12f, 2f, 1.5f, 3f),
         };
-        static FrameLook TileLook(int i) => TileLooks[((i % TileLooks.Length) + TileLooks.Length) % TileLooks.Length];
+        static FrameLook TileLook(int i) => SteamKit.VariedLooks ? TileLooks[((i % TileLooks.Length) + TileLooks.Length) % TileLooks.Length] : TileLooks[0]; // 2026-12-15 통일: 선택지 · 상품 칸은 모두 같은 테두리
 
         /// <summary>
         /// 큰 누름 칸 (이벤트 선택지 · 상점 상품): 제목 + 오른쪽 값(톱니) + 아래 설명. topLeft = 부모 좌하단 기준 왼쪽 위.

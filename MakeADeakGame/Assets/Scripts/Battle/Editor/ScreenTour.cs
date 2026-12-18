@@ -432,9 +432,20 @@ namespace SteamPunkCard.Battle.EditorTools
                 if (al.Count > 1) al[1].Statuses[Status.Corrode] = 0.6f;
                 if (downCard != null) downCard.HandCostMod -= 1;
                 yield return Shot("battle_costdelta", 0.4f);
+                // 2026-12-15: 코스트 대기 막 (압력계처럼 돌며 걷힘). 코스트를 1.3으로 낮춰 여러 장이 서로 다른 만큼 걷힌 모습 + [카드 남은 시간] 끈 모습 (메모리에서만, 저장 안 함)
+                if (WantShot("battle", "wait"))
+                {
+                    b.Cost = 1.3f;
+                    yield return Shot("battle_wait", 0.5f);
+                    GameSettings.Current.cardWaitSeconds = false;
+                    yield return Shot("battle_wait_off", 0.4f);
+                    GameSettings.Current.cardWaitSeconds = true;
+                }
                 upCard.HandCostMod -= 2;
                 if (downCard != null) downCard.HandCostMod += 1;
             }
+            // 2026-12-15: 오버클럭이 걸린 동안의 화면 가장자리 열기 (모바일은 화면 양 끝까지 · 걸리는 순간 번쩍인 뒤 옅게)
+            if (WantShot("battle", "overclock")) { b.OverclockTimer = 8f; yield return Shot("battle_overclock", 1.2f); b.OverclockTimer = 0f; yield return 0.5f; }
             if (WantShot("battle", "pause") && Click("Pause")) yield return Shot("battle_pause", 0.5f);
             // 2026-12-15: 조작법은 일시정지에서 설정 안으로 옮김 → battle_settings_end (설정 맨 아래)에서 봄
             if (WantShot("battle", "codex") && Click("전체 카드")) { yield return Shot("battle_codex", 0.5f); Click("닫기"); yield return 0.2f; }

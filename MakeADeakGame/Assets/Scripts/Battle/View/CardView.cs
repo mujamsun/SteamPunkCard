@@ -32,6 +32,7 @@ namespace SteamPunkCard.Battle.View
         Image costBadge, costArrow; // 코스트 증감 표시 (2026-12-15): 압력계 오른쪽 위의 빨간 ▲ (오름) · 초록 ▼ (내림)
         Text nameText, ownerText, tagText, epiText, waitText;
         RectTransform waitRoot;
+        Image waitHand; // 코스트 대기 막의 경계에 놓이는 바늘 (2026-12-15)
         Color costRingColor;
         Outline borderOutline;
         RectTransform costCircle;
@@ -104,6 +105,7 @@ namespace SteamPunkCard.Battle.View
             v.SetRaycast(false);            // 스크롤을 막지 않게
             v.dim.gameObject.SetActive(false);
             v.waitRoot.gameObject.SetActive(false);
+            v.waitHand.gameObject.SetActive(false);
             v.noCostBand.gameObject.SetActive(false);
             v.ShowCostOnFullGauge();
             return v;
@@ -216,11 +218,11 @@ namespace SteamPunkCard.Battle.View
             // 처음 모습: 전투 중에 만든 카드는 지금 코스트 기준 (날아오는 동안에도 맞게), 그 밖에는 가득 찬 압력계 기준
             // 코스트 증감 표시 (2026-12-15 사용자 요청: 카드에 붙은 증가 · 감소 아이콘을 빨강 · 초록으로). 압력계 오른쪽 위에 걸친 작은 원판 + 화살표
             costBadge = UIKit.Img("CostDelta", costCircle, UIKit.Circle, PressureGauge.NeedleUp);
-            UIKit.Place(costBadge.rectTransform, new Vector2(CostSize * 0.92f, CostSize * 0.86f), new Vector2(BadgeSize, BadgeSize));
+            UIKit.Place(costBadge.rectTransform, new Vector2(CostSize + BadgeSize * 0.42f, CostSize * 0.66f), new Vector2(BadgeSize, BadgeSize)); // 2026-12-15 사용자 요청: 압력계를 가리지 않게 오른쪽 바깥으로
             var badgeEdge = UIKit.Img("Edge", costBadge.transform, UIKit.RingThin, new Color(0f, 0f, 0f, 0.85f));
             UIKit.Stretch(badgeEdge.rectTransform, -1.5f);
-            costArrow = UIKit.Img("Arrow", costBadge.transform, SteamIcons.Get(Glyph.Strike), Color.white); // 화살 (꺾쇠 ‹는 돌리면 체크 표시처럼 보여서)
-            UIKit.Place(costArrow.rectTransform, new Vector2(BadgeSize / 2f, BadgeSize / 2f), new Vector2(BadgeSize * 0.78f, BadgeSize * 0.78f));
+            costArrow = UIKit.Img("Arrow", costBadge.transform, CostArrowSprite, Color.white); // 머리가 큰 곧은 화살 (2026-12-15 사용자 요청: 화살 머리를 크게)
+            UIKit.Place(costArrow.rectTransform, new Vector2(BadgeSize / 2f, BadgeSize / 2f), new Vector2(BadgeSize * 0.84f, BadgeSize * 0.84f));
             foreach (var g in costBadge.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
             costBadge.gameObject.SetActive(false);
             if (owner != null && owner.Battle != null) ApplyCostGauge(owner.Battle, owner.Battle.EffectiveCost(Card));
@@ -237,6 +239,20 @@ namespace SteamPunkCard.Battle.View
             // 지금 못 내는 카드: 그림 전체를 그을음 색 막으로 덮어 채도 · 밝기를 낮춤 (틀과 같은 모양)
             dim = UIKit.Img("Dim", face.transform, SteamKit.Sprites(look).Fill, DimBlocked, true);
             UIKit.Stretch(dim.rectTransform);
+            // 2026-12-15 사용자 요청: 코스트가 차오르는 동안 어두운 막이 압력계 바늘처럼 돌며 걷힘 (위에서 시계 방향으로 밝은 쪽이 넓어짐).
+            // 남은 막 = 아직 모자란 코스트의 비율 (1 − 지금 코스트 ÷ 필요 코스트). 다른 이유로 못 내는 카드는 막 전체
+            dim.type = Image.Type.Filled;
+            dim.fillMethod = Image.FillMethod.Radial360;
+            dim.fillOrigin = (int)Image.Origin360.Top;
+            dim.fillClockwise = false;
+            dim.fillAmount = 1f;
+            // 막이 걷히는 경계선 = 압력계 바늘: 카드 가운데에서 가장자리까지 가는 황동 선
+            waitHand = UIKit.Img("WaitHand", face.transform, null, new Color(SteamKit.BrassHi.r, SteamKit.BrassHi.g, SteamKit.BrassHi.b, 0.9f));
+            waitHand.raycastTarget = false;
+            waitHand.rectTransform.anchorMin = waitHand.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            waitHand.rectTransform.pivot = new Vector2(0.5f, 0f);
+            waitHand.rectTransform.anchoredPosition = Vector2.zero;
+            waitHand.gameObject.SetActive(false);
 
             // 카드 쿨타임 (2026-12-09 사용자 요청): 코스트가 모자란 카드는 막 위에 모래시계 + 낼 수 있을 때까지 남은 초
             waitRoot = UIKit.Rect("Wait", face.transform);
@@ -325,7 +341,7 @@ namespace SteamPunkCard.Battle.View
             bool up = tint == GaugeTint.Up;
             costBadge.color = up ? PressureGauge.NeedleUp : PressureGauge.NeedleDown;
             costArrow.color = up ? Color.white : SteamKit.OnBrass; // 밝은 초록 위에서는 어두운 화살표가 잘 보임
-            costArrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, up ? 45f : -135f); // ↗ 모양 화살을 돌려서 ↑ · ↓
+            costArrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, up ? 0f : 180f); // ↑ · ↓
             costArrow.rectTransform.anchoredPosition = new Vector2(BadgeSize / 2f, BadgeSize / 2f);
         }
 
@@ -415,7 +431,12 @@ namespace SteamPunkCard.Battle.View
                            && b.OwnerAlive(Card) && !b.OwnerHas(Card, Status.Freeze) && !(b.SealTimer > 0f && Card.Def.Color == b.SealedColor) && b.UseConditionMet(Card.Def);
             dim.gameObject.SetActive(inHand && !playable);
             dim.color = waiting ? DimWaiting : DimBlocked;
-            if (waitRoot.gameObject.activeSelf != waiting) waitRoot.gameObject.SetActive(waiting);
+            float dimTarget = waiting && eff > 0 ? 1f - Mathf.Clamp01(b.Cost / eff) : 1f;
+            // 코스트를 써서 막이 다시 덮일 때는 바로, 걷힐 때는 부드럽게 따라감 (자연 회복은 원래 연속이라 거의 그대로)
+            dim.fillAmount = dimTarget >= dim.fillAmount ? dimTarget : Mathf.MoveTowards(dim.fillAmount, dimTarget, Time.unscaledDeltaTime * 1.5f);
+            UpdateWaitHand(waiting ? 1f - dim.fillAmount : 0f);
+            bool showWait = waiting && GameSettings.Current.cardWaitSeconds; // 설정 [카드 남은 시간] (2026-12-15)
+            if (waitRoot.gameObject.activeSelf != showWait) waitRoot.gameObject.SetActive(showWait);
             if (waiting)
             {
                 float rate = b.CostRegenRate;
@@ -425,6 +446,26 @@ namespace SteamPunkCard.Battle.View
                 waitText.color = stalled ? UIKit.Hex(0xFF9A50) : Color.white;
             }
             costGauge.SetRing(waiting ? SteamKit.Ink3 : costRingColor);
+        }
+
+        /// <summary>
+        /// 코스트 대기 막의 바늘: 걷힌 비율 progress(0~1)만큼 위(12시)에서 시계 방향으로 돈 자리에, 카드 가운데부터 카드 가장자리까지.
+        /// 막이 다 덮였거나 다 걷혔으면 숨김
+        /// </summary>
+        void UpdateWaitHand(float progress)
+        {
+            bool on = progress > 0.005f && progress < 0.995f;
+            if (waitHand.gameObject.activeSelf != on) waitHand.gameObject.SetActive(on);
+            if (!on) return;
+            // Unity의 원형 채우기는 카드 칸을 정사각형으로 보고 각도를 나눔 → 같은 방식으로 정사각형 가장자리의 점을 구해 카드 크기로 늘림 (막의 경계와 바늘이 꼭 맞게)
+            float ang = progress * Mathf.PI * 2f; // 시계 방향 각도 (0 = 위)
+            float sx = Mathf.Sin(ang), sy = Mathf.Cos(ang);
+            float edge = 1f / Mathf.Max(Mathf.Abs(sx), Mathf.Abs(sy));
+            float hw = Size.x / 2f - 3f, hh = Size.y / 2f - 3f;
+            Vector2 end = new Vector2(sx * edge * hw, sy * edge * hh);
+            waitHand.rectTransform.sizeDelta = new Vector2(2.5f, end.magnitude);
+            waitHand.rectTransform.localEulerAngles = new Vector3(0f, 0f, -Mathf.Atan2(end.x, end.y) * Mathf.Rad2Deg);
+            waitHand.transform.SetSiblingIndex(dim.transform.GetSiblingIndex() + 1);
         }
 
         /// <summary>못 내는 카드를 덮는 막: 코스트 대기 (그을음 색, 채도 · 밝기를 낮춤) · 그 밖의 이유 (검정)</summary>
@@ -510,7 +551,12 @@ namespace SteamPunkCard.Battle.View
         /// <summary>코스트 원(작은 압력계) 지름. 2026-12-11: 44 → 52 / 2026-12-13 사용자 요청: 예전 코스트 원만 한 크기로 (46), 숫자 없이 압력계만</summary>
         public const float CostSize = 46f;
         /// <summary>코스트 증감 원판 지름 (카드 안 단위. 터치 손패는 1.6배라 화면에서 약 35)</summary>
-        const float BadgeSize = 22f;
+        const float BadgeSize = 25f;
+
+        /// <summary>코스트 증감 원판의 화살 (위쪽): 가는 대 + 원판 폭 거의 전부를 쓰는 큰 삼각 머리</summary>
+        static Sprite CostArrowSprite => SteamIcons.Custom("cost_delta_arrow", (x, y) =>
+            Sd.U(Sd.Seg(x, y, 0f, -0.80f, 0f, 0.05f, 0.17f), Sd.Poly(x, y, CostArrowHead)));
+        static readonly float[] CostArrowHead = { -0.80f, 0.02f, 0.80f, 0.02f, 0f, 0.90f };
 
         /// <summary>코스트 숫자가 바뀌었음을 보여 줌: 원이 톡 커졌다 돌아오고 색 고리가 퍼짐 (로제타 압력 조절 · 오버클럭)</summary>
         public void PulseCost(Color color, float delay = 0f)

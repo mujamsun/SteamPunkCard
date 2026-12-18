@@ -67,12 +67,26 @@ namespace SteamPunkCard.Battle.View
             {
                 fx.vignette = UIKit.Img("OverclockVignette", root, vs, new Color(1, 1, 1, 0));
                 UIKit.Stretch(fx.vignette.rectTransform);
+                if (Touch) // 모바일 (2026-12-15 사용자 요청): 1920 무대가 아니라 휴대폰 화면 양 끝까지 덮음 (넓은 휴대폰은 무대 밖 좌우가 비어 보였음)
+                {
+                    float half = Screen.width * 0.5f * MobileUI.UnitsPerPx;
+                    fx.vignette.rectTransform.offsetMin = new Vector2(Mathf.Min(0f, 960f - half), 0f);
+                    fx.vignette.rectTransform.offsetMax = new Vector2(Mathf.Max(0f, 960f + half - 1920f), 0f);
+                }
                 fx.vignette.enabled = false;
             }
             return fx;
         }
 
         static Sprite Spr(string name) => CharacterArt.Fx(Who, name);
+
+        /// <summary>
+        /// 모바일 화면 (2026-12-15 사용자 요청: 오버클럭 연출을 컴퓨터 · 모바일에 따라 다르게).
+        /// 모바일: 캐릭터가 1.35배라 톱니 고리 · 빛도 1.35배, 가장자리 열기는 화면 끝까지 덮되 걸리는 순간 한 번 세게 번쩍인 뒤 옅게 (작은 화면에서 손패를 덜 가림)
+        /// 컴퓨터: 예전 그대로
+        /// </summary>
+        static bool Touch => MobileUI.Active;
+        float vigKick; // 모바일: 오버클럭이 걸린 순간의 번쩍임 (1 → 0)
 
         // ───────── 코스트 압력계 (HUD) 위에 그리는 층 (2026-12-09) ─────────
         RectTransform gaugeFx;
@@ -159,12 +173,18 @@ namespace SteamPunkCard.Battle.View
 
             // 오버클럭: 걸리는 순간 손패 코스트 깜빡임, 걸려 있는 동안 화면 가장자리 열기 (끝나기 1초 전부터 옅어짐)
             float oc = b.OverclockTimer;
-            if (oc > lastOverclock + 0.5f && GameSettings.FxCards) { PulseHand(); GaugeSurge(); }
+            if (oc > lastOverclock + 0.5f && GameSettings.FxCards) { PulseHand(); GaugeSurge(); if (Touch) vigKick = 1f; }
             lastOverclock = oc;
             if (vignette != null)
             {
-                float target = oc > 0f ? 0.8f * Mathf.Clamp01(oc / 1.2f) * (0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 3f)) : 0f;
+                float hold = Touch ? 0.5f : 0.8f; // 모바일은 걸려 있는 동안 옅게 (손패를 덜 가림)
+                float target = oc > 0f ? hold * Mathf.Clamp01(oc / 1.2f) * (0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * (Touch ? 2f : 3f))) : 0f;
                 vigAlpha = Mathf.MoveTowards(vigAlpha, target, Time.unscaledDeltaTime * 2.5f);
+                if (vigKick > 0f) // 모바일: 걸리는 순간 0.95까지 번쩍 → 0.6초에 걸쳐 걸려 있는 세기로
+                {
+                    vigAlpha = Mathf.Max(vigAlpha, 0.95f * vigKick);
+                    vigKick = Mathf.Max(0f, vigKick - Time.unscaledDeltaTime / 0.6f);
+                }
                 vignette.enabled = vigAlpha > 0.001f;
                 vignette.color = new Color(1f, 0.5f, 0.8f, vigAlpha); // 2026-11-30: 주황 · 보라 → 빨강 · 보라 (필살기 색)
             }
@@ -744,14 +764,15 @@ namespace SteamPunkCard.Battle.View
         {
             yield return new WaitForSecondsRealtime(StartDelay);
             Vector2 feet = Feet(v), mid = feet + new Vector2(0, Height(v) * 0.5f);
-            var glow = Glow(root, mid, 440f, Color.clear);
-            var outer = Spawn(root, "gear_ring", mid, 330f);
-            var inner = Spawn(root, "gear_ring", mid, 210f);
+            float k = Touch ? 1.35f : 1f; // 모바일: 캐릭터가 1.35배 (BattleView.TouchUnitK)
+            var glow = Glow(root, mid, 440f * k, Color.clear);
+            var outer = Spawn(root, "gear_ring", mid, 330f * k);
+            var inner = Spawn(root, "gear_ring", mid, 210f * k);
             for (int i = 0; i < 10; i++)
-                StartCoroutine(Puff(root, feet + new Vector2(Random.Range(-50f, 50f), 10f),
-                    new Vector2(Random.Range(-30f, 30f), Random.Range(300f, 420f)), Random.Range(110f, 150f), 0.9f, i % 3 == 0 ? SteamCol : Color.Lerp(i % 3 == 1 ? UltViolet : UltRed, Color.white, 0.35f), i * 0.05f));
-            StartCoroutine(RingFlash(mid, UltRed, 160f, 520f, 0.5f));
-            StartCoroutine(RingFlash(mid, UltViolet, 100f, 380f, 0.45f));
+                StartCoroutine(Puff(root, feet + new Vector2(Random.Range(-50f, 50f) * k, 10f),
+                    new Vector2(Random.Range(-30f, 30f), Random.Range(300f, 420f) * k), Random.Range(110f, 150f) * k, 0.9f, i % 3 == 0 ? SteamCol : Color.Lerp(i % 3 == 1 ? UltViolet : UltRed, Color.white, 0.35f), i * 0.05f));
+            StartCoroutine(RingFlash(mid, UltRed, 160f * k, 520f * k, 0.5f));
+            StartCoroutine(RingFlash(mid, UltViolet, 100f * k, 380f * k, 0.45f));
 
             const float Total = 1.3f;
             for (float t = 0; t < Total; t += Time.unscaledDeltaTime)

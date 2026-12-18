@@ -2761,7 +2761,7 @@ namespace SteamPunkCard.Battle.View
             float pw = Mathf.Min(r - l, touch ? 1880f : 1360f), cx = (l + r) / 2f;
             // PC: 손패 위 ~ 위쪽 줄 사이 가운데에 640 높이 (예전 1040까지 꽉 채우면 글자에 비해 빈칸이 너무 큼)
             float bottom = handTop + (touch ? 14f : 50f), top = touch ? 1062f : bottom + 640f, ph = top - bottom;
-            var look = FrameLook.All(Corner.Chamfer, touch ? 22f : 16f, touch ? 3f : 2f, 1f, touch ? 5f : 4f, true);
+            var look = SteamKit.PanelFrame; // 2026-12-15 테두리 통일: 패널 · 창은 모두 같은 테두리
             var panel = SteamKit.Frame("PausePanel", dim.transform, look, new Color(SteamKit.Panel.r, SteamKit.Panel.g, SteamKit.Panel.b, 0.97f), SteamKit.Brass).rectTransform;
             UIKit.Place(panel, new Vector2(cx, bottom), new Vector2(pw, ph), new Vector2(0.5f, 0f));
 
@@ -2823,7 +2823,7 @@ namespace SteamPunkCard.Battle.View
                 float rowH = baseH + marks.Count * lineH + extra;
                 y -= rowH;
                 var row = UIKit.Img("Ally", box, null, MenuKit.Surface2, true);
-                SteamKit.Skin(row, FrameLook.All(Corner.Chamfer, touch ? 12f : 8f), MenuKit.LineDim);
+                SteamKit.Skin(row, MenuKit.RowFrame, MenuKit.LineDim); // 목록 줄 테두리
                 UIKit.Place(row.rectTransform, new Vector2(0f, y), new Vector2(size.x, rowH), Vector2.zero);
                 y -= rowGap;
 
@@ -2868,7 +2868,7 @@ namespace SteamPunkCard.Battle.View
             float tileH = size.y - goH - quitH - gap * 2f - (touch ? 18f : 12f);
             float tileW = (size.x - gap * 2f) / 3f;
             tileH = Mathf.Min(tileH, tileW * 1.15f); // 남는 높이는 [여정 포기]와 타일 사이에 (타일이 세로로 길쭉해지지 않게)
-            FrameLook Chamfer(float c) => FrameLook.All(Corner.Chamfer, c, touch ? 2.5f : 2f);
+            FrameLook Chamfer(float c) => SteamKit.ButtonFrame; // 2026-12-15 테두리 통일: 버튼은 모두 같은 테두리 (c는 예전 귀퉁이 크기)
 
             // 맨 아래: [계속]
             string goLabel = touch ? "계속" : $"계속  <size={UIKit.MinFont + 3}><color=#5A4426>Space</color></size>";

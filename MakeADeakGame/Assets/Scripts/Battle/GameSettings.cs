@@ -47,6 +47,8 @@ namespace SteamPunkCard.Battle
         public bool skillBanner = true;
         /// <summary>웨이브 알림을 화면 전체로 (끄면 한 줄 알림)</summary>
         public bool waveBanner = true;
+        /// <summary>코스트가 모자란 카드 위의 모래시계 + 낼 수 있을 때까지 남은 초 (끄면 어두운 막이 걷히는 것만, 2026-12-15)</summary>
+        public bool cardWaitSeconds = true;
 
         // ───────── 조작 ─────────
         /// <summary>터치 조작: 큰 손패 · 버튼, 길게 눌러 카드 정보 보기, 단축키 안내 숨김 (View/MobileUI)</summary>

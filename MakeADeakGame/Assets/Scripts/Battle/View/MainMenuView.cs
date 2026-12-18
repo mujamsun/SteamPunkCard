@@ -278,19 +278,39 @@ namespace SteamPunkCard.Battle.View
                 bool on = tab.page == here;
                 var img = UIKit.Img("Tab_" + tab.page, wide, null, on ? MenuKit.Surface3 : new Color(MenuKit.Surface.r, MenuKit.Surface.g, MenuKit.Surface.b, 0.55f), true);
                 UIKit.Place(img.rectTransform, new Vector2(L + i * (tw + gap), ty), new Vector2(tw, th), Vector2.zero);
-                SteamKit.Skin(img, TabLooks[i % TabLooks.Length], on ? MenuKit.Accent : MenuKit.LineDim);
+                SteamKit.Skin(img, SteamKit.VariedLooks ? TabLooks[i % TabLooks.Length] : TabLooks[0], on ? MenuKit.Accent : MenuKit.LineDim); // 2026-12-15 통일: 아래 탭은 모두 같은 모양
                 MenuKit.Clickable(img, () => GoTab(tab.page));
                 MinHit(img, new Vector2(tw, th));
                 var color = on ? MenuKit.Accent : MenuKit.Text2;
-                // 아이콘은 위, 글자는 아래 (겹치지 않게 칸을 나눔). 터치: 글자 Caption2 (30, 아래 9~43) · 아이콘 44 (위 50~94)
+                // 2026-12-16: 큰 아이콘은 왼쪽, 큰 글자는 그 오른쪽 (둘을 한 덩이로 칸 가운데에). 터치: 아이콘 64 · 글자 Callout (44)
+                // 칸이 좁아 글자가 가장 작게 줄여도 안 들어가면 예전처럼 아이콘 위 · 글자 아래
                 bool touch = MobileUI.Active;
-                MenuKit.Icon(img.transform, tab.icon, touch ? 44 : 42, color, new Vector2(tw / 2, touch ? 72 : 64));
-                MenuKit.Label(img.transform, tab.label, UIKit.FontSize(18, UIKit.TypeStyle.Caption2), color, new Vector2(tw / 2, touch ? 26 : 24), new Vector2(tw - 16, touch ? 34 : 26),
-                    TextAnchor.MiddleCenter, on ? FontStyle.Bold : FontStyle.Normal, new Vector2(0.5f, 0.5f));
-                if (tab.badge != 0) // 알림 점: 적색 = 해금할 수 있음, 황동 = 여기부터
+                var style = on ? FontStyle.Bold : FontStyle.Normal;
+                float iconS = touch ? 64f : 54f, sp = touch ? 14f : 12f, side = 14f;
+                int font = UIKit.FontSize(24, UIKit.TypeStyle.Callout), minFont = touch ? UIKit.Pt(UIKit.TypeStyle.Caption1) : 18;
+                var label = MenuKit.Label(img.transform, tab.label, font, color, new Vector2(0, th / 2), new Vector2(tw, touch ? 58 : 36), TextAnchor.MiddleLeft, style);
+                float textW = label.preferredWidth, room = tw - side * 2 - iconS - sp;
+                Vector2 iconC;
+                if (textW * minFont / font <= room)
+                {
+                    float useW = Mathf.Min(textW, room), x0 = (tw - (iconS + sp + useW)) / 2;
+                    iconC = new Vector2(x0 + iconS / 2, th / 2);
+                    UIKit.Place(label.rectTransform, new Vector2(x0 + iconS + sp, th / 2), new Vector2(useW + 4, touch ? 58 : 36), new Vector2(0, 0.5f));
+                    MenuKit.Fit(label, minFont);
+                }
+                else
+                {
+                    iconS = touch ? 52f : 46f;
+                    iconC = new Vector2(tw / 2, touch ? 70 : 64);
+                    label.fontSize = UIKit.FontSize(18, UIKit.TypeStyle.Caption2);
+                    label.alignment = TextAnchor.MiddleCenter;
+                    UIKit.Place(label.rectTransform, new Vector2(tw / 2, touch ? 24 : 24), new Vector2(tw - 16, touch ? 34 : 26), new Vector2(0.5f, 0.5f));
+                }
+                MenuKit.Icon(img.transform, tab.icon, iconS, color, iconC);
+                if (tab.badge != 0) // 알림 점: 적색 = 해금할 수 있음, 황동 = 여기부터 (아이콘 오른쪽 위)
                 {
                     var dot = UIKit.Img("Badge", img.transform, UIKit.Circle, tab.badge == 2 ? SteamKit.Signal : SteamKit.BrassHi);
-                    UIKit.Place(dot.rectTransform, new Vector2(tw / 2 + 34, touch ? 90 : 84), touch ? new Vector2(16, 16) : new Vector2(14, 14));
+                    UIKit.Place(dot.rectTransform, iconC + new Vector2(iconS * 0.45f, iconS * 0.4f), touch ? new Vector2(18, 18) : new Vector2(15, 15));
                 }
             }
         }
@@ -437,10 +457,10 @@ namespace SteamPunkCard.Battle.View
             // 진행 칸 2 × 2: 스토리 · 세이브 도전 / 튜토리얼 · 세이브 데이터 (같은 종류의 칸이라 같은 테두리)
             float tw2 = (cw - tg) / 2f, rowA = py - tg - th2, rowB = rowA - tg - th2;
             int storyDone = StoryStore.ClearedCount, storyAll = Story.Chapters.Length;
-            InfoTile(w, new Vector2(cx, rowA), new Vector2(tw2, th2), MenuKit.IconScroll, $"스토리 · {storyDone}/{storyAll}",
-                storyDone >= storyAll ? "모든 장 완료" : $"{Story.Chapters[StoryStore.NextChapter].Label} {Story.Chapters[StoryStore.NextChapter].Title}", () => GoTab(Page.Story));
+            // 2026-12-16: 제목을 짧게 ('깬 장 - 전체 장') 해서 아이콘을 크게
+            InfoTile(w, new Vector2(cx, rowA), new Vector2(tw2, th2), MenuKit.IconScroll, "스토리", $"{storyDone} - {storyAll}장", () => GoTab(Page.Story));
             InfoTile(w, new Vector2(cx + tw2 + tg, rowA), new Vector2(tw2, th2), SteamIcons.Get(Glyph.Swords), "세이브 도전",
-                $"{ChallengeStore.ClearedCount} / {ChallengeRun.StageCount} 스테이지", () => Go(Page.Challenge));
+                $"{ChallengeStore.ClearedCount} / {ChallengeRun.StageCount}", () => Go(Page.Challenge));
             // 튜토리얼 (2026-11-29): 기본 덱 파티로 직접 해 보며 배움
             InfoTile(w, new Vector2(cx, rowB), new Vector2(tw2, th2), SteamIcons.Get(Glyph.Flag), "튜토리얼",
                 $"{Tutorials.DoneCount} / {Tutorials.All.Length} 완료", () => GoTab(Page.Tutorials));
@@ -470,17 +490,32 @@ namespace SteamPunkCard.Battle.View
         static void InfoTile(Transform parent, Vector2 pos, Vector2 size, Sprite icon, string caption, string title, System.Action onClick)
         {
             var tile = MenuKit.Tile(parent, pos, size, new Color(MenuKit.Surface.r, MenuKit.Surface.g, MenuKit.Surface.b, 0.94f), onClick, false, "로비 진행 칸");
+            var tint = new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.85f);
+            Text cap, main;
+            float small; // 오른쪽에 여백이 없을 때의 아이콘 크기
             if (MobileUI.Active)
             {
-                // 터치: 작은 제목 30 (위 줄, 아이콘은 그 오른쪽) + 굵은 한 줄 42 (아래 줄, 칸 폭 전체. 길면 30까지 줄어듦)
-                MenuKit.Label(tile, caption, UIKit.Pt(UIKit.TypeStyle.Caption2), MenuKit.Text3, new Vector2(24, size.y - 38), new Vector2(size.x - 100, 36));
-                MenuKit.Fit(MenuKit.Label(tile, title, UIKit.Pt(UIKit.TypeStyle.Subhead), MenuKit.Text, new Vector2(24, 46), new Vector2(size.x - 48, 54), TextAnchor.MiddleLeft, FontStyle.Bold));
-                MenuKit.Icon(tile, icon, 40, new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.85f), new Vector2(size.x - 46, size.y - 40));
-                return;
+                // 터치: 작은 제목 30 (위 줄) + 굵은 한 줄 42 (아래 줄, 칸 폭 전체. 길면 30까지 줄어듦)
+                cap = MenuKit.Label(tile, caption, UIKit.Pt(UIKit.TypeStyle.Caption2), MenuKit.Text3, new Vector2(24, size.y - 38), new Vector2(size.x - 100, 36));
+                main = MenuKit.Fit(MenuKit.Label(tile, title, UIKit.Pt(UIKit.TypeStyle.Subhead), MenuKit.Text, new Vector2(24, 46), new Vector2(size.x - 48, 54), TextAnchor.MiddleLeft, FontStyle.Bold));
+                small = 48;
             }
-            MenuKit.Label(tile, caption, MenuKit.Caption, MenuKit.Text3, new Vector2(24, size.y - 38), new Vector2(size.x - 100, 24));
-            MenuKit.Fit(MenuKit.Label(tile, title, MenuKit.Headline, MenuKit.Text, new Vector2(24, size.y / 2 - 20), new Vector2(size.x - 100, 36), TextAnchor.MiddleLeft, FontStyle.Bold));
-            MenuKit.Icon(tile, icon, 44, new Color(SteamKit.Brass.r, SteamKit.Brass.g, SteamKit.Brass.b, 0.85f), new Vector2(size.x - 48, size.y / 2));
+            else
+            {
+                cap = MenuKit.Label(tile, caption, MenuKit.Caption, MenuKit.Text3, new Vector2(24, size.y - 38), new Vector2(size.x - 100, 24));
+                main = MenuKit.Fit(MenuKit.Label(tile, title, MenuKit.Headline, MenuKit.Text, new Vector2(24, size.y / 2 - 20), new Vector2(size.x - 100, 36), TextAnchor.MiddleLeft, FontStyle.Bold));
+                small = 48;
+            }
+            // 2026-12-16: 글 오른쪽에 남는 자리만큼 아이콘을 키움 (칸 높이에서 위아래 여백을 뺀 만큼까지, 가운데 줄에 맞춤).
+            // 글이 길어 자리가 모자라면 예전처럼 오른쪽 위 작은 줄에
+            float textR = 24 + Mathf.Max(cap.preferredWidth, Mathf.Min(main.preferredWidth, main.rectTransform.rect.width));
+            float room = size.x - 24 - textR - 20, big = Mathf.Min(size.y - 32, room);
+            if (big >= small + 12)
+            {
+                main.rectTransform.sizeDelta = new Vector2(Mathf.Min(main.rectTransform.sizeDelta.x, size.x - 48 - big - 20), main.rectTransform.sizeDelta.y);
+                MenuKit.Icon(tile, icon, big, tint, new Vector2(size.x - 24 - big / 2, size.y / 2));
+            }
+            else MenuKit.Icon(tile, icon, small, tint, new Vector2(size.x - 24 - small / 2, size.y - 38));
         }
 
         /// <summary>두 줄짜리 대표 버튼 (황동판): 큰 제목 + 작은 설명 + 오른쪽 ▶</summary>
@@ -491,9 +526,14 @@ namespace SteamPunkCard.Battle.View
             float pad = Mathf.Min(64f, size.y * 0.42f); // 뾰족한 끝(꼬리표) 모양에서도 글자가 틀 안에 있게
             bool two = !string.IsNullOrEmpty(sub);
             bool touch = MobileUI.Active; // 터치: 제목 Title2 (61) · 설명 Caption2 (30). 높이 144에 제목 58~130 · 설명 18~54
-            MenuKit.Label(b.transform, title, UIKit.FontSize(40, UIKit.TypeStyle.Title2), MenuKit.OnAccent, new Vector2(pad, size.y / 2 + (two ? (touch ? 22 : 16) : 0)), new Vector2(size.x - pad * 2 - 60, touch ? 72 : 52), TextAnchor.MiddleLeft, FontStyle.Bold);
-            if (two) MenuKit.Fit(MenuKit.Label(b.transform, sub, UIKit.FontSize(18, UIKit.TypeStyle.Caption2), MenuKit.OnAccent, new Vector2(pad + 2, size.y / 2 - (touch ? 36 : 30)), new Vector2(size.x - pad * 2 - 60, touch ? 36 : 26)));
-            MenuKit.Icon(b.transform, Glyph.Play, touch ? 52 : 44, MenuKit.OnAccent, new Vector2(size.x - pad - 16, size.y / 2));
+            // 2026-12-16: ▶를 크게 (높이의 60%쯤) 오른쪽 끝에 두고, 글은 왼쪽 끝이 아니라 ▶ 바로 왼쪽에 오른쪽 맞춤으로 붙임
+            float icon = Mathf.Round(size.y * (touch ? 0.62f : 0.6f)), iconX = size.x - pad - icon / 2;
+            float textR = size.x - pad - icon - 24, textW = textR - pad;
+            var pv = new Vector2(1, 0.5f);
+            MenuKit.Fit(MenuKit.Label(b.transform, title, UIKit.FontSize(40, UIKit.TypeStyle.Title2), MenuKit.OnAccent, new Vector2(textR, size.y / 2 + (two ? (touch ? 22 : 16) : 0)), new Vector2(textW, touch ? 72 : 52), TextAnchor.MiddleRight, FontStyle.Bold, pv),
+                touch ? UIKit.Pt(UIKit.TypeStyle.Title3) : 28);
+            if (two) MenuKit.Fit(MenuKit.Label(b.transform, sub, UIKit.FontSize(18, UIKit.TypeStyle.Caption2), MenuKit.OnAccent, new Vector2(textR, size.y / 2 - (touch ? 36 : 30)), new Vector2(textW, touch ? 36 : 26), TextAnchor.MiddleRight, FontStyle.Normal, pv));
+            MenuKit.Icon(b.transform, Glyph.Play, icon, MenuKit.OnAccent, new Vector2(iconX, size.y / 2));
             return b;
         }
 

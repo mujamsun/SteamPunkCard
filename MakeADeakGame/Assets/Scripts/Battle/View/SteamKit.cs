@@ -312,11 +312,19 @@ namespace SteamPunkCard.Battle.View
         }
 
         /// <summary>
-        /// 버튼 생김새. seed(보통 버튼 글자)가 같으면 같은 생김새, 다르면 다른 생김새 (이미 다른 글자가 쓴 생김새면 다음 빈 것으로).
-        /// 한 화면에서 두 버튼이 같아 보이면 seed를 다르게 주면 됨
+        /// 쓰임별 테두리 (2026-12-15 사용자 요청: 용도에 맞게 테두리 통일). 예전에는 버튼 글자 · 패널 이름마다 무작위 모양이라
+        /// 같은 탭 줄에서도 고른 칸을 바꾸면 테두리 모양이 바뀌었음. 이제 버튼은 모두 ButtonFrame, 패널 · 창은 모두 PanelFrame.
+        /// 종류(주요 · 보조 · 지우기)는 모양이 아니라 바탕 · 선 색으로 구분 (SkinButton). 카드 테두리(CardLook)는 캐릭터 표시라 그대로
         /// </summary>
+        public static readonly FrameLook ButtonFrame = FrameLook.All(Corner.Chamfer, 9f, 2f, 1f, 3f);
+        public static readonly FrameLook PanelFrame = FrameLook.All(Corner.Chamfer, 14f, 2f, 1.5f, 4f, true);
+        /// <summary>예전처럼 글자마다 다른 무작위 모양이 필요할 때만 (지금은 쓰는 곳 없음)</summary>
+        public static bool VariedLooks = false;
+
+        /// <summary>버튼 생김새: 모두 ButtonFrame (2026-12-15 통일). seed는 예전 무작위 모양을 고르던 값 (VariedLooks일 때만 씀)</summary>
         public static FrameLook ButtonLook(string seed)
         {
+            if (!VariedLooks) return ButtonFrame;
             string key = SeedOf(seed);
             if (!lookOf.TryGetValue(key, out int idx))
             {
@@ -370,6 +378,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>패널 테두리. seed(패널의 쓰임: "시트" "명부" "툴팁" 등)가 같으면 같은 테두리, 다르면 차례로 다른 테두리</summary>
         public static FrameLook PanelLook(string seed)
         {
+            if (!VariedLooks) return PanelFrame; // 2026-12-15 통일
             seed = seed ?? "";
             if (!panelOf.TryGetValue(seed, out int idx))
             {

@@ -312,9 +312,15 @@ namespace SteamPunkCard.Battle.View
                 b.navigation = new Navigation { mode = Navigation.Mode.None };
                 if (on) b.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
                 UIKit.Place((RectTransform)b.transform, new Vector2(4 + i * segWidth, 4), new Vector2(segWidth, h), Vector2.zero);
-                b.onClick.AddListener(() => { Deselect(); onPick(idx); });
+                // 2026-12-15 사용자 요청: 고른 칸이 바뀔 때 순간적으로 작아졌다가 커짐. 고르면 보통 화면을 다시 그리므로
+                // 방금 고른 탭 줄 · 칸을 기억해 두었다가 새로 그린 고른 칸에 PopIn을 붙임
+                string key = string.Join("|", labels) + "#" + i;
+                if (on && segPickKey == key && Time.unscaledTime - segPickTime < 0.5f) { b.gameObject.AddComponent<PopIn>(); segPickKey = null; }
+                b.onClick.AddListener(() => { Deselect(); segPickKey = key; segPickTime = Time.unscaledTime; if (b != null) b.gameObject.AddComponent<PopIn>(); onPick(idx); });
             }
         }
+        static string segPickKey;
+        static float segPickTime;
 
         // ───────────────────────────── 틀 ─────────────────────────────
         /// <summary>패널. look = 쓰임 이름 (같은 이름은 같은 테두리, PanelLook). 안 주면 크기로 정함: 크기가 다른 패널은 테두리도 다름</summary>
@@ -452,8 +458,12 @@ namespace SteamPunkCard.Battle.View
         static readonly System.Collections.Generic.Dictionary<string, int> rowOf = new System.Collections.Generic.Dictionary<string, int>();
 
         /// <summary>목록 줄 테두리 (24가지: 모양 12 × 한 줄 · 두 줄). seed(목록 이름)가 같으면 같은 모양, 새 이름은 차례로 다른 모양</summary>
+        /// <summary>목록 줄 테두리: 모두 같은 가는 한 줄 (2026-12-15 사용자 요청: 용도에 맞게 테두리 통일)</summary>
+        public static readonly FrameLook RowFrame = FrameLook.All(Corner.Chamfer, 8f, 1.5f, 0f, 2f);
+
         public static FrameLook RowLook(string seed)
         {
+            if (!SteamKit.VariedLooks) return RowFrame;
             seed = seed ?? "";
             if (!rowOf.TryGetValue(seed, out int idx))
             {
@@ -487,6 +497,7 @@ namespace SteamPunkCard.Battle.View
         /// <summary>패널 · 창 · 큰 칸의 테두리 (40가지). seed(쓰임 이름)가 같으면 같은 테두리, 새 이름은 차례로 다른 테두리</summary>
         public static FrameLook PanelLook(string seed)
         {
+            if (!SteamKit.VariedLooks) return SteamKit.PanelFrame; // 2026-12-15 통일: 패널 · 창은 모두 같은 테두리
             seed = seed ?? "";
             if (!panelOf.TryGetValue(seed, out int idx))
             {
