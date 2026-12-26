@@ -910,9 +910,6 @@ namespace SteamPunkCard.Battle.View
                 var scroll = MenuKit.Scroll("CurrentText", left, new Vector2(36, 96), new Vector2(pw - 60, ph - 510), out var body);
                 MenuKit.FinishScroll(scroll, MenuKit.Block(body, MenuKit.CardText(cur), MenuKit.Body, MenuKit.Text, 0, 0, pw - 84) + 10);
             }
-            var basic = ch.Card(ch.BasicCardId);
-            if (basic != null)
-                MenuKit.Label(left, $"기본 카드 {basic.Name} {basic.Copies}장은 언제나 들고 가요", MenuKit.Caption, MenuKit.Text3, new Vector2(36, 52), new Vector2(pw - 60, 24));
 
             // 가운데: 갈아 끼울 카드들 (설명 없이)
             MenuKit.Label(root, "갈아 끼울 카드", MenuKit.Headline, MenuKit.Text, new Vector2(660, 892), new Vector2(600, 34), TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -999,9 +996,6 @@ namespace SteamPunkCard.Battle.View
                 MenuKit.CardTile(root, cur, new Vector2(curX, cardTop - size.y / 2f), scale, picked == null, picked == null ? (System.Action)null : () => { swapPick = null; Rebuild(); });
                 noteTop = cardTop - size.y - 22f;
             }
-            var basic = ch.Card(ch.BasicCardId);
-            if (basic != null)
-                MenuKit.Label(root, $"기본 카드 {basic.Name} {basic.Copies}장은 언제나 들고 가요", cap, MenuKit.Text3, new Vector2(curX, noteTop), new Vector2(curW, 120), TextAnchor.UpperCenter, FontStyle.Normal, new Vector2(0.5f, 1f));
 
             // 가운데: 갈아 끼울 카드들 (설명 없이)
             float viewX = L + curW + 30f, viewW = leftW - curW - 30f, viewBot = bot;

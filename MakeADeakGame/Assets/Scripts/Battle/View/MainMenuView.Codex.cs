@@ -186,7 +186,7 @@ namespace SteamPunkCard.Battle.View
             y += MenuKit.Block(body, ch.PassiveName, headF, MenuKit.Text, 4, y, textW, FontStyle.Bold) + 8;
             y += MenuKit.Block(body, ch.PassiveDesc, bodyF, MenuKit.Text, 4, y, textW) + 8;
             if (ch.Id == CardLibrary.Beast)
-                y += MenuKit.Block(body, $"접목 최고 기록 {GraftRecord.Best} · 새 여정은 접목 0에서 시작", capF, MenuKit.Text2, 4, y, textW) + 8;
+                y += MenuKit.Block(body, $"접목 최고 기록 {GraftRecord.Best}", capF, MenuKit.Text2, 4, y, textW) + 8;
 
             if (ch.LeaderCard != null)
             {
@@ -272,7 +272,7 @@ namespace SteamPunkCard.Battle.View
             if (sel.IsDerivative) tag = $"<color={MenuKit.Text2Hex}>카드 효과로 만들어지는 카드 · 전투가 끝나면 사라져요</color>";
             else if (sel.Id == ch.BasicCardId) tag = $"<color={MenuKit.AccentHex}>기본 카드 · 처음부터 {sel.Copies}장을 들고 시작</color>";
             else if (sel.IsLeaderCard) tag = $"<color={MenuKit.AccentHex}>리더가 되면 리더 스킬 (코스트 없음)</color>";
-            else tag = prototype ? null : $"<color={MenuKit.Text2Hex}>시작 카드 후보 · 나머지는 여정 중 발현으로 모아요</color>";
+            else tag = prototype ? null : $"<color={MenuKit.Text2Hex}>시작 카드 후보</color>";
             var text = MenuKit.Scroll("CardText", panel, new Vector2(36, 30), new Vector2(pw - 60, ph - 60), out var tbody);
             MenuKit.FinishScroll(text, MenuKit.Block(tbody, MenuKit.CardText(sel, tag), UIKit.FontSize(MenuKit.Body, pw >= 760f ? TS.Subhead : TS.Footnote), MenuKit.Text, 0, 0, pw - 84) + 10);
         }

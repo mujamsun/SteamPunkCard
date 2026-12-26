@@ -228,8 +228,6 @@ namespace SteamPunkCard.Battle.View
             else if (b.IsPendingEpiphany(def)) notes.Add("<color=#FFE08A>★ 이번 전투에서 쓰거나 능력으로 버리면 강화돼요</color>");
             if (divine != DivineKind.None) notes.Add($"<color=#FF8CF0>초강화됨 · {BattleView.DivineName(divine)}</color>");
             else if (epi) notes.Add("<color=#FFE08A>이번 여정에서 강화됨</color>");
-            else if (!b.Run.IsPrototype && def.CanEpiphany && !leaderSkill && b.Run.OwnedCount(def) < def.Copies)
-                notes.Add($"<color={MenuKit.Text3Hex}>여정 덱에 {def.Copies}장을 다 모아야 강화돼요</color>");
             foreach (var n in notes) s.Append($"\n<size={capF}>{n}</size>");
 
             s.Append("\n\n").Append(epi && def.DescEpiphany != null ? def.DescEpiphany : def.Desc);

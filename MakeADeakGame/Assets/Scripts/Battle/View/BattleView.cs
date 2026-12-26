@@ -1402,12 +1402,12 @@ namespace SteamPunkCard.Battle.View
                 sb.AppendLine($"<color=#7FE3F0>★ 발현: 이번 전투에 이 카드를 사용하면 [{flashReward.Name}] 1장을 얻음 " +
                               $"(지금 {Battle.Run.OwnedCount(flashReward)}/{flashReward.Copies}장 · 바로 손으로 · 여정 덱에 남음)</color>");
             if (!Battle.Run.IsPrototype && def.CanEpiphany && !Battle.Run.IsComplete(def))
-                sb.AppendLine($"<size={tipS}><color=#A79988>여정 덱 {Battle.Run.OwnedCount(def)}/{def.Copies}장 · 다 모아야 강화를 받을 수 있어요</color></size>");
+                sb.AppendLine($"<size={tipS}><color=#A79988>여정 덱 {Battle.Run.OwnedCount(def)}/{def.Copies}장</color></size>");
             if (!Battle.OwnerAlive(c)) sb.AppendLine("<color=#FF6B6B>주인이 전투 불능이라 사용할 수 없음</color>");
             if (userPaused)
             {
                 int pos = Battle.Hand.IndexOf(c) + 1;
-                sb.AppendLine($"<size={tipS}><color=#A79988>일시정지 중 · 손패 {pos}/{Battle.Hand.Count}번째 · {(touch ? "좌우로 끌어서 순서 변경" : "좌우로 끌거나 클릭 후 ←/→로 순서 변경")}</color></size>");
+                sb.AppendLine($"<size={tipS}><color=#A79988>일시정지 중 · 손패 {pos}/{Battle.Hand.Count}번째</color></size>");
             }
             tooltipBody.text = sb.ToString();
 
@@ -1482,8 +1482,8 @@ namespace SteamPunkCard.Battle.View
                 ? $"리사이클 {b.RecycleProgress}/{b.RecycleNeed} · +{b.RecycleBonus}"
                 : ""; // 나유시우스가 없으면 리사이클 횟수는 쓸 데가 없어서 적지 않음 (2026-12-13)
             handInfoText.text = touch ? "" // 터치: 화면을 비움 (명부 아래에 있음)
-                : drawStopped ? $"<color=#FFA040>손패 {b.Hand.Count} / {b.HandLimit} · 한도에 닿아 자연 드로우 정지</color> (카드 효과 드로우는 초과 가능)"
-                : $"손패 {b.Hand.Count} / {b.HandLimit} (자연 드로우 한도 · 카드 효과 드로우는 초과 가능)";
+                : drawStopped ? $"<color=#FFA040>손패 {b.Hand.Count} / {b.HandLimit} · 한도에 닿아 자연 드로우 정지</color>"
+                : $"손패 {b.Hand.Count} / {b.HandLimit}"; // 괄호 안내 제거 (2026-12-08 브랜치, 12-26 병합)
 
             // 버리기: 쓸 수 있으면 청록, 쿨다운이면 어둡게 + 남은 초
             discardCountText.text = b.Discard.Count.ToString();
@@ -2843,7 +2843,6 @@ namespace SteamPunkCard.Battle.View
             string subText = def.ForcedDivine != DivineKind.None
                 ? "이 카드는 초강화 선택지가 하나뿐이에요. 같은 카드는 전부 같은 효과를 공유해요."
                 : "하나를 고르세요. 같은 카드는 전부 같은 효과를 공유해요.";
-            if (autoOn) subText += "\n<color=#7CFF9B>오토 진행 중이지만 초강화는 직접 골라요. 고르면 오토가 이어서 진행돼요.</color>";
             var sub = UIKit.Label("Sub", panel, subText, Mf(18), new Color(1, 1, 1, 0.7f));
             UIKit.Place(sub.rectTransform, new Vector2(590, 424), new Vector2(1140, 52));
 
@@ -3269,41 +3268,38 @@ namespace SteamPunkCard.Battle.View
             var reward = MenuKit.Panel(panel, new Vector2(40, H - 416), new Vector2(W - 80, 150), MenuKit.Surface2);
             MenuKit.Label(reward, win ? "전투 보상" : "결과", Mf(MenuKit.Caption), MenuKit.Text2, new Vector2(28, 122), new Vector2(400, 22));
             string gain;
-            if (!win) gain = $"<color={MenuKit.Text2Hex}>보상 없음" + (challenge != null ? " · 스테이지는 몇 번이든 다시 도전할 수 있어요" : story != null ? " · 이 장은 몇 번이든 다시 도전할 수 있어요" : journey ? " · 여정이 여기서 끝났어요" : "") + "</color>";
+            if (!win) gain = $"<color={MenuKit.Text2Hex}>보상 없음" + (journey && challenge == null && story == null ? " · 여정이 여기서 끝났어요" : "") + "</color>";
             else if (story != null) // 2026-12-02: 보상은 없고 다음 장이 열림. 종장(아멜칸토)을 이기면 여정과 똑같이 나유시우스 합류
             {
                 var nextChapter = story.Chapter + 1 < Story.Chapters.Length ? Story.Chapters[story.Chapter + 1] : null;
                 gain = $"<size=28><b><color={MenuKit.AccentHex}>{chapter.Label} {chapter.Title}{(storyFirstClear ? " · 첫 클리어" : "")}</color></b></size>";
                 if (finalBattle && nayuJoinedNow) gain += $"     <size=28><b><color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(0x6C5BD9))}>나유시우스 합류!</color></b></size>";
-                gain += "\n" + (nextChapter != null ? $"다음 장 · <b>{nextChapter.Label} {nextChapter.Title}</b>{(storyFirstClear ? " 열림" : "")}" : "스토리의 모든 장을 마쳤어요") +
-                        $"\n<color={MenuKit.Text2Hex}>[이야기 이어 보기]로 전투 뒤의 대화를 봐요</color>";
+                gain += "\n" + (nextChapter != null ? $"다음 장 · <b>{nextChapter.Label} {nextChapter.Title}</b>{(storyFirstClear ? " 열림" : "")}" : "스토리의 모든 장을 마쳤어요");
             }
             else if (map != null)
             {
                 gain = $"<size=28><b><color={MenuKit.AccentHex}>톱니 +{run.LastCogsGained}</color></b></size>";
                 if (finalWin) gain += nayuJoinedNow
-                    ? $"     <size=28><b><color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(0x6C5BD9))}>나유시우스 합류!</color></b></size>\n<color={MenuKit.Text2Hex}>이제 파티 화면에서 나유시우스를 넣을 수 있어요</color>"
+                    ? $"     <size=28><b><color=#{ColorUtility.ToHtmlStringRGB(UIKit.Hex(0x6C5BD9))}>나유시우스 합류!</color></b></size>"
                     : $"\n<color={MenuKit.Text2Hex}>나유시우스는 이미 합류해 있어요</color>";
                 if (run.PendingLoot != null)
                     gain += $"     <size=28><b>{run.PendingLoot.Name}</b></size>  <size={Mf(MenuKit.Caption)}><color={MenuKit.Text2Hex}>장비</color></size>\n<color={MenuKit.Text2Hex}>{run.PendingLoot.Desc}</color>";
             }
-            else if (!journey) gain = $"<color={MenuKit.Text2Hex}>체력과 강화는 다음 전투로 이어져요</color>";
+            else if (!journey) gain = "";
             else if (challenge != null) // 2026-12-01: 스테이지 13개. 보상은 없고 깬 기록만 남음
             {
                 float best = ChallengeStore.BestSeconds(challenge.Stage);
                 string record = challengeFirstClear ? "첫 클리어" : best > 0f ? $"가장 빠른 기록 {(int)best / 60:00}:{(int)best % 60:00}" : "클리어";
                 gain = $"<size=28><b><color={MenuKit.AccentHex}>{Battle.Encounter.Name} · {record}</color></b></size>\n" +
                        (challenge.IsLastStage ? $"스테이지 {ChallengeRun.StageCount}개를 모두 깼어요"
-                           : $"다음 스테이지 · <b>{challenge.Stage + 2}/{ChallengeRun.StageCount} {Encounters.Challenge(challenge.Stage + 1).Name}</b>{(challengeFirstClear ? " 열림" : "")}") +
-                       $"\n<color={MenuKit.Text2Hex}>세이브 데이터는 그대로예요 · 도전은 보상이 없어요 (영혼석은 여정 30층을 모두 돌파해야 생겨요)</color>";
+                           : $"다음 스테이지 · <b>{challenge.Stage + 2}/{ChallengeRun.StageCount} {Encounters.Challenge(challenge.Stage + 1).Name}</b>{(challengeFirstClear ? " 열림" : "")}");
             }
             else gain = cleared ? "여정을 끝까지 마쳤어요" : $"다음 상대 · <b>{Encounters.ForJourney(run.BattlesWon + 1).Name}</b>";
             MenuKit.Label(reward, gain, MenuKit.Body, MenuKit.Text, new Vector2(28, 100), new Vector2(W - 80 - 56, 90), TextAnchor.UpperLeft, FontStyle.Normal, new Vector2(0, 1)).lineSpacing = 1.2f;
 
             // 다음에 할 일 한 줄
             string hint = "";
-            if (challenge != null) hint = win ? "" : $"<color={MenuKit.Text2Hex}>다시 도전하면 같은 파티로 처음부터 싸워요 (체력은 이어지지 않아요)</color>"; // 도전은 스테이지마다 파티를 새로 만듦
-            else if (story != null) hint = win ? "" : $"<color={MenuKit.Text2Hex}>다시 도전하면 같은 덱으로 처음부터 싸워요 (전투 앞 대화는 다시 나오지 않아요)</color>";
+            if (challenge != null || story != null) hint = ""; // 재도전 안내 문구 제거 (2026-12-08)
             else if (win && run.NeedsNewLeader) hint = $"<color={MenuKit.WarnHex}>리더 {run.Leader.Name}이(가) 쓰러졌어요 · 다음으로 가기 전에 새 리더를 골라요</color>";
             else if (actDone) hint = $"<color={MenuKit.AccentHex}>{map.Act + 1}막으로 가면 참전 중인 전투원 체력 {RunState.ActHealPct * 100:0}% 회복 · 2막 보스는 {Encounters.CpuName}</color>";
             else if (canFinal) hint = $"<color={MenuKit.AccentHex}>최종 보스 · {Encounters.FinalBossName}에게 도전할 수 있어요 · 이기면 나유시우스 합류</color>";

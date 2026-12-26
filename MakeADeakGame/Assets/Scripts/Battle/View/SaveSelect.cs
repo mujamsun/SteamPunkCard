@@ -40,7 +40,7 @@ namespace SteamPunkCard.Battle.View
                 int stones = picked.Count(p => !p);
                 string stoneLine = stonesAllowed
                     ? $"30층을 모두 돌파했어요! 고르지 않은 전투원은 1명당 <color={MenuKit.AccentHex}>영혼석 1개</color>가 돼요 (지금 {stones}개)."
-                    : $"고르지 않은 전투원은 기록 없이 사라져요. <color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요.</color>";
+                    : $"고르지 않은 전투원은 기록 없이 사라져요.";
                 string prof = ProficiencyStore.GainLine(run.ProficiencyGains); // 숙련도 (2026-12-09)
                 if (prof.Length > 0) stoneLine += $"\n<color={MenuKit.AccentHex}>{prof}</color>";
 

@@ -100,8 +100,8 @@ namespace SteamPunkCard.Battle.View
             int bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote);
             y += MenuKit.Block(panel, $"영혼석 <color={MenuKit.AccentHex}><b>{cost}개</b></color>로 {ch.Name}{Josa(ch.Name, "을", "를")} 해금할까요?", UIKit.FontSize(MenuKit.Headline, TS.Subhead), MenuKit.Text, tx, y, tw) + 18;
             y += MenuKit.Block(panel, $"가진 영혼석 {stones}개 → {stones - cost}개", bodyF, MenuKit.Text2, tx, y, tw) + 8;
-            y += MenuKit.Block(panel, $"다음 해금 비용 {SoulUnlock.CostAfter(soulBook.unlockPurchases + 1)}개 (해금할 때마다 1개씩 늘어나요)", bodyF, MenuKit.Text2, tx, y, tw) + 16;
-            MenuKit.Block(panel, "해금하면 파티 편성에서 바로 넣을 수 있어요. 해금은 되돌릴 수 없어요.", UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text3, tx, y, tw);
+            y += MenuKit.Block(panel, $"다음 해금 비용 {SoulUnlock.CostAfter(soulBook.unlockPurchases + 1)}개", bodyF, MenuKit.Text2, tx, y, tw) + 16;
+            MenuKit.Block(panel, "해금은 되돌릴 수 없어요.", UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text3, tx, y, tw);
             MenuKit.IconButton(panel, Glyph.Check, "해금하기", MenuKit.Kind.Primary, new Vector2(w - 40, 40 + bh / 2), new Vector2(touch ? 340 : 300, bh), () => BuyUnlock(charId), new Vector2(1, 0.5f), UIKit.FontSize(24, TS.Subhead)).name = "UnlockConfirm";
             MenuKit.Button(panel, "취소", MenuKit.Kind.Secondary, new Vector2(w - 40 - (touch ? 340 : 300) - 16, 40 + bh / 2), new Vector2(touch ? 220 : 180, bh), CloseSheet, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Subhead));
         }

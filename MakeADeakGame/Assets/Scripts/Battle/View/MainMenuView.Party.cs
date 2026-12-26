@@ -32,9 +32,6 @@ namespace SteamPunkCard.Battle.View
             float L = EdgeL, R = EdgeR, bot = Bot;
             MenuKit.NavBar(w, "파티 편성", Back, L);
             var p = Sel;
-            if (renaming)
-                MenuKit.Label(w, touchEntry != null ? "화면 키보드로 입력하고 [완료] 또는 [확정]" : "글자를 입력하세요 · Enter 확정 · Esc 취소", MenuKit.Caption, MenuKit.Text2,
-                    new Vector2(R, MenuKit.NavY), new Vector2(560, 24), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
 
             const float cw = 460f, top = 940f, gap = 12f;
             float cx = R - cw, lw = cx - 24f - L;
@@ -307,8 +304,6 @@ namespace SteamPunkCard.Battle.View
             if (renaming)
             {
                 MenuKit.Button(w, "확정", MenuKit.Kind.Secondary, new Vector2(R, MenuKit.NavY), new Vector2(200, barH), () => { StopRename(true); Rebuild(); }, new Vector2(1, 0.5f), foot);
-                MenuKit.Label(w, touchEntry != null ? "화면 키보드로 입력하고 [완료] 또는 [확정]" : "글자를 입력하세요 · Enter 확정 · Esc 취소", cap, MenuKit.Text2,
-                    new Vector2(R - 200 - 16, MenuKit.NavY), new Vector2(720, 40), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
             }
             else
             {

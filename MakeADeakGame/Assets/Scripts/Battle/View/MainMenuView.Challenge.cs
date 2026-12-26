@@ -109,7 +109,7 @@ namespace SteamPunkCard.Battle.View
                 capF, MenuKit.Text3, new Vector2(40, touch ? 36 + sh + 12 + ruleH / 2 : 36 + sh + 26), new Vector2(pw - 80, ruleH));
             bool unlocked = ChallengeStore.IsUnlocked(challengeStage);
             string why = team.Count == 0 ? "도전 파티를 먼저 골라 주세요" : !unlocked ? $"스테이지 {challengeStage}을(를) 먼저 깨면 열려요"
-                : ChallengeStore.IsCleared(challengeStage) ? "이미 깬 스테이지예요 · 다시 도전할 수 있어요" : "";
+                : ChallengeStore.IsCleared(challengeStage) ? "이미 깬 스테이지예요" : "";
             // 터치: 이유 글은 버튼 왼쪽 칸에서 두 줄까지 (36)
             float startW = touch ? Mathf.Clamp(pw * 0.36f, 400f, 640f) : 340f;
             TouchType.Sans(MenuKit.Label(panel, why, bodyF, team.Count == 0 || !unlocked ? MenuKit.Warn : MenuKit.Text2, new Vector2(pw - 40 - startW - 20, 36 + sh / 2),
@@ -147,7 +147,7 @@ namespace SteamPunkCard.Battle.View
 
             // 위: 지금 파티 · [비우기]
             float lineY = h - (touch ? 150f : 118f), clearW = touch ? 260f : 160f, clearH = touch ? 98f : 48f;
-            string team = challengePick.Count == 0 ? $"<color={MenuKit.Text3Hex}>아래에서 세이브를 눌러 넣어요 · 최대 {PartyBook.PartySize}개 · 전투원마다 1개 · 처음 고른 세이브가 리더</color>"
+            string team = challengePick.Count == 0 ? "" // 안내 문구 제거 (2026-12-08 브랜치, 12-26 병합)
                 : string.Join("   ", challengePick.Select((i, k) => (k == 0 ? $"<color={MenuKit.AccentHex}>★</color>" : "") + (CardLibrary.Character(saves[i].charId)?.Name ?? saves[i].charId)));
             MenuKit.Fit(TouchType.Sans(MenuKit.Label(panel, $"<b>도전 파티 {challengePick.Count}/{PartyBook.PartySize}</b>   {team}", bodyF, MenuKit.Text,
                 new Vector2(40, lineY), new Vector2(w - 80 - clearW - 20, touch ? 90 : 34))), capF);
@@ -170,7 +170,7 @@ namespace SteamPunkCard.Battle.View
             float listBot = 30f + doneH + 20f, listTop = lineY - (touch ? 60f : 30f);
             if (saves.Count == 0)
             {
-                MenuKit.Label(panel, "세이브 데이터가 아직 없어요.\n여정이 끝날 때 남길 전투원으로 고르면 기록되고, 여기서 도전 파티로 고를 수 있어요.", bodyF, MenuKit.Text2,
+                MenuKit.Label(panel, "세이브 데이터가 아직 없어요.", bodyF, MenuKit.Text2,
                     new Vector2(w / 2, (listBot + listTop) / 2), new Vector2(w - 120, touch ? 200 : 100), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                 return;
             }

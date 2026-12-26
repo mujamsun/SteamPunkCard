@@ -382,7 +382,7 @@ namespace SteamPunkCard.Battle.View
                     cards += n;
                     cost += n * d.Cost;
                 }
-            return $"덱 {cards}장 · 평균 코스트 {(cards > 0 ? cost / cards : 0f):0.0} · 파티 효과 장비는 착용자가 전투에서 쓰러지면 끊겨요";
+            return $"덱 {cards}장 · 평균 코스트 {(cards > 0 ? cost / cards : 0f):0.0}";
         }
 
         /// <summary>
@@ -1769,7 +1769,7 @@ namespace SteamPunkCard.Battle.View
             stat.resizeTextMinSize = t ? UIKit.MinFont + 1 : 15;
             stat.resizeTextMaxSize = statF;
             var hint = UIKit.Label("Hint", panel,
-                "빈 칸을 누르면 장착해요. 이미 낀 장비를 누르면 그 장비와 교체하고, 빼낸 장비는 추출돼요.\n파티 효과는 착용자가 전투에서 쓰러지면 끊겨요.",
+                "", // 안내 문구 제거 (2026-12-08) · 교체 미리보기만 이 자리에 뜸
                 capF, SteamKit.Ink3, TextAnchor.UpperLeft);
             float hintTop = H - topH - cardH - (t ? 14f : 16f), extractH = t ? 112f : 60f;
             UIKit.Place(hint.rectTransform, new Vector2(40, hintTop), new Vector2(leftW, t ? hintTop - 40f - extractH - 12f : 136f), new Vector2(0, 1));

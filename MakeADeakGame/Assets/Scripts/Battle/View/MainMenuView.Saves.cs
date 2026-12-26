@@ -105,8 +105,7 @@ namespace SteamPunkCard.Battle.View
             if (saves.Count == 0)
             {
                 var empty = MenuKit.Panel(root, new Vector2(L, bot), new Vector2(R - L, viewH), null, "세이브 내용");
-                MenuKit.Label(empty, "세이브 데이터가 아직 없어요.\n여정이 끝날 때 남길 전투원으로 고르면 여기에 기록돼요.\n" +
-                    $"<color={MenuKit.Text3Hex}>영혼석은 30층을 모두 돌파한 여정에서만 생겨요 (남기지 않은 전투원 1명당 1개).</color>",
+                MenuKit.Label(empty, "세이브 데이터가 아직 없어요.",
                     bodyF, MenuKit.Text2, new Vector2((R - L) / 2, viewH / 2), new Vector2(R - L - 120, touch ? 260 : 120), TextAnchor.MiddleCenter, FontStyle.Normal, new Vector2(0.5f, 0.5f));
                 return;
             }

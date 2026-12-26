@@ -98,7 +98,7 @@ namespace SteamPunkCard.Battle.View
             if (shown >= full.Length) ShowHint(true);
         }
 
-        void ShowHint(bool done) => hintText.text = done ? (index >= lines.Length - 1 ? MobileUI.Pick("클릭 · Space  ▶ 끝", "화면을 눌러서  ▶ 끝") : MobileUI.Pick("클릭 · Space  ▼", "화면을 눌러서  ▼")) : "";
+        void ShowHint(bool done) => hintText.text = done ? (index >= lines.Length - 1 ? "▶" : "▼") : "";
 
         /// <summary>글자가 나오는 중이면 다 보여 주고, 다 나왔으면 다음 줄</summary>
         public void Advance()
