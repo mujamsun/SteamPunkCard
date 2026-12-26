@@ -11,7 +11,6 @@ namespace SteamPunkCard.Battle.View
     {
         public Unit Unit;
         public Vector2 HomePos;
-        float hudShift; // 적 이름표 묶음을 화면 안쪽으로 당긴 폭
         public float BodySize;
         /// <summary>그려진 몸의 맨 위 높이 (이 칸의 아래에서부터). SD는 머리 장식 끝, 토큰은 BodySize. 이름은 이 위에 뜸</summary>
         public float ArtTop { get; private set; }
@@ -184,19 +183,87 @@ namespace SteamPunkCard.Battle.View
         /// <summary>행동 게이지가 이 시간(초) 안에 차면 공격 예고를 띄움</summary>
         const float WarnSeconds = 2.5f;
 
+        // 터치 (2026-12-13): 이름표 묶음은 몸이 아니라 따로 둔 층(BattleView.EnemyHudLayer)에 있고, 자리는 BattleView.LayoutEnemyHuds가 서로 겹치지 않게 정해 줌.
+        // 몸에 매달려 있지 않아서 흔들리거나 둥실거려도 이름표는 가만히 있고, 다른 적의 몸에 가려지지도 않음
+        bool hudFree, traitFolded;
+        Vector2 hudSpot;         // 가운데 x · 아래 y (무대 좌표)
+        float hudTopMax = 9999f, hudRoom = 9999f;
+        /// <summary>딱지가 한 줄일 때의 묶음 높이. 딱지가 한 줄 늘 때마다 HudLine만큼 높아짐</summary>
+        public float HudHeight { get; private set; }
+        const float HudLine = 41f;
+        /// <summary>묶음의 폭: 꼭 필요한 폭 · 공격 예고를 줄이지 않고 다 적을 때의 폭</summary>
+        public float HudNarrow { get; private set; }
+        public float HudWide { get; private set; }
+        /// <summary>몸의 맨 위 높이 (무대 좌표)</summary>
+        public float HeadY => HomePos.y - BodySize / 2f + ArtTop;
+
+        /// <summary>적이 이만큼이면 긴 특성 글을 짧은 딱지로 접음 (터치). 적을 누르면 전체 설명 (BattleView.ShowEnemyInfo)</summary>
+        public const int FoldTraitAt = 4;
+
+        /// <summary>터치: 그림의 키 (몸 크기의 몇 배, 띄우는 높이 포함). BattleView가 세우기 전에 머리 높이를 가늠할 때 씀</summary>
+        public static float HeadPerSize(Unit u)
+        {
+            if (EnemyArt.Of(u) == null) return 1f;
+            var f = EnemyArt.FitOf(u);
+            return f.Lift + f.Height;
+        }
+
+        /// <summary>터치: 특성 글을 펼친 이름표 묶음의 높이 어림 (딱지 두 줄)</summary>
+        public static float HudHeightGuess(Unit u) =>
+            196f + (u.Gimmick != Gimmick.None ? Mathf.Ceil(UIKit.TextWidth(Encounters.GimmickDesc(u.Gimmick), UIKit.MinFont) / 270f) * UIKit.MinFont * 1.2f : 0f);
+
+        /// <summary>터치: 이름표 묶음의 자리. x = 가운데, baseY = 아래 끝(보통 머리 바로 위), topMax = 넘지 않을 위 끝, room = 쓸 수 있는 폭 (모두 무대 좌표)</summary>
+        public void SetHudSpot(float x, float baseY, float topMax, float room)
+        {
+            hudSpot = new Vector2(x, baseY);
+            hudTopMax = topMax;
+            hudRoom = room;
+            warnShown = null;
+        }
+
+        /// <summary>기믹 적의 특성을 딱지 하나로 줄인 이름 (전체 설명은 Encounters.GimmickDesc)</summary>
+        static string GimmickShort(Gimmick g)
+        {
+            switch (g)
+            {
+                case Gimmick.Shredder: return "손패 버림";
+                case Gimmick.Brander: return "녹슨 낙인";
+                case Gimmick.Junk: return "고철 더미";
+                case Gimmick.Drain: return "코스트 뺏기";
+                case Gimmick.Seal: return "색 봉인";
+                case Gimmick.Watcher: return "카드 감시";
+                case Gimmick.Leak: return "코스트 누출";
+                default: return "";
+            }
+        }
+        string TraitChip => GimmickShort(Unit.Gimmick) + " ?";
+
+        void OnDestroy() { if (hudFree && hud != null) Destroy(hud.gameObject); }
+
         void BuildEnemyHud(float top, bool touchUi)
         {
             float s = BodySize, k = touchUi ? 1.25f : 1f;
+            hudFree = touchUi && owner.EnemyHudLayer != null;
+            traitFolded = touchUi && Unit.Gimmick != Gimmick.None && owner.Battle.Enemies.Count >= FoldTraitAt;
             // 2026-12-13 (HIG 최소 11pt): 터치는 이름 · 체력 숫자 · 딱지 · 공격 예고 전부 30. 그만큼 막대 폭도 넓힘 (이름 + 체력 숫자가 한 줄에 들어가게)
             int chipFont = touchUi ? UIKit.MinFont : 12, nameFont = touchUi ? UIKit.MinFont : 16, warnFont = touchUi ? UIKit.MinFont : 14;
             float barW = Mathf.Max(touchUi ? 260f : 156f, s * 1.05f);
             // 이름 · 체력 숫자의 실제 폭을 재서 막대 폭을 정함 (2026-12-13: 어림한 폭이 좁아서 "코스트 흡수기"가 "코스트"로, "훈련용 증기 골렘"이 "훈련용 증기"로 잘렸음)
             float numTouch = UIKit.TextWidth(Unit.MaxHp.ToString(), nameFont, FontStyle.Bold) + 12f;
             if (touchUi) barW = Mathf.Max(barW, UIKit.TextWidth(Unit.Name, nameFont, FontStyle.Bold) + 4f + numTouch);
-            // 터치 (2026-12-13): 화면 오른쪽 끝의 적은 이름표 묶음을 안쪽으로 당김 (체력 숫자가 화면 밖으로 나가지 않게)
-            hudShift = touchUi ? Mathf.Max(0f, HomePos.x + barW / 2f - (MobileUI.SafeR - 8f)) : 0f;
-            hud = UIKit.Rect("Hud", transform);
-            UIKit.Place(hud, new Vector2(s / 2 - hudShift, top), new Vector2(barW, 0f), new Vector2(0.5f, 0f));
+            if (touchUi) // 약점 · 내성 · 접은 특성 딱지가 되도록 한 줄에 들어가게
+            {
+                float first = 0f;
+                void Add(string t) => first += (first > 0f ? 4f : 0f) + UIKit.TextWidth(t, chipFont, FontStyle.Bold) + chipFont * 0.55f + 1f;
+                if (Unit.WeakType != DamageType.None) Add("약 " + DamageTypeName(Unit.WeakType));
+                if (Unit.ResistType != DamageType.None) Add("내 " + DamageTypeName(Unit.ResistType));
+                if (traitFolded) Add(TraitChip);
+                barW = Mathf.Max(barW, Mathf.Min(300f, first));
+            }
+            hud = UIKit.Rect("Hud", hudFree ? (Transform)owner.EnemyHudLayer : transform);
+            UIKit.Place(hud, new Vector2(s / 2, top), new Vector2(barW, 0f), new Vector2(0.5f, 0f));
+            hudSpot = new Vector2(HomePos.x, HomePos.y - s / 2f + top);
+            HudNarrow = barW;
             hudBaseY = top;
 
             float y = 6f;
@@ -217,6 +284,8 @@ namespace SteamPunkCard.Battle.View
             y += hh + 4f;
 
             float rowH = nameFont + 6f;
+            if (hudFree) // 이름표가 다른 적의 몸 위에 있을 수 있어서, 이름 · 체력 뒤를 옅게 어둡게
+                UIKit.Place(UIKit.Img("NamePlate", hud, null, new Color(SteamKit.Soot.r, SteamKit.Soot.g, SteamKit.Soot.b, 0.55f)).rectTransform, new Vector2(barW / 2f, y + rowH / 2f), new Vector2(barW, rowH));
             hpText = UIKit.Label("HpText", hud, "", nameFont, SteamKit.SignalHi, TextAnchor.MiddleRight, FontStyle.Bold);
             UIKit.Place(hpText.rectTransform, new Vector2(barW, y + rowH / 2f), new Vector2(barW, rowH), new Vector2(1f, 0.5f));
             hpText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -231,23 +300,17 @@ namespace SteamPunkCard.Battle.View
             y += rowH + 2f;
 
             // 2막 기믹 적: 무엇을 하는지 한두 줄 (길어서 딱지가 아니라 글자로)
-            if (Unit.Gimmick != Gimmick.None)
+            // 터치: 적이 4기 이상이면 딱지로 접고 (traitFolded), 2 ~ 3기면 묶음 폭에 맞춰 여러 줄로 전부 적음
+            if (Unit.Gimmick != Gimmick.None && !traitFolded)
             {
                 int traitFont = touchUi ? UIKit.MinFont : 12;
-                // 터치: 적이 4기 이상이면 옆 적의 설명과 겹치지 않게 좁혀서 세 줄까지
-                bool tight = touchUi && owner.Battle.Enemies.Count >= 4;
-                float tw = Mathf.Max(barW, tight ? 330f : touchUi ? 520f : 280f);
+                float tw = Mathf.Max(barW, touchUi ? (owner.Battle.Enemies.Count == 1 ? 520f : barW) : 280f);
                 var trait = UIKit.Label("Trait", hud, Encounters.GimmickDesc(Unit.Gimmick), traitFont, UIKit.Hex(0xD8B0FF), TextAnchor.LowerCenter);
                 UIKit.AddOutline(trait, new Color(0, 0, 0, 0.9f), 1f);
                 trait.rectTransform.sizeDelta = new Vector2(tw, 0f);
-                float th = Mathf.Min(trait.preferredHeight, traitFont * (tight ? 3.8f : 2.6f));
-                float tx = barW / 2f;
-                if (touchUi) // 터치: 긴 설명이 화면 오른쪽 끝에서 잘리지 않게 안쪽으로 당김 (2026-12-13)
-                {
-                    float half = Mathf.Min(tw, trait.preferredWidth) / 2f + 6f;
-                    tx -= Mathf.Max(0f, HomePos.x - hudShift + half - (MobileUI.SafeR - 8f));
-                }
-                UIKit.Place(trait.rectTransform, new Vector2(tx, y), new Vector2(tw, th), new Vector2(0.5f, 0f));
+                float th = touchUi ? trait.preferredHeight : Mathf.Min(trait.preferredHeight, traitFont * 2.6f);
+                UIKit.Place(trait.rectTransform, new Vector2(barW / 2f, y), new Vector2(tw, th), new Vector2(0.5f, 0f));
+                HudNarrow = tw;
                 y += th + 2f;
             }
 
@@ -266,6 +329,19 @@ namespace SteamPunkCard.Battle.View
             icon.rectTransform.anchoredPosition = new Vector2(5f, 0f);
             warnText.rectTransform.offsetMin = new Vector2(warnIcon + 2f, 0f);
             warn.gameObject.SetActive(false);
+            HudHeight = y + wh;
+            if (hudFree)
+            {
+                float longest = UIKit.TextWidth("곧 공격 · " + Unit.AttackName, warnFont, FontStyle.Bold);
+                if (Unit.AoeEvery > 0) longest = Mathf.Max(longest, UIKit.TextWidth("곧 공격 · " + Unit.AoeName, warnFont, FontStyle.Bold));
+                if (Unit.Rules != null) foreach (var m in Unit.Rules.Pattern) longest = Mathf.Max(longest, UIKit.TextWidth("곧 공격 · " + m.Name, warnFont, FontStyle.Bold));
+                HudWide = Mathf.Max(HudNarrow, longest + warnFont * 0.9f + warnIcon + 4f);
+                // 이름표를 눌러도 그 적을 누른 것과 같음 (이름표가 다른 적의 몸 위에 있을 때 엉뚱한 적이 눌리지 않게)
+                var tap = UIKit.Img("Tap", hud, null, new Color(0f, 0f, 0f, 0f));
+                UIKit.Place(tap.rectTransform, new Vector2(barW / 2f, 0f), new Vector2(barW, y), new Vector2(0.5f, 0f));
+                tap.raycastTarget = true;
+                tap.gameObject.AddComponent<EnemyHudTap>().View = this;
+            }
             y += wh + 6f;
             HudTop = top + y;
         }
@@ -416,11 +492,15 @@ namespace SteamPunkCard.Battle.View
                 chipList.Clear();
                 if (u.WeakType != DamageType.None) chipList.Add(ChipInfo.Solid("약 " + DamageTypeName(u.WeakType), UIKit.Hex(0x6BA3E6), UIKit.Hex(0x0E1520)));
                 if (u.ResistType != DamageType.None) chipList.Add(ChipInfo.Ghost("내 " + DamageTypeName(u.ResistType), SteamKit.Ink2));
+                if (traitFolded) chipList.Add(ChipInfo.Ghost(TraitChip, UIKit.Hex(0xD8B0FF)));
                 if (u.Cpu != null) chipList.Add(ChipInfo.Ghost($"피해 감소 {u.Cpu.Cut * 100f:0}%", UIKit.Hex(0x9FE0FF)));
                 foreach (var kv in u.Statuses) chipList.Add(ChipInfo.Solid($"{UIKit.StatusName(kv.Key)} {kv.Value:0}초", UIKit.StatusColor(kv.Key)));
                 if (u.AttackHalved) chipList.Add(ChipInfo.Solid("다음 공격 -50%", UIKit.Hex(0xC9A8FF))); // 콜스틴 방전 회로(보라)
                 chips.Set(alive ? chipList : null);
-                hud.anchoredPosition = new Vector2(BodySize / 2f - hudShift, hudBaseY + Mathf.Max(0, chips.Lines - 1) * chips.Pitch);
+                float more = Mathf.Max(0, chips.Lines - 1) * chips.Pitch;
+                if (hudFree) // 머리 바로 위. 위쪽 막대나 윗줄 이름표에 닿으면 그만큼 아래로 (자기 머리 위로 겹쳐 내려옴)
+                    hud.anchoredPosition = new Vector2(hudSpot.x, Mathf.Min(hudSpot.y, hudTopMax - HudHeight - more) + more) + enter;
+                else hud.anchoredPosition = new Vector2(BodySize / 2f, hudBaseY + more);
 
                 // 공격 예고: 게이지가 WarnSeconds 안에 참 (동결이면 멈춰 있으니 띄우지 않음)
                 float speed = u.Statuses.ContainsKey(Status.Freeze) ? 0f : u.Statuses.ContainsKey(Status.Shock) ? 0.7f : 1f;
@@ -429,15 +509,18 @@ namespace SteamPunkCard.Battle.View
                 if (warn.gameObject.activeSelf != soon) warn.gameObject.SetActive(soon);
                 if (soon)
                 {
-                    string label = "곧 공격 · " + NextMoveName(u);
+                    string move = NextMoveName(u), label = "곧 공격 · " + move;
                     if (label != warnShown)
                     {
                         warnShown = label;
                         warnText.text = label;
-                        float w = warnText.preferredWidth + warnText.fontSize * 0.9f + warnIcon + 2f;
+                        float pad = warnText.fontSize * 0.9f + warnIcon + 2f;
+                        // 터치: 옆 적과 나눠 쓰는 폭보다 길면 "곧 방패 밀치기" → "방패 밀치기" (붉은 바탕과 칼 그림은 그대로)
+                        if (hudFree && warnText.preferredWidth + pad > hudRoom) warnText.text = "곧 " + move;
+                        if (hudFree && warnText.preferredWidth + pad > hudRoom) warnText.text = move;
+                        float w = warnText.preferredWidth + pad;
                         warn.sizeDelta = new Vector2(w, warn.sizeDelta.y);
-                        float over = owner.Touch ? Mathf.Max(0f, HomePos.x - hudShift + w / 2f - (MobileUI.SafeR - 8f)) : 0f; // 공격 예고도 화면 안쪽으로
-                        warn.anchoredPosition = new Vector2((hud.sizeDelta.x - w) / 2f - over, warn.anchoredPosition.y);
+                        warn.anchoredPosition = new Vector2((hud.sizeDelta.x - w) / 2f, warn.anchoredPosition.y);
                     }
                 }
                 warnGlow.color = new Color(SteamKit.Signal.r, SteamKit.Signal.g, SteamKit.Signal.b, soon ? 0.35f + 0.25f * Mathf.Sin(Time.unscaledTime * 9f) : 0f);
@@ -481,7 +564,15 @@ namespace SteamPunkCard.Battle.View
         public void OnPointerClick(PointerEventData e)
         {
             if (Unit.IsEnemy && Unit.Alive) owner.Battle.Target = Unit;
+            if (traitFolded) owner.ShowEnemyInfo(Unit);
         }
+    }
+
+    /// <summary>터치: 몸과 따로 떠 있는 적 이름표를 누르면 그 적을 누른 것과 같게 (2026-12-13)</summary>
+    public class EnemyHudTap : MonoBehaviour, IPointerClickHandler
+    {
+        public UnitView View;
+        public void OnPointerClick(PointerEventData e) { if (View != null) View.OnPointerClick(e); }
     }
 
     /// <summary>딱지 하나: 색 바탕 + 어두운 글자 (Solid), 또는 어두운 바탕 + 가는 테두리 + 색 글자 (Ghost: 내성처럼 덜 중요한 것)</summary>

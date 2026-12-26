@@ -19,7 +19,7 @@ namespace SteamPunkCard.Battle.EditorTools
     ///     sizes    "1920x1080,2340x1080" (비우면 휴대폰 비율 4가지 + 태블릿)
     ///     only     화면 이름에 이 글이 들어간 묶음만 ("menu", "journey", "battle", "story", "modal", "tutorial". 비우면 전부)
     ///     insetPx  왼쪽 카메라 구멍 흉내 (MobileUI.EditorInset, 화면 픽셀)
-    /// 결과: Logs/ScreenTour/[폭x높이]/이름.png · report.txt, 끝나면 Logs/ScreenTour/done.txt.
+    /// 결과: Logs/ScreenTour/[폭x높이]/이름.png (PC 화면은 PC_[폭x높이]) · report.txt, 끝나면 Logs/ScreenTour/done.txt.
     /// Logs/ScreenTour.request 파일(한 줄: "sizes|only|touch|inset")로도 시작됨. 점검 중에 바뀐 저장 데이터는 끝나면 되돌림
     /// </summary>
     [InitializeOnLoad]
@@ -176,7 +176,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 PlayModeWindow.SetCustomRenderingResolution((uint)wh[0], (uint)wh[1], "ScreenTour " + s);
                 CloseAll();
                 yield return 0.5f;
-                dir = OutDir + "/" + s;
+                dir = OutDir + (MobileUI.Active ? "/" : "/PC_") + s; // PC 촬영이 모바일 사진을 덮어쓰지 않게
                 Directory.CreateDirectory(dir);
                 report.Length = 0;
                 TextClipScan.Reset();
@@ -354,6 +354,198 @@ namespace SteamPunkCard.Battle.EditorTools
         }
 
         // ───────────────────────────── 전투 ─────────────────────────────
+        // ───────────────────────────── 적 머리 위 정보 겹침 계산 (2026-12-13) ─────────────────────────────
+        // 도전 13스테이지 · 스토리 · 여정(1 · 2막)의 웨이브 구성을 하나씩 전투로 열고, 네 가지 상황에서 적마다 머리 위에 그려진 것(글자는 실제 그려진 자리)의
+        // 사각형을 모아 서로 · 위쪽 막대 · 오토 스위치 · 규칙 아이콘과 겹치는 쌍을 셈. 결과는 report.txt와 overlap.txt
+        struct Box { public Rect R; public string Name; }
+
+        static IEnumerable<(string name, Encounter enc, int wave)> OverlapCases()
+        {
+            for (int s = 0; s < ChallengeRun.StageCount; s++)
+                for (int w = 0; w < 3; w++)
+                {
+                    var enc = Encounters.Challenge(s);
+                    if (w < enc.WaveCount) yield return ($"도전{s + 1}-{w + 1}", enc, w);
+                }
+            for (int c = 0; c < Story.Chapters.Length; c++)
+                for (int w = 0; w < Story.Chapters[c].BuildEncounter().WaveCount; w++)
+                    yield return ($"스토리{c + 1}-{w + 1}", Story.Chapters[c].BuildEncounter(), w);
+            var seen = new HashSet<string>(); // 여정: 적 구성이 같은 것은 한 번만
+            for (int act = 1; act <= 2; act++)
+                for (int seed = 1; seed <= 4; seed++)
+                {
+                    var map = JourneyMap.Generate(seed, act);
+                    foreach (var n in map.Nodes.Where(n => n.Kind == NodeKind.Battle || n.Kind == NodeKind.Elite || n.Kind == NodeKind.Boss))
+                        for (int w = 0; w < Encounters.ForNode(n).WaveCount; w++)
+                        {
+                            var enc = Encounters.ForNode(n);
+                            if (seen.Add(string.Join("/", enc.WaveUnits(w).Select(u => System.Text.RegularExpressions.Regex.Replace(u.Name, " [A-Z]$", "")).OrderBy(x => x)))) yield return ($"여정{act}막 {string.Join("·", enc.WaveUnits(w).Select(u => u.Name))}", enc, w);
+                        }
+                }
+        }
+
+        static IEnumerator OverlapCheck()
+        {
+            string[] states = { "기본", "예고+두 줄", "예고+세 줄", "일부 쓰러짐" };
+            var pairs = new int[4]; var bars = new int[4]; var bursts = new int[4]; var outside = new int[4]; var bad = new int[4];
+            var sb = new StringBuilder();
+            int cases = 0, crowded = 0;
+            string tapNote = "";
+            float far = 0f, down = 0f; string farAt = "", downAt = "";
+            var shots4 = new HashSet<string> { "도전9-3", "도전10-1", "도전11-3", "도전8-3", "도전12-3", "도전4-3", "스토리6-2", "스토리7-1", "스토리5-3" };
+            foreach (var (name, enc, wave) in OverlapCases())
+            {
+                CloseAll();
+                yield return 0.05f;
+                var run = MidRun(1);
+                run.FixedEncounter = new Encounter { Name = enc.Name, Kind = enc.Kind, Enemies = enc.WaveUnits(wave), TargetIndex = Encounters.FirstTarget(enc.WaveUnits(wave)) };
+                BattleView.StartRun(run);
+                yield return 0.25f;
+                var view = Object.FindFirstObjectByType<BattleView>();
+                var b = view.Battle;
+                double end = EditorApplication.timeSinceStartup + 6;
+                while (b.InWaveBreak && EditorApplication.timeSinceStartup < end) yield return null;
+                cases++;
+                if (b.Enemies.Count >= 4) crowded++;
+                for (int st = 0; st < 4; st++)
+                {
+                    if (st == 3)
+                    {
+                        if (b.Enemies.Count < 2) break;
+                        for (int i = 0; i < b.Enemies.Count; i += 2) b.DealDamage(b.Enemies[i], b.Enemies[i].Hp + b.Enemies[i].Shield + 99999, DamageType.None, null);
+                    }
+                    double until = EditorApplication.timeSinceStartup + (st == 0 ? 0.35 : 0.5);
+                    while (EditorApplication.timeSinceStartup < until)
+                    {
+                        foreach (var e in b.Enemies.Where(x => x.Alive))
+                        {
+                            if (st == 0) { e.Gauge = 0f; continue; }
+                            e.Gauge = e.GaugeMax - 1f; // 공격 예고가 모두 동시에
+                            e.Statuses[Status.Shock] = 9f; e.Statuses[Status.Corrode] = 9f;
+                            if (st == 2) { e.Statuses[Status.Crack] = 9f; e.AttackHalved = true; }
+                        }
+                        yield return null;
+                    }
+                    var found = MeasureOverlap(view, ref far, ref farAt, ref down, ref downAt, name);
+                    pairs[st] += found.pairs; bars[st] += found.bars; bursts[st] += found.bursts; outside[st] += found.outside;
+                    if (found.text.Length > 0) { bad[st]++; sb.AppendLine($"[겹침] {name} ({b.Enemies.Count}기) {states[st]}: {found.text}"); }
+                    if (st == 1 && name == "도전10-1") // 접은 특성: 적을 누르면 전체 설명
+                    {
+                        var folded = Object.FindObjectsByType<UnitView>(FindObjectsSortMode.InstanceID).First(v => v.Unit.Gimmick != Gimmick.None);
+                        // 실제로 누른 것처럼: 이름표 한가운데에서 맨 위에 걸리는 것을 찾아 클릭을 보냄
+                        var hudRt = (RectTransform)typeof(UnitView).GetField("hud", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(folded);
+                        var es = UnityEngine.EventSystems.EventSystem.current;
+                        var tap = new UnityEngine.EventSystems.PointerEventData(es) { position = hudRt.TransformPoint(new Vector3(0f, 90f, 0f)) };
+                        var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+                        es.RaycastAll(tap, hits);
+                        if (hits.Count > 0) UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, tap, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+                        yield return 0.15f;
+                        bool opened = Object.FindObjectsByType<Image>(FindObjectsSortMode.None).Any(x => x.name == "EnemyInfo");
+                        tapNote = $"  이름표 누르기: {folded.Unit.Name} → 대상 {(b.Target == folded.Unit ? "지정됨" : "[지정 안 됨]")} · 특성 설명 {(opened ? "열림" : "[안 열림] 맨 위 = " + (hits.Count > 0 ? hits[0].gameObject.name : "없음"))}";
+                        shots++; ScreenCapture.CaptureScreenshot($"{dir}/overlap_설명.png");
+                        var clip = TextClipScan.Scan();
+                        if (clip.Contains("EnemyInfo")) sb.AppendLine("[설명 창 글자] " + clip);
+                        yield return 0.2f;
+                        folded.OnPointerClick(null);
+                    }
+                    if (shots4.Contains(name)) { yield return 0f; foreach (var e in b.Enemies.Where(x => x.Alive && st > 0)) e.Gauge = e.GaugeMax - 1f; shots++; ScreenCapture.CaptureScreenshot($"{dir}/overlap_{name}_{st}.png"); yield return 0.15f; }
+                }
+            }
+            CloseAll();
+            yield return 0.1f;
+            var sum = new StringBuilder($"== battle_overlap\n  구성 {cases}개 (적 4기 이상 {crowded}개)\n");
+            for (int st = 0; st < 4; st++) sum.AppendLine($"  {states[st]}: 적끼리 겹친 쌍 {pairs[st]} · 위쪽 막대 · 오토 · 규칙 아이콘과 {bars[st]} · 즉시 피해 숫자와 {bursts[st]} · 화면 밖 {outside[st]} · 문제 있는 구성 {bad[st]}");
+            sum.AppendLine($"  이름표가 몸 가운데에서 가장 멀리: 옆으로 {far:0} ({farAt}) · 머리보다 아래로 {down:0} ({downAt})");
+            if (tapNote != "") sum.AppendLine(tapNote);
+            report.Append(sum);
+            File.WriteAllText(dir + "/overlap.txt", sum.ToString() + sb);
+        }
+
+        static (int pairs, int bars, int bursts, int outside, string text) MeasureOverlap(BattleView view, ref float far, ref string farAt, ref float down, ref string downAt, string at)
+        {
+            const System.Reflection.BindingFlags priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            Canvas.ForceUpdateCanvases();
+            var canvas = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).First(c => c.name == "BattleCanvas");
+            float k = 1f / canvas.scaleFactor;
+            var text = new StringBuilder();
+            var all = new List<(UnitView v, List<Box> boxes)>();
+            foreach (var v in Object.FindObjectsByType<UnitView>(FindObjectsSortMode.InstanceID).Where(x => x.Unit != null && x.Unit.IsEnemy))
+            {
+                var hud = (RectTransform)typeof(UnitView).GetField("hud", priv).GetValue(v);
+                if (hud == null) continue;
+                var boxes = Boxes(hud, k);
+                all.Add((v, boxes));
+                if (boxes.Count == 0) continue;
+                var nameBox = boxes.Where(x => x.Name == "GaugeBg").Select(x => x.R).DefaultIfEmpty(boxes[0].R).First();
+                var foot = v.Rt.position * k;
+                float dx = Mathf.Abs(nameBox.center.x - foot.x), dy = foot.y - v.BodySize / 2f + v.ArtTop - boxes.Min(x => x.R.yMin);
+                if (dx > far) { far = dx; farAt = at + " " + v.Unit.Name; }
+                if (dy > down) { down = dy; downAt = at + " " + v.Unit.Name; }
+            }
+            int pairs = 0, bars = 0, bursts = 0, outside = 0;
+            for (int i = 0; i < all.Count; i++)
+                for (int j = i + 1; j < all.Count; j++)
+                    if (Hit(all[i].boxes, all[j].boxes, out string what)) { pairs++; text.Append($" <{all[i].v.Unit.Name} × {all[j].v.Unit.Name}: {what}>"); }
+            var stage = canvas.GetComponentsInChildren<RectTransform>().First(t => t.name == "UI");
+            foreach (var bar in new[] { "TopInfo", "BossHpBg", "Auto", "RuleIcons", "Burst", "BurstLabel" })
+            {
+                var rt = stage.Find(bar) as RectTransform;
+                if (rt == null || !rt.gameObject.activeInHierarchy) continue;
+                var boxes = Boxes(rt, k);
+                foreach (var a in all) if (Hit(a.boxes, boxes, out string what)) { if (bar.StartsWith("Burst")) bursts++; else bars++; text.Append($" <{a.v.Unit.Name} × {bar}: {what}>"); }
+            }
+            float right = Screen.width * k, top = Screen.height * k;
+            foreach (var a in all)
+                foreach (var x in a.boxes)
+                    if (x.R.xMin < -1f || x.R.xMax > right + 1f || x.R.yMax > top + 1f) { outside++; text.Append($" <{a.v.Unit.Name} 화면 밖: {x.Name}>"); break; }
+            return (pairs, bars, bursts, outside, text.ToString());
+        }
+
+        /// <summary>root 아래에 실제로 보이는 그림 · 글자의 사각형 (캔버스 단위). 글자는 칸이 아니라 그려진 자리. 번지는 빛(Glow)은 뺌</summary>
+        static List<Box> Boxes(RectTransform root, float k)
+        {
+            var list = new List<Box>();
+            foreach (var g in root.GetComponentsInChildren<Graphic>())
+            {
+                if (!g.isActiveAndEnabled || g.color.a < 0.05f || g.name.Contains("Glow")) continue;
+                Vector3 a, b;
+                if (g is Text t)
+                {
+                    var verts = t.cachedTextGenerator.verts;
+                    float u = 1f / t.pixelsPerUnit;
+                    Vector2 lo = new Vector2(1e9f, 1e9f), hi = new Vector2(-1e9f, -1e9f);
+                    for (int i = 0; i + 3 < verts.Count - 4; i += 4)
+                    {
+                        Vector2 p = verts[i].position, q = verts[i + 2].position;
+                        if (Mathf.Abs(p.x - q.x) < 0.5f) continue;
+                        lo = Vector2.Min(lo, Vector2.Min(p, q)); hi = Vector2.Max(hi, Vector2.Max(p, q));
+                    }
+                    if (hi.x < lo.x) continue;
+                    a = t.transform.TransformPoint(lo * u); b = t.transform.TransformPoint(hi * u);
+                }
+                else
+                {
+                    var r = g.rectTransform.rect;
+                    if (r.width < 1f || r.height < 1f) continue;
+                    a = g.transform.TransformPoint(r.min); b = g.transform.TransformPoint(r.max);
+                }
+                list.Add(new Box { Name = g.name, R = Rect.MinMaxRect(Mathf.Min(a.x, b.x) * k, Mathf.Min(a.y, b.y) * k, Mathf.Max(a.x, b.x) * k, Mathf.Max(a.y, b.y) * k) });
+            }
+            return list;
+        }
+
+        static bool Hit(List<Box> a, List<Box> b, out string what)
+        {
+            foreach (var x in a)
+                foreach (var y in b)
+                {
+                    float w = Mathf.Min(x.R.xMax, y.R.xMax) - Mathf.Max(x.R.xMin, y.R.xMin), h = Mathf.Min(x.R.yMax, y.R.yMax) - Mathf.Max(x.R.yMin, y.R.yMin);
+                    if (w > 2f && h > 2f) { what = $"{x.Name}/{y.Name} {w:0}x{h:0}"; return true; }
+                }
+            what = null;
+            return false;
+        }
+
         /// <summary>손패를 끌어서 순서 바꾸기 · 내기: 첫 카드를 각 자리로 끌었을 때 그 자리에 들어가는지, 선 위에서 놓으면 나가는지 실제 끌기 이벤트로 확인</summary>
         static IEnumerator DragCheck(BattleView view)
         {
@@ -499,6 +691,7 @@ namespace SteamPunkCard.Battle.EditorTools
                     yield return 0.1f;
                 }
             }
+            if (WantShot("battle", "overlap")) yield return OverlapCheck();
             if (WantShot("battle", "boss"))
             {
                 var r3 = MidRun(6);
@@ -575,7 +768,7 @@ namespace SteamPunkCard.Battle.EditorTools
         // ───────────────────────────── 튜토리얼 (끝까지 자동 진행하며 단계마다 한 장) ─────────────────────────────
         static IEnumerator TutorialRuns()
         {
-            foreach (var id in new[] { Tutorials.Growth, Tutorials.Auto, Tutorials.Journey, Tutorials.TrialId(CardLibrary.Cast) })
+            foreach (var id in new[] { Tutorials.Basics, Tutorials.Growth, Tutorials.Auto, Tutorials.Journey, Tutorials.TrialId(CardLibrary.Cast) })
                 if (WantShot("tutorial", id)) yield return TutorialRun(id);
         }
 
@@ -639,6 +832,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 if (s.Card != null) { var c = b.Hand.FirstOrDefault(x => s.Card(x) && b.CanPlay(x)); if (c != null) b.Play(c); return; }
                 if (s.Leader) { b.UseLeader(); return; }
                 if (s.Discard) { b.DiscardCommand(); return; }
+                if (s.Title == "적과 공격 대상") { Object.FindObjectsByType<UnitView>(FindObjectsSortMode.None).First(v => v.Unit.Name == "훈련 드론").OnPointerClick(null); return; }
                 if (s.Title == "오토 켜기" || s.Title == "오토 끄기") Named("Auto")?.onClick.Invoke();
                 else if (s.AutoEdit) s.Action?.Invoke();
                 else if (s.Title == "슬롯 고르기") With("슬롯 1", "Tab")?.onClick.Invoke();
