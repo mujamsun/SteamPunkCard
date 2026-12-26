@@ -717,6 +717,7 @@ namespace SteamPunkCard.Battle.View
             // 이 화면의 대표 동작 (오른쪽 아래)
             var lockedNames = LockedMemberNames(p); // 잠긴 전투원이 든 파티로는 출발할 수 없음 (2026-12-01)
             bool ready = p.IsComplete && lockedNames.Count == 0;
+            if (!prototype) BuildDifficultyPicker(root); // 여정 난이도 1~20 (2026-12-08, MainMenuView.Difficulty)
             var start = MenuKit.IconButton(root, Glyph.Play, prototype ? "전투 시작" : "여정 시작", MenuKit.Kind.Primary, new Vector2(1860, 60 + sh / 2), new Vector2(startW, sh), StartJourney, new Vector2(1, 0.5f), 28);
             MenuKit.SetEnabled(start, ready);
             string readyText = ready ? $"리더 {CardLibrary.Character(p.leader)?.Name} · {(prototype ? "덱" : "시작 덱")} {DeckSize(p)}장"
@@ -1167,7 +1168,7 @@ namespace SteamPunkCard.Battle.View
             else
             {
                 // 정식 여정: 갈림길 지도를 만들고 지도 화면에서 첫 칸을 고름
-                run.Map = JourneyMap.Generate(Random.Range(1, int.MaxValue));
+                run.Map = JourneyMap.Generate(Random.Range(1, int.MaxValue), 1, DifficultyStore.Selected); // 고른 여정 난이도 (2026-12-08)
                 JourneyMapView.Open(run);
             }
             Destroy(gameObject);

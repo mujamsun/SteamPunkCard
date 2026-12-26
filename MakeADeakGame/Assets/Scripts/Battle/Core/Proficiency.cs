@@ -163,7 +163,7 @@ namespace SteamPunkCard.Battle
         /// 여정 난이도 (1~20). 난이도 작업(JourneyDifficulty)과 합칠 때 run.Difficulty로 연결. 없으면 1
         /// </summary>
         public static Func<RunState, int> DifficultySource;
-        public static int DifficultyOf(RunState run) => Math.Max(1, DifficultySource?.Invoke(run) ?? 1);
+        public static int DifficultyOf(RunState run) => Math.Max(1, DifficultySource?.Invoke(run) ?? (run != null ? run.Difficulty : 1)); // 2026-12-26: 난이도 병합으로 run.Difficulty에 연결
 
         /// <summary>
         /// 난이도가 1 오를 때마다 1스테이지 값이 1 늘어남 → 모든 스테이지 값에 난이도를 곱함 (스테이지 사이 배율은 그대로)

@@ -192,7 +192,7 @@ namespace SteamPunkCard.Battle.View
 
             float titleW = 250f;
             string where = $"{map.Act}막 · " + (map.Current == null ? "출발 전" : $"{map.Floor}층");
-            string sub = (map.BossCleared ? "보스 격파 · " : "") + $"{run.BattlesWon}승"; // 보스 층은 아래 진행 띠 끝에 있음 (2026-12-18: '보스까지 N층' 삭제)
+            string sub = (map.Difficulty > JourneyDifficulty.Min ? $"<color={MenuKit.AccentHex}>난이도 {map.Difficulty}</color> · " : "") /* 여정 난이도 (2026-12-08) */ + (map.BossCleared ? "보스 격파 · " : "") + $"{run.BattlesWon}승"; // 보스 층은 아래 진행 띠 끝에 있음 (2026-12-18: '보스까지 N층' 삭제)
             int cap = UIKit.MinFont;
             if (Touch)
             {
@@ -887,7 +887,7 @@ namespace SteamPunkCard.Battle.View
             }
             if (n.IsFight)
             {
-                var enc = Encounters.ForNode(n, map.Overtime);
+                var enc = Encounters.ForNode(n, map.Overtime, map.Difficulty);
                 for (int wv = 0; wv < enc.WaveCount; wv++)
                     y += WaveRow(host, enc.WaveUnits(wv), wv, pad, y, iw) + (Touch ? 6f : 8f);
                 y += Touch ? 4f : 6f;
@@ -1047,7 +1047,7 @@ namespace SteamPunkCard.Battle.View
                 case NodeKind.Event: return "무슨 일이 일어날지 모르는 곳";
                 case NodeKind.Workshop: return n.WithShop ? "정비소 + 상점" : "정비소";
                 case NodeKind.Shop: return "상점";
-                default: return Encounters.ForNode(n, map.Overtime).Name;
+                default: return Encounters.ForNode(n, map.Overtime, map.Difficulty).Name;
             }
         }
 

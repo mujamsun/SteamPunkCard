@@ -148,7 +148,7 @@ namespace SteamPunkCard.Battle
         /// 버리기 명령 쿨다운은 10초.
         /// 행동 (2026-12-06: 공격은 전부 덧칠 일격): 일격(광역 100 + 자힐 1%) → 일격 → 손패 소멸 예고(경고 2초가 사라지고 1초 뒤 손패 전부 흡수, 1장당 1% 회복) → 일격 → 일격 순서로 반복
         /// </summary>
-        public static Encounter FinalBoss()
+        public static Encounter FinalBoss(int difficulty = JourneyDifficulty.Min)
         {
             var rules = new BossRules
             {
@@ -168,6 +168,7 @@ namespace SteamPunkCard.Battle
                 Id = "amelcanto", Name = "아멜칸토", Rgb = 0x9A3A5C, IsEnemy = true, IsBoss = true, MaxHp = FinalHp, Hp = FinalHp,
                 GaugeMax = FinalGauge, Gauge = 0f, AttackName = "덧칠 일격", AoeName = "덧칠 일격", Rules = rules,
             });
+            JourneyDifficulty.Apply(new[] { e.Enemies }, difficulty, new Random(7)); // 여정 난이도 (2026-12-08): 체력 · 덧칠 일격 피해만 늘어남 (1단계 = 그대로)
             return e;
         }
 
@@ -392,7 +393,7 @@ namespace SteamPunkCard.Battle
         /// - 보스: 난이도 2 → 난이도 3 → 보스 (강철 증기룡)
         /// 같은 칸은 몇 번을 불러도 같은 구성 (칸의 Seed로 정함)
         /// </summary>
-        public static Encounter ForNode(MapNode node, int overtime = 0)
+        public static Encounter ForNode(MapNode node, int overtime = 0, int difficulty = JourneyDifficulty.Min)
         {
             if (node == null) return ForJourney(1);
             var rng = new Random(node.Seed);
@@ -434,11 +435,37 @@ namespace SteamPunkCard.Battle
             for (int i = 0; i < all.Count; i++)
                 foreach (var u in all[i]) u.Id = $"w{i + 1}_{u.Id}";
 
-            if (node.Act >= 2) // 2막: 웨이브마다 보스가 아닌 적 1기가 기믹 적으로 (2026-11-29)
-                foreach (var wave in all)
+            // 여정 난이도 (2026-12-08): 적 증원. 증원 적도 그 칸의 층 보정을 받음
+            if (difficulty > JourneyDifficulty.Min)
+            {
+                var drng = new Random(unchecked(node.Seed * 31 + difficulty));
+                for (int i = 0; i < all.Count; i++)
                 {
-                    var cands = wave.Where(u => !u.IsBoss && u.Cpu == null).ToList();
-                    if (cands.Count == 0) continue;
+                    var wave = all[i];
+                    var add = new List<Unit>();
+                    if (JourneyDifficulty.Has(difficulty, JourneyDifficulty.EliteEscort) && wave.Any(u => u.IsElite && !u.IsBoss))
+                        add.Add(Drone("dx", "호위 드론", 160, 4.5f, 0.8f, 13));
+                    if (JourneyDifficulty.Has(difficulty, JourneyDifficulty.BossGuard) && wave.Any(u => u.IsBoss))
+                    {
+                        var knight = ForJourney(4).Enemies.First(u => u.Id == "knight");
+                        knight.Id = "kx"; knight.Gauge = 1.5f;
+                        add.Add(knight);
+                    }
+                    if (JourneyDifficulty.Has(difficulty, JourneyDifficulty.Reinforce) && i == all.Count - 1) add.Add(Guard("gx", "증원 기갑병", 2.0f));
+                    if (add.Count == 0) continue;
+                    Scale(add, hp, dmg);
+                    foreach (var u in add) u.Id = $"w{i + 1}_{u.Id}";
+                    wave.AddRange(add);
+                }
+                JourneyDifficulty.Apply(all, difficulty, drng);
+            }
+
+            int gimmicks = JourneyDifficulty.GimmicksPerWave(node.Act, node.Kind, difficulty); // 2막: 웨이브마다 보스가 아닌 적 1기가 기믹 적으로 (2026-11-29). 난이도 7부터 1막 정예 · 보스도, 14부터 2막 1기 더
+            foreach (var wave in all)
+                for (int g = 0; g < gimmicks; g++)
+                {
+                    var cands = wave.Where(u => !u.IsBoss && u.Cpu == null && u.Gimmick == Gimmick.None).ToList();
+                    if (cands.Count == 0) break;
                     MakeGimmick(cands[rng.Next(cands.Count)], (Gimmick)(1 + rng.Next(GimmickCount))); // 2026-11-30: 손패 분쇄기 · 녹 낙인기 포함 7종
                 }
             var enc = new Encounter { Name = last.Name, Kind = last.Kind, Enemies = all[0] };
