@@ -111,6 +111,25 @@ namespace SteamPunkCard.Battle
         public Func<Battle, string> UseHint;
 
         public bool CanEpiphany => !IsLeaderCard && !IsDerivative && !IsCurse && !IsCommon && !IsJunk;
+
+        // ───────── [복사본] (콜스틴 대량 발주 10단계 복제 발주, 2026-12-27) ─────────
+        /// <summary>[복사본]이면 원래 카드. 그림 · 효과 · 코스트 · 강화는 원래 카드와 같고, 콜스틴의 파생 카드로 취급 (원래 주인의 특성은 받지 않음)</summary>
+        public CardDef CopyOf { get; private set; }
+        public bool IsCopy => CopyOf != null;
+        /// <summary>복사할 수 있는 카드: 필살기 · 콜스틴 카드 · 파생 카드 · 저주 · 고철은 안 됨</summary>
+        public bool CanCopy => !IsLeaderCard && !IsDerivative && !IsCurse && !IsJunk && Owner != CardLibrary.Cols;
+        CardDef copy;
+
+        /// <summary>이 카드의 [복사본] 정의 (한 번 만들어 계속 씀)</summary>
+        public CardDef Copy()
+        {
+            if (copy != null) return copy;
+            copy = (CardDef)MemberwiseClone();
+            copy.CopyOf = this;
+            copy.IsDerivative = true;
+            copy.ExhaustOnPlay = true;
+            return copy;
+        }
     }
 
     public class CardInstance
@@ -119,6 +138,14 @@ namespace SteamPunkCard.Battle
         public CardDef Def;
         public Zone Zone;
         public int HandCostMod;         // 손에 있는 동안만 유지되는 코스트 증감
+        /// <summary>손을 떠나 덱으로 갔다 와도 유지되는 코스트 증감. 쓰면 지움 (콜스틴 [복사본] · 신호 교신 강화 30단계)</summary>
+        public int CarryCostMod;
+        /// <summary>[복사본]을 쓸 때 효과를 처리하는 횟수 (콜스틴의 카드 효과로 뽑았으면 패시브 10단계 2 · 25단계 3)</summary>
+        public int DerivTimes = 1;
+        /// <summary>이중 회선으로 직송된 진공관: 무작위 다른 색의 효과도 냄 (신호 교신 강화 20단계)</summary>
+        public bool DualLine;
+        /// <summary>손에서 쓴 뒤 갈 곳. CardPlayed 이벤트 직전에 정해짐 (버린 패 · 소멸 · 뽑을 패 · 손패)</summary>
+        public Zone AfterPlay = Zone.Discard;
         /// <summary>로제타 압력 조절로 0코스트가 됨 (30단계: 이 카드를 쓰면 코스트 회복). 손에 들어올 때 지움</summary>
         public float TuneRefund;
         /// <summary>마리엔 응급 준비 30단계로 넣은 캡슐: 발동한 뒤 소멸하지 않고 뽑을 패 맨 아래로 돌아가는 남은 횟수</summary>
@@ -134,6 +161,15 @@ namespace SteamPunkCard.Battle
         public List<CardInstance> Fused;
 
         public override string ToString() => $"{Def.Name}#{Uid}";
+    }
+
+    /// <summary>보라 진공관 1장의 중첩: On에 남은 상태이상이 다 풀리면 사라짐 (Battle.RemoveStatus)</summary>
+    public class TubeMark
+    {
+        public List<Status> On;
+        public float Pct;
+        /// <summary>On의 약점을 찌른 피해면 더해지는 몫 (30단계)</summary>
+        public float WeakPct;
     }
 
     public class EpiphanyState
@@ -755,6 +791,8 @@ namespace SteamPunkCard.Battle
         /// <summary>최종 보스 규칙 (아멜칸토). 살아 있는 동안 전투 전체에 걸림. null이면 보통 적</summary>
         public BossRules Rules;
         public readonly Dictionary<Status, float> Statuses = new Dictionary<Status, float>();
+        /// <summary>적: 콜스틴 보라 진공관이 남긴 중첩. 건 상태이상이 하나라도 남아 있는 동안 받는 피해 증가</summary>
+        public readonly List<TubeMark> TubeMarks = new List<TubeMark>();
         /// <summary>적: 이 피해 타입으로 맞으면 +30% / -30% (None이면 없음)</summary>
         public DamageType WeakType = DamageType.None, ResistType = DamageType.None;
         /// <summary>적: 단일 공격 · 광역 공격이 맞은 아군에게 거는 상태이상 (null이면 없음)</summary>

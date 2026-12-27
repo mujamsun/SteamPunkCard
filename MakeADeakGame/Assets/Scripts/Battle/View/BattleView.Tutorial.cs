@@ -208,11 +208,11 @@ namespace SteamPunkCard.Battle.View
         bool NeedsCost(string id)
         {
             var c = HandCard(id);
-            return c != null && Battle.EffectiveCost(c) > Battle.Cost + 0.0001f;
+            return c != null && Battle.PayCost(c) > Battle.Cost + 0.0001f;
         }
 
         string PlayTask(string id, string name) => NeedsCost(id)
-            ? $"코스트가 {Battle.EffectiveCost(HandCard(id))}이 될 때까지 기다린 뒤 [{name}]을 사용하세요 (시간이 흘러요)"
+            ? $"코스트가 {Battle.PayCost(HandCard(id)):0.##}이 될 때까지 기다린 뒤 [{name}]을 사용하세요 (시간이 흘러요)"
             : $"[{name}]을 위로 끌어 올리거나 눌러서 사용하세요";
 
         // ───────────────────────────── 기본 전투 ─────────────────────────────
@@ -306,7 +306,7 @@ namespace SteamPunkCard.Battle.View
             {
                 Title = "전투원 특성 · 콜스틴",
                 Body = () => "카드를 뽑을 때 적의 체력이 조금씩 깎였죠? 콜스틴 특성 [방전 회로]예요.\n" +
-                             "카드를 1장 뽑을 때마다 무작위 적에게 관통 피해 3 (시작 손패 · 자연 드로우 포함).\n" +
+                             "카드를 1장 뽑을 때마다 무작위 적에게 관통 피해 5 (시작 손패 · 자연 드로우 포함).\n" +
                              $"그리고 {Key("콜스틴의 카드로")} 카드를 뽑으면 코스트 1을 쓰고, 뽑은 카드와 같은 색의 파생 카드 {Key("[진공관]")}을 덱에 넣어요.",
                 Target = () => UnitRect(AllyUnit(CardLibrary.Cols)), Dim = true, Who = CardLibrary.Cols,
             });
@@ -356,7 +356,7 @@ namespace SteamPunkCard.Battle.View
                 Body = () => "방금 자연 드로우로 뽑힌 건 [빨강 진공관]이었어요. 뽑히자마자 터져서 무작위 적에게 관통 피해 20, 그리고 대신 1장을 더 뽑았어요.\n" +
                              $"진공관은 색마다 달라요: {Col(CardColor.Red, "빨강")} 피해 20 · {Col(CardColor.Blue, "파랑")} 모든 아군 보호막 10 · {Col(CardColor.Green, "초록")} 회복 25 · " +
                              $"{Col(CardColor.Yellow, "노랑")} 코스트 1.5 · {Col(CardColor.Purple, "보라")} 상태이상 2종\n" +
-                             $"콜스틴이 {Key("자기 카드로")} 진공관 같은 '뽑히면 발동하는 파생 카드'를 뽑으면, 그 효과가 한 번 더 발동해요.\n" +
+                             $"터질 때마다 색에 맞는 {Key("강화")}도 남아요. 빨강이면 다음에 쓰는 빨강 카드의 피해 +10%, 노랑이면 다음 카드의 코스트 -10%처럼요 (쌓을수록 커져요).\n" +
                              Small("튜토리얼이라 진공관을 덱 맨 위에 넣었어요. 원래 파생 카드는 덱의 무작위 위치에 들어가요"),
                 Target = () => UnitRect(AllyUnit(CardLibrary.Cols)), Dim = true, Who = CardLibrary.Cols,
             });
@@ -408,8 +408,8 @@ namespace SteamPunkCard.Battle.View
             s.Add(new GuideStep
             {
                 Title = "캡슐 뽑기",
-                Body = () => $"로제타의 [압력 조절]: 코스트 1. 이 카드를 써서 로제타 특성으로 뽑은 카드는 손에 있는 동안 {Key("코스트가 0")}이 돼요.\n" +
-                             "덱 맨 위에 구급 캡슐이 2장 있으니 뽑자마자 연달아 터지고, 캡슐이 대신 뽑아 준 카드가 0코스트가 될 거예요.",
+                Body = () => $"로제타의 [압력 조절]: 코스트 1. 1장 드로우하고, 이 효과로 뽑은 카드는 손에 있는 동안 {Key("코스트가 0")}이 돼요.\n" +
+                             "덱 맨 위에 구급 캡슐이 2장 있으니 뽑자마자 연달아 터지고, 캡슐이 대신 뽑아 준 카드가 0코스트가 될 거예요. 그다음 로제타 특성으로 1장 더 뽑아요.",
                 Task = () => PlayTask("r_tune", "압력 조절"),
                 Target = () => CardRect("r_tune"), Who = CardLibrary.Rose,
                 RunTime = () => NeedsCost("r_tune"),

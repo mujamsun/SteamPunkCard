@@ -518,7 +518,7 @@ namespace SteamPunkCard.Battle
                 case AutoCondition.Always: return true;
                 case AutoCondition.CostAtLeast: return b.Cost >= v;
                 case AutoCondition.CostAtMost: return b.Cost <= v;
-                case AutoCondition.KeepCostAfter: return b.Cost - b.EffectiveCost(c) >= v;
+                case AutoCondition.KeepCostAfter: return b.Cost - b.PayCost(c) >= v;
                 case AutoCondition.LowestAllyHpBelow:
                     {
                         var low = b.LowestAlly();

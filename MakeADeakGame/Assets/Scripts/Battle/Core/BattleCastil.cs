@@ -263,7 +263,7 @@ namespace SteamPunkCard.Battle
 
         // ───────── 패시브 · 두 번 쏘기 ─────────
         /// <summary>카스틸 카드를 손에서 쓸 때 효과 횟수. 25단계: 코스트를 한 번 더 낼 수 있으면 내고 2번 (0코스트는 언제나 2번)</summary>
-        int CastilTimes(CardInstance c, int cost)
+        int CastilTimes(CardInstance c, float cost)
         {
             if (c.Def.Owner != CardLibrary.Cast || c.Def.IsDerivative || !CastilProf.DoubleFire(CastLevel)) return 1;
             if (cost > 0)
