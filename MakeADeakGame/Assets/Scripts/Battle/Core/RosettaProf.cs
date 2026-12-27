@@ -19,7 +19,7 @@ namespace SteamPunkCard.Battle
         public static bool NoCostLimit(int lv) => lv >= 30;
 
         // ───────── 압력 조절 ─────────
-        /// <summary>패시브로 뽑은 카드: 5단계부터 코스트 0, 그 전에는 코스트 -1</summary>
+        /// <summary>이 카드의 효과로 뽑은 카드: 5단계부터 코스트 0, 그 전에는 코스트 -1</summary>
         public static bool TuneMakesFree(int lv) => lv >= 5;
         /// <summary>뽑은 카드가 이미 0코스트면 코스트 회복: 0단계 0.2 · 5단계 1 · 30단계 2.5 (강화 후 3.25)</summary>
         public static float TuneRefund(int lv, bool epi) => Proficiency.Curve(lv, 1f, 0.2f, 0f, epi ? Proficiency.EpiPost : 1f);

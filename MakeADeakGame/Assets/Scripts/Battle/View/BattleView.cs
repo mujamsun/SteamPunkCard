@@ -217,6 +217,14 @@ namespace SteamPunkCard.Battle.View
                 list.Add(new AllyMark(StatusGlyph(kv.Key), UIKit.StatusColor(kv.Key), UIKit.StatusName(kv.Key), AllyStatusEffect(kv.Key), kv.Value));
             if (shield > 0) list.Add(new AllyMark(Glyph.Shield, UIKit.Hex(0x6FA6E6), "보호막", $"{shield} · 체력보다 먼저 피해를 막음"));
             if (u.Barrier > 0) list.Add(new AllyMark(Glyph.Shield, UIKit.Hex(0x9FD0FF), "차폐", $"×{u.Barrier} · 다음에 받는 피해가 1 (콜스틴 방전 회로)"));
+            if (u.Char.Id == CardLibrary.Cols) // 콜스틴 진공관의 부가 효과 · 전파 증폭 (2026-12-27): 다음에 쓰일 때까지 콜스틴에게 표시
+            {
+                if (b.AmpDraw > 0) list.Add(new AllyMark(Glyph.Bolt, UIKit.Hex(0xC6F26B), "전파 증폭", $"다음 노랑 카드의 드로우 +{b.AmpDraw}{(b.AmpCharge > 0 ? $" · 축전 +{b.AmpCharge}" : "")}", b.AmpTimer));
+                if (b.RedBoost > 0f) list.Add(new AllyMark(Glyph.Strike, UIKit.CardColorOf(CardColor.Red), "빨강 진공관", $"다음에 쓰는 빨강 카드의 피해 +{ColstinProf.Pct(b.RedBoost)}"));
+                if (b.BlueMul < 1f) list.Add(new AllyMark(Glyph.Shield, UIKit.CardColorOf(CardColor.Blue), "파랑 진공관", $"다음에 아군이 받는 피해 -{ColstinProf.Pct(1f - b.BlueMul)}"));
+                if (b.GreenBoost > 0f) list.Add(new AllyMark(Glyph.Cross, UIKit.CardColorOf(CardColor.Green), "초록 진공관", $"다음에 아군이 받는 회복량 +{ColstinProf.Pct(b.GreenBoost)}"));
+                if (b.YellowMul < 1f) list.Add(new AllyMark(Glyph.Cards, UIKit.CardColorOf(CardColor.Yellow), "노랑 진공관", $"다음에 쓰는 카드의 코스트 -{ColstinProf.Pct(1f - b.YellowMul)}"));
+            }
             if (u.Hots.Count > 0)
                 list.Add(new AllyMark(Glyph.Cross, UIKit.Hex(0x7FE3F0), "수복", $"×{u.Hots.Count} 지속 회복{(u.Hots.Any(h => h.ReduceDamage && h.PartyWide) && b.IsAmplified(PartyBuff.FullRepair) ? " · 받는 피해 없음" : u.Hots.Any(h => h.ReduceDamage) ? " · 받는 피해 -50%" : "")}{(u.Hots.Any(h => h.StatusImmune) ? " · 상태이상 면역" : "")}"));
             if (u.Char.Id == CardLibrary.Cast && b.Overcharge > 0) list.Add(new AllyMark(Glyph.Strike, UIKit.Hex(0xFF9A8A), "탄약 응집", $"{b.Overcharge}{(b.Overcharge >= 5 ? " · 포신 예열: 카스틸 카드 피해 +35%" : " (5 이상이면 카스틸 카드 피해 +35%)")}"));
@@ -1383,12 +1391,12 @@ namespace SteamPunkCard.Battle.View
             var def = c.Def;
             bool epi = Battle.IsEpiphany(def);
             var divine = Battle.DivineOf(def);
-            int eff = Battle.EffectiveCost(c);
+            float eff = Battle.PayCost(c); // 노랑 진공관의 할인이 있으면 소수
             string colorHex = ColorUtility.ToHtmlStringRGB(UIKit.CardColorOf(def.Color));
-            tooltipTitle.text = $"<color=#{colorHex}>◆</color> {def.Name}   <size={(touch ? 18 : 16)}>코스트 {eff}{(eff != def.Cost ? $" (원래 {def.Cost})" : "")}</size>";
+            tooltipTitle.text = $"<color=#{colorHex}>◆</color> {def.Name}   <size={(touch ? 18 : 16)}>코스트 {eff:0.##}{(eff != def.Cost ? $" (원래 {def.Cost})" : "")}</size>";
 
             var sb = new System.Text.StringBuilder();
-            string who = def.OnDrawn != null ? "파생 카드 · 뽑히면 바로 발동하고 소멸" : def.IsDerivative ? "파생 카드 · 손에서 사용하면 소멸" : CardView.OwnerName(def.Owner) + (def.IsLeaderCard ? " · 필살기 (강화 없음)" : "");
+            string who = def.OnDrawn != null ? "파생 카드 · 뽑히면 바로 발동하고 소멸" : def.IsCopy ? "복사본 · 콜스틴의 파생 카드 · 사용하면 소멸" : def.IsDerivative ? "파생 카드 · 손에서 사용하면 소멸" : CardView.OwnerName(def.Owner) + (def.IsLeaderCard ? " · 필살기 (강화 없음)" : "");
             int tipS = touch ? 16 : 13, tipM = touch ? 16 : 14; // 터치: 칸째로 1.9배 하므로 16이 30
             sb.AppendLine($"<size={tipS}><color=#A79988>{who}</color></size>");
             sb.AppendLine(epi && def.DescEpiphany != null ? def.DescEpiphany : def.Desc);
@@ -1549,7 +1557,7 @@ namespace SteamPunkCard.Battle.View
             var held = dragging != null ? dragging : hovered;
             bool preview = held != null && !userPaused && held.Card.Zone == Zone.Hand && (held.State == CardView.Mode.Hand || held.State == CardView.Mode.Dragging);
             // 2026-12-11: 카드의 작은 압력계와 같은 규칙. 모자란 카드면 모든 칸이 붉게, 코스트가 오른 · 싸진 카드면 바늘 색 + 김
-            float heldCost = preview ? b.EffectiveCost(held.Card) : 0f;
+            float heldCost = preview ? b.PayCost(held.Card) : 0f;
             gauge.Preview(heldCost);
             gauge.SetBlocked(preview && heldCost > cost + 0.0001f);
             gauge.SetTint(preview ? CardView.CostTint(b, held.Card) : GaugeTint.None);
@@ -1983,7 +1991,7 @@ namespace SteamPunkCard.Battle.View
                 v.Rt.anchoredPosition = new Vector2(HandCenterX, HandY);
             }
             AddCombo(c.Def.Name, UIKit.CardColorOf(c.Def.Color));
-            StartCoroutine(PlayRoutine(v, exhaust));
+            StartCoroutine(PlayRoutine(v, exhaust, c.AfterPlay));
             // 카드 주인의 SD가 시전 동작 (그림이 있는 캐릭터만): 필살기 = 스킬 시전 동작 1초, 보통 카드 = 피해를 주면 공격 · 나머지는 스킬 0.6초.
             // 2026-11-28: 모든 전투원의 모든 카드에서 나옴 (그 전에는 필살기와 리더의 카드만). 컷인은 필살기 · 리더의 카드만 (ShowsCutin)
             // 2026-11-29: 카스틸은 CastilFx가 이펙트 박자(조준 · 연사가 끝나는 때)에 맞춰 동작을 정함
@@ -2005,7 +2013,8 @@ namespace SteamPunkCard.Battle.View
             return null;
         }
 
-        IEnumerator PlayRoutine(CardView v, bool exhaust)
+        /// <param name="dest0">쓴 카드가 갈 곳: 버린 패 · 뽑을 패 (신호 교신 무한 교신) · 손패 (대량 발주 상시 발주, 손에는 새 카드 그림이 바로 들어옴)</param>
+        IEnumerator PlayRoutine(CardView v, bool exhaust, Zone dest0)
         {
             v.State = CardView.Mode.Flying;
             v.SetAlpha(1f);
@@ -2050,12 +2059,26 @@ namespace SteamPunkCard.Battle.View
                 activePlays--;
                 Destroy(v.gameObject);
             }
+            else if (dest0 == Zone.Hand)
+            {
+                // 손패로 돌아가는 카드는 이미 손에 다시 그려졌으므로, 가운데의 그림은 작아지며 사라짐
+                for (float t = 0; t < 0.2f; t += Time.unscaledDeltaTime)
+                {
+                    float k = t / 0.2f;
+                    v.FlyScale = Mathf.Lerp(1.3f, 0.7f, k);
+                    v.SetAlpha(1f - k);
+                    v.SetGlow(1f - k);
+                    yield return null;
+                }
+                activePlays--;
+                Destroy(v.gameObject);
+            }
             else
             {
-                // 버린 패로: 뒤집혀서 회전하며 날아감
+                // 버린 패(또는 뽑을 패)로: 뒤집혀서 회전하며 날아감
                 v.SetGlow(0f);
                 activePlays--;
-                yield return FlyRoutine(v, DiscardPos, true, 0f);
+                yield return FlyRoutine(v, dest0 == Zone.Deck ? DeckPos : DiscardPos, true, 0f);
             }
         }
 
@@ -2750,7 +2773,7 @@ namespace SteamPunkCard.Battle.View
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             txt.rectTransform.offsetMin = new Vector2(22, 2);
             string epi = Battle.DivineOf(c.Def) != DivineKind.None ? " <color=#FF8CF0>초</color>" : Battle.IsEpiphany(c.Def) ? " <color=#FFE08A>강</color>" : "";
-            txt.text = $"<b>{c.Def.Name}</b>{epi}  <color=#B8AA9B>{Battle.EffectiveCost(c)}코</color>";
+            txt.text = $"<b>{c.Def.Name}</b>{epi}  <color=#B8AA9B>{Battle.PayCost(c):0.##}코</color>";
             var stripe = UIKit.Img("Stripe", btn.transform, null, UIKit.CardColorOf(c.Def.Color));
             stripe.rectTransform.anchorMin = new Vector2(0, 0);
             stripe.rectTransform.anchorMax = new Vector2(0, 1);

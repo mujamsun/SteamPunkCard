@@ -190,7 +190,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.AddOutline(nameText, new Color(0, 0, 0, 0.85f), 1.5f);
 
             ownerText = UIKit.Label("Owner", face.transform, // 터치: 글자가 커져서(20) "파생 · "까지는 카드 폭에 안 들어감 → 하는 일만 적음 (파생 카드는 그림 자리의 ◆로도 구분됨)
-                def.OnDrawn != null ? (bigText ? "뽑히면 발동" : "파생 · 뽑히면 발동") : def.IsDerivative ? (bigText ? "사용 시 소멸" : "파생 · 사용 시 소멸") : OwnerName(def.Owner), small, SteamKit.Ink3, TextAnchor.MiddleLeft);
+                def.OnDrawn != null ? (bigText ? "뽑히면 발동" : "파생 · 뽑히면 발동") : def.IsCopy ? (bigText ? "복사본 · 소멸" : "복사본 · 사용 시 소멸") : def.IsDerivative ? (bigText ? "사용 시 소멸" : "파생 · 사용 시 소멸") : OwnerName(def.Owner), small, SteamKit.Ink3, TextAnchor.MiddleLeft);
             UIKit.Place(ownerText.rectTransform, new Vector2(bigText ? 8 : 12, 18), new Vector2(bigText ? 148 : 140, smallH), new Vector2(0, 0.5f));
             ownerText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
@@ -225,7 +225,7 @@ namespace SteamPunkCard.Battle.View
             UIKit.Place(costArrow.rectTransform, new Vector2(BadgeSize / 2f, BadgeSize / 2f), new Vector2(BadgeSize * 0.84f, BadgeSize * 0.84f));
             foreach (var g in costBadge.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
             costBadge.gameObject.SetActive(false);
-            if (owner != null && owner.Battle != null) ApplyCostGauge(owner.Battle, owner.Battle.EffectiveCost(Card));
+            if (owner != null && owner.Battle != null) ApplyCostGauge(owner.Battle, owner.Battle.PayCost(Card));
             else ShowCostOnFullGauge();
 
             tagText = UIKit.Label("Tag", face.transform, def.IsLeaderCard ? "필살기" : "", small, SteamKit.BrassHi, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -317,12 +317,12 @@ namespace SteamPunkCard.Battle.View
         /// <summary>이 카드의 코스트가 원래보다 올랐는지(Up) · 싸졌는지(Down). 코스트 숫자 색 · 작은 압력계 · 큰 압력계(카드를 집었을 때)가 같이 씀</summary>
         public static GaugeTint CostTint(Battle b, CardInstance card)
         {
-            int eff = b.EffectiveCost(card);
+            float eff = b.PayCost(card);
             return eff > b.BaseCost(card.Def) ? GaugeTint.Up : eff < card.Def.Cost ? GaugeTint.Down : GaugeTint.None;
         }
 
         /// <summary>작은 압력계에 지금 전투 상태를 알림: 지금 코스트에서 이 카드가 쓸 양이 붉게, 모자라면 모든 칸이 붉게, 코스트 증감은 바늘 색 · 김</summary>
-        void ApplyCostGauge(Battle b, int eff)
+        void ApplyCostGauge(Battle b, float eff)
         {
             costGauge.Set(b.Cost, BattleConfig.CostSoftCap);
             costGauge.Preview(eff);
@@ -360,7 +360,7 @@ namespace SteamPunkCard.Battle.View
         public void Refresh(Battle b)
         {
             if (!faceUp) return;
-            int eff = b.EffectiveCost(Card);
+            float eff = b.PayCost(Card); // 노랑 진공관의 할인이 있으면 소수
             // 원래 코스트(강화로 바뀌는 카드는 강화 후 값)보다 싸면 바늘이 초록, 비싸면 빨강 (CostTint. 2026-11-30: CPU 표적 +2 · 감전 +1 · 최종 보스 +2 등)
             ApplyCostGauge(b, eff);
             bool refund = b.RefundsOnPlay(Card);

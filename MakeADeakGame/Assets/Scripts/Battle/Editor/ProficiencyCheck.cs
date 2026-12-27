@@ -44,6 +44,9 @@ namespace SteamPunkCard.Battle.EditorTools
                 MarienUnits();
                 CastilTables();
                 CastilUnits();
+                ColstinTables();
+                ColstinUnits();
+                ColstinTexts();
                 DerivativeSweep();
                 if (journeys > 0) Journeys(journeys);
             }
@@ -735,6 +738,401 @@ namespace SteamPunkCard.Battle.EditorTools
                 for (int i = 0; i < 20 && b.Result == BattleResult.None; i++) b.Tick(0.05f);
                 Check(sw.ElapsedMilliseconds < 20000, $"밀도 증가 2000장: {sw.ElapsedMilliseconds}ms 안에 돌아옴 (응집 {b.Overcharge}, 터짐 {b.DensityBursts})");
             }
+        }
+
+        // ───────────────────────────── 콜스틴 (2026-12-27, Docs/Characters/Colstin_숙련도.md) ─────────────────────────────
+        static void ColstinTables()
+        {
+            log("[콜스틴 단계표]");
+            void Ints(string what, Func<int, int> f, params int[] pairs)
+            {
+                for (int i = 0; i < pairs.Length; i += 2) Check(f(pairs[i]) == pairs[i + 1], $"{what} {pairs[i]}단계 {f(pairs[i])} (표 {pairs[i + 1]})");
+            }
+            void Floats(string what, Func<int, float> f, params float[] pairs)
+            {
+                for (int i = 0; i < pairs.Length; i += 2) Check(Near(f((int)pairs[i]), pairs[i + 1]), $"{what} {pairs[i]}단계 {f((int)pairs[i])} (표 {pairs[i + 1]})");
+            }
+            Ints("방전 회로 피해", ColstinProf.Discharge, 0, 1, 1, 2, 4, 5, 5, 5, 6, 6, 9, 9, 10, 9, 14, 13, 19, 17, 24, 21, 29, 25, 30, 25);
+            Ints("진공관 장수", ColstinProf.CircuitTubes, 4, 0, 5, 1, 19, 1, 20, 2, 30, 2);
+            Ints("파생 카드 발동", ColstinProf.DerivativeTimes, 5, 1, 9, 1, 10, 2, 24, 2, 25, 3);
+            Ints("빨강", ColstinProf.TubeRed, 0, 4, 4, 4, 5, 20, 9, 28, 14, 36, 19, 44, 24, 52, 29, 60, 30, 60);
+            Ints("파랑", ColstinProf.TubeBlue, 0, 2, 5, 10, 9, 14, 14, 18, 19, 22, 24, 26, 30, 30);
+            Ints("초록", ColstinProf.TubeGreen, 0, 5, 5, 25, 6, 27, 9, 30, 14, 35, 19, 40, 24, 44, 29, 48, 30, 48);
+            Floats("노랑", ColstinProf.TubeYellow, 0, .3f, 5, 1.5f, 9, 1.8f, 14, 2.1f, 19, 2.4f, 24, 2.55f, 29, 2.625f, 30, 2.625f);
+            Ints("보라 관통", ColstinProf.TubePurplePierce, 0, 0, 5, 0, 6, 1, 10, 5, 11, 6, 30, 25);
+            Floats("빨강 강화", ColstinProf.RedBoost, 4, 0f, 5, .1f, 10, .2f, 15, .3f, 20, .4f, 25, .5f, 30, 1f);
+            Floats("파랑 배율", ColstinProf.BlueMul, 4, 1f, 5, .9f, 10, .8f, 15, .7f, 20, .6f, 25, .5f, 30, .25f);
+            Floats("노랑 배율", ColstinProf.YellowMul, 4, 1f, 5, .9f, 10, .8f, 20, .6f, 29, .5f, 30, .25f);
+            Floats("보라 받는 피해", ColstinProf.PurpleVuln, 4, 0f, 5, .1f, 25, .5f, 30, .75f);
+            Floats("초록 다음 회복", ColstinProf.GreenBoost, 19, 0f, 20, .1f, 25, .2f, 30, .4f);
+            Floats("신호 교신 방전 +", lv => ColstinProf.SignalDischarge(lv, false), 5, 0f, 9, 4f, 14, 8f, 19, 12f, 24, 14f, 29, 15f);
+            Floats("강화 신호 교신 방전 +", lv => ColstinProf.SignalDischarge(lv, true), 5, 0f, 9, 6f, 14, 12f, 19, 18f, 24, 21f, 29, 22.5f);
+            Floats("신호 교신 코스트 회복", ColstinProf.SignalRefund, 0, 0f, 1, .2f, 4, .8f, 5, 0f);
+            Floats("전파 증폭 코스트", lv => ColstinProf.AmpRefund(lv, false), 5, 0f, 9, .2f, 14, .4f, 19, .6f, 24, .7f, 29, .75f);
+            Floats("강화 전파 증폭 코스트", lv => ColstinProf.AmpRefund(lv, true), 9, .3f, 14, .6f, 19, .9f, 24, 1.05f, 29, 1.125f);
+            Floats("전파 증폭 시간", ColstinProf.AmpSeconds, 0, 4f, 4, 8f, 5, 0f);
+            Ints("대량 발주 코스트", ColstinProf.OrderCost, 0, 7, 1, 7, 2, 6, 3, 6, 4, 5, 30, 5);
+            Floats("대량 발주 자연 드로우", lv => ColstinProf.OrderDrawCut(lv, false), 5, 0f, 9, .16f, 14, .32f, 19, .48f, 24, .56f, 29, .6f);
+            Floats("강화 대량 발주 자연 드로우", lv => ColstinProf.OrderDrawCut(lv, true), 9, .24f, 14, .48f, 19, .72f, 24, .84f, 29, .9f);
+            Floats("우회 통신 되돌리기", ColstinProf.BypassReturn, 0, -2f, 1, -1.5f, 4, 0f, 5, 0f, 9, 1f, 14, 2f, 19, 3f, 24, 3.5f, 29, 3.75f, 30, 3.75f);
+        }
+
+        /// <summary>콜스틴 · 마리엔 · 카스틸 파티 (마리엔 리더: 드로우로 리더 대기시간이 엮이지 않게). 콜스틴 단계 lv, 나머지 5단계. 적은 버티기만 하고 약점 · 내성이 없음</summary>
+        static Battle MakeK(int lv, string leader = null, int seed = 17)
+        {
+            var run = RunState.FromIds(new[] { CardLibrary.Cols, CardLibrary.Mari, CardLibrary.Cast }, leader ?? CardLibrary.Mari);
+            run.Levels[CardLibrary.Cols] = lv;
+            var b = Battle.CreatePrototype(seed, run);
+            b.EnemiesHold = true;
+            foreach (var e in b.Enemies) { e.MaxHp = 1000000; e.Hp = 1000000; e.WeakType = DamageType.None; e.ResistType = DamageType.None; }
+            b.Cost = 8f;
+            b.DeckInsertOverride = d => int.MaxValue;
+            return b;
+        }
+
+        static int TubesIn(Battle b) => b.Deck.Count(x => CardLibrary.IsTube(x.Def));
+        static CardInstance Epi(Battle b, string id) { var c = Take(b, id); b.ForceEpiphany(c.Def, false); return c; }
+        static void BurstTube(Battle b, CardColor color)
+        {
+            b.AddToDeckTop(CardLibrary.Tube(color), 1);
+            b.DrawOne(DrawSource.Natural);
+        }
+
+        static void ColstinUnits()
+        {
+            log("[콜스틴 작동]");
+            var levels = new[] { 0, 4, 5, 9, 10, 15, 20, 25, 30 };
+            // 패시브: 드로우 피해 · 진공관 장수와 코스트 · 자연 드로우 (전 대역)
+            foreach (int lv in levels)
+            {
+                var b = MakeK(lv);
+                Top(b, "m_aid", "m_curtain");
+                int hp = EnemyLoss(b);
+                b.DrawOne(DrawSource.Natural);
+                Check(EnemyLoss(b) - hp == ColstinProf.Discharge(lv), $"{lv}단계 자연 드로우 피해 {EnemyLoss(b) - hp} ({ColstinProf.Discharge(lv)})");
+                Check(TubesIn(b) == (lv >= 30 ? 1 : 0) && Near(b.Cost, lv >= 30 ? 7f : 8f), $"{lv}단계 자연 드로우 진공관 {TubesIn(b)} · 코스트 {b.Cost}");
+                var sig = Take(b, "k_signal");
+                Check(b.BaseCost(sig.Def) == (lv < 5 ? 1 : 0), $"{lv}단계 신호 교신 코스트 {b.BaseCost(sig.Def)}");
+                float cost = b.Cost; int tubes = TubesIn(b); hp = EnemyLoss(b);
+                b.Play(sig);
+                int n = ColstinProf.CircuitTubes(lv);
+                Check(TubesIn(b) - tubes == n, $"{lv}단계 신호 교신 진공관 {TubesIn(b) - tubes} ({n})");
+                float want = -n - (lv < 5 ? 1 : 0) + ColstinProf.SignalRefund(lv);
+                Check(Near(b.Cost - cost, want), $"{lv}단계 신호 교신 코스트 {b.Cost - cost} ({want})");
+                int dmg = (int)Math.Ceiling(ColstinProf.Discharge(lv) + ColstinProf.SignalDischarge(lv, false) - 0.001f) * (lv >= 15 ? b.Enemies.Count(e => e.Alive) : 1);
+                Check(EnemyLoss(b) - hp == dmg, $"{lv}단계 신호 교신 방전 피해 {EnemyLoss(b) - hp} ({dmg})");
+                bool top = b.Deck.Count > 0 && CardLibrary.IsTube(b.Deck[0].Def), top2 = b.Deck.Count > 1 && CardLibrary.IsTube(b.Deck[1].Def);
+                Check(top == (lv >= 10) && top2 == (lv >= 20), $"{lv}단계 직송: 맨 위 {top} · 둘째 {top2}");
+                Check(sig.Zone == (lv >= 30 ? Zone.Deck : Zone.Discard) && (lv < 30 || b.Deck[b.Deck.Count - 1] == sig), $"{lv}단계 신호 교신이 간 곳 {sig.Zone}");
+                // 코스트가 모자라면 무료
+                b.Cost = 0.5f;
+                Top(b, "c_load");
+                int red = InDeck(b, "d_tube_red");
+                var s2 = Take(b, "k_signal");
+                if (lv >= 5) { b.Play(s2); Check(Near(b.Cost, 0.5f) && InDeck(b, "d_tube_red") - red == n, $"{lv}단계 코스트가 모자라면 무료: 코스트 {b.Cost}"); }
+            }
+            // 광역 송출 25단계: 상태이상에 걸린 적은 2배 (강화 후 3배), 강화 후 이중 회선 · 무한 교신 코스트 -1
+            foreach (int lv in new[] { 20, 25, 30 })
+            {
+                var b = MakeK(lv);
+                var sick = b.Enemies[0];
+                b.ApplyStatus(sick, Status.Freeze, 99f);
+                Top(b, "m_aid", "m_curtain");
+                int hp = sick.MaxHp - sick.Hp;
+                var sig = Epi(b, "k_signal");
+                b.Play(sig);
+                float one = ColstinProf.Discharge(lv) + ColstinProf.SignalDischarge(lv, true);
+                int want = 2 * (int)Math.Ceiling(one * (lv >= 25 ? 3f : 1f) - 0.001f);
+                Check(sick.MaxHp - sick.Hp - hp == want, $"강화 {lv}단계 상태이상 적의 방전 피해 {sick.MaxHp - sick.Hp - hp} ({want})");
+                Check(b.Deck.Take(2).All(x => x.DualLine), $"강화 {lv}단계 이중 회선 표시");
+                var aid = b.Hand.FirstOrDefault(x => x.Def.Id == "m_aid");
+                Check(aid != null && b.EffectiveCost(aid) == b.BaseCost(aid.Def) - (lv >= 30 ? 1 : 0), $"강화 {lv}단계 다시 뽑은 카드 코스트 {(aid != null ? b.EffectiveCost(aid) : -1)}");
+                if (lv >= 30 && aid != null)
+                {
+                    b.Cost = 10f;
+                    b.Play(aid);
+                    Check(aid.CarryCostMod == 0, "강화 30단계: 쓰고 나면 코스트 -1이 사라짐");
+                }
+            }
+            // 진공관 기본 · 부가 효과
+            foreach (int lv in levels)
+            {
+                float K = 1f + MarienProf.Amp(5);
+                var b = MakeK(lv);
+                int hp = EnemyLoss(b);
+                BurstTube(b, CardColor.Red);
+                int zaps = 2 * ColstinProf.Discharge(lv);
+                Check(EnemyLoss(b) - hp == ColstinProf.TubeRed(lv) + zaps, $"{lv}단계 빨강 진공관 {EnemyLoss(b) - hp} ({ColstinProf.TubeRed(lv)} + 방전 {zaps})");
+                Check(Near(b.RedBoost, ColstinProf.RedBoost(lv)), $"{lv}단계 다음 빨강 카드 +{b.RedBoost}");
+                BurstTube(b, CardColor.Red);
+                if (lv >= 5)
+                {
+                    Check(Near(b.RedBoost, 2 * ColstinProf.RedBoost(lv)), $"{lv}단계 빨강 누적은 더하기 {b.RedBoost}");
+                    var tgt = b.CurrentTarget();
+                    int before = tgt.Hp;
+                    b.Cost = 10f; // 노랑 할인은 아직 없음
+                    b.Play(Take(b, "c_load"));
+                    int want = (int)Math.Ceiling(CastilProf.LoadDamage(5, false) * (1f + 2 * ColstinProf.RedBoost(lv)) - 0.001f);
+                    Check(before - tgt.Hp == want, $"{lv}단계 빨강 강화된 장전 사격 {before - tgt.Hp} ({want})");
+                    Check(Near(b.RedBoost, 0f), $"{lv}단계 빨강 강화를 다 씀 ({b.RedBoost})");
+                }
+                b = MakeK(lv);
+                int sh = b.Allies[0].Shield;
+                BurstTube(b, CardColor.Blue);
+                BurstTube(b, CardColor.Blue);
+                int blue = 2 * (ColstinProf.TubeBlue(lv) + (int)Math.Ceiling(ColstinProf.TubeBlue(lv) * MarienProf.Amp(5) - 0.0001));
+                Check(b.Allies[0].Shield - sh == blue, $"{lv}단계 파랑 진공관 2장 보호막 {b.Allies[0].Shield - sh} ({blue})");
+                float mul = ColstinProf.BlueMul(lv) * ColstinProf.BlueMul(lv);
+                Check(Near(b.BlueMul, mul), $"{lv}단계 파랑 누적은 곱하기 {b.BlueMul} ({mul})");
+                {
+                    var foe = b.Enemies.First(e => e.Alive);
+                    foreach (var o in b.Enemies.Where(e => e != foe)) { o.Hp = 0; }
+                    foe.AoeEvery = 0; foe.AttackDamage = 100; foe.Rules = null;
+                    var sums = b.Allies.Sum(a => a.Hp + a.Shield);
+                    b.EnemiesHold = false;
+                    foe.Gauge = foe.GaugeMax;
+                    b.DrawTimer = 99f;
+                    b.Tick(0.01f);
+                    b.EnemiesHold = true;
+                    int lost = sums - b.Allies.Sum(a => a.Hp + a.Shield), wantLost = (int)Math.Floor(100 * mul + 0.001f);
+                    Check(lost == wantLost && Near(b.BlueMul, 1f), $"{lv}단계 파랑: 100 피해가 {lost} ({wantLost}) · 남은 배율 {b.BlueMul}");
+                }
+                b = MakeK(lv);
+                foreach (var a in b.Allies) a.Hp = 10;
+                BurstTube(b, CardColor.Green);
+                int healed = b.Allies.Count(a => a.Hp > 10), who = Math.Min(b.Allies.Count, ColstinProf.GreenTargets(lv));
+                int each = 10 + (int)Math.Ceiling(ColstinProf.TubeGreen(lv) * K - 0.0001f);
+                Check(healed == who && b.Allies.Where(a => a.Hp > 10).All(a => a.Hp == each), $"{lv}단계 초록 진공관: {healed}명 ({who}) · 체력 {b.Allies.Max(a => a.Hp)} ({each})");
+                BurstTube(b, CardColor.Green);
+                Check(Near(b.GreenBoost, 2 * ColstinProf.GreenBoost(lv)), $"{lv}단계 다음 회복 +{b.GreenBoost} (진공관끼리는 소모 안 함)");
+                if (lv >= 20)
+                {
+                    var a = b.Allies[0]; a.Hp = 10;
+                    float g = b.GreenBoost;
+                    b.Heal(a, 20);
+                    int boosted = 20 + (int)Math.Ceiling(20 * g - 0.001f), want = 10 + boosted + (int)Math.Ceiling(boosted * MarienProf.Amp(5) - 0.0001);
+                    Check(a.Hp == want && b.GreenBoost == 0f, $"{lv}단계 늘어난 회복 {a.Hp - 10} ({want - 10})");
+                }
+                b = MakeK(lv);
+                b.Cost = 5f;
+                Top(b, "m_aid");
+                BurstTube(b, CardColor.Yellow);
+                Check(Near(b.Cost, 5f + ColstinProf.TubeYellow(lv) - (lv >= 30 ? 0f : 0f)), $"{lv}단계 노랑 진공관 코스트 {b.Cost}");
+                BurstTube(b, CardColor.Yellow);
+                b.Cost = 10f;
+                float ym = ColstinProf.YellowMul(lv) * ColstinProf.YellowMul(lv);
+                var free = lv >= 5 ? Take(b, "k_signal") : null;
+                if (free != null) { Top(b, "m_curtain"); b.Play(free); Check(Near(b.YellowMul, ym), $"{lv}단계 0코스트 카드는 할인을 소모하지 않음 {b.YellowMul} ({ym})"); }
+                b.Cost = 10f;
+                var load = Take(b, "c_load");
+                Check(Near(b.PayCost(load), (float)Math.Round(2f * ym, 3), 0.002f), $"{lv}단계 할인된 장전 사격 코스트 {b.PayCost(load)} ({2f * ym})");
+                b.Play(load);
+                Check(Near(b.Cost, 10f - (float)Math.Round(2f * ym, 3), 0.002f) && b.YellowMul == 1f, $"{lv}단계 할인을 다 씀: 코스트 {b.Cost}");
+                b = MakeK(lv);
+                foreach (var o in b.Enemies.Skip(1)) o.Hp = 0;
+                var foe2 = b.Enemies[0];
+                BurstTube(b, CardColor.Purple);
+                Check(foe2.Statuses.Count == 2 && foe2.Statuses.Values.All(v => Near(v, lv < 5 ? 1f : 5f)), $"{lv}단계 보라 진공관 상태이상 {foe2.Statuses.Count}종");
+                Check(foe2.TubeMarks.Count == (lv >= 5 ? 1 : 0), $"{lv}단계 보라 중첩 {foe2.TubeMarks.Count}");
+                if (lv >= 5)
+                {
+                    double v0 = Battle.TubeVuln(foe2, DamageType.None);
+                    Check(Math.Abs(v0 - (1 + ColstinProf.PurpleVuln(lv))) < 0.001, $"{lv}단계 보라 받는 피해 ×{v0}");
+                    BurstTube(b, CardColor.Purple);
+                    Check(foe2.TubeMarks.Count == 2 && Math.Abs(Battle.TubeVuln(foe2, DamageType.None) - v0 * v0) < 0.001, $"{lv}단계 보라 중첩은 곱하기");
+                    if (lv >= 30)
+                    {
+                        var on = foe2.TubeMarks[0].On[0];
+                        var type = new[] { DamageType.Slash, DamageType.Burn, DamageType.Pierce, DamageType.Blunt }.First(t => Battle.WeakStatus(t) == on);
+                        Check(Battle.TubeVuln(foe2, type) > v0 * v0 * 1.5, "30단계 보라: 그 상태이상의 약점이면 더");
+                    }
+                    b.DrawTimer = 99f;
+                    for (int i = 0; i < 60; i++) { b.DrawTimer = 99f; b.Tick(0.1f); }
+                    Check(foe2.Statuses.Count == 0 && foe2.TubeMarks.Count == 0, $"{lv}단계 상태이상이 풀리면 보라 중첩도 사라짐 ({foe2.TubeMarks.Count})");
+                }
+            }
+            // 패시브 10 · 25단계: 콜스틴이 뽑은 파생 카드의 효과 2번 · 3번, 드로우는 1장
+            foreach (int lv in levels)
+            {
+                var b = MakeK(lv);
+                b.AddToDeckTop(CardLibrary.DensityCard, 1);
+                b.Deck.Insert(1, Take2(b, "m_aid"));
+                var sig = Take(b, "k_signal");
+                Top(b, CardLibrary.DensityId, "m_aid");
+                int hand = b.Hand.Count;
+                b.Play(sig);
+                Check(b.Overcharge == ColstinProf.DerivativeTimes(lv) && b.Hand.Count == hand, $"{lv}단계 콜스틴이 뽑은 밀도 증가: 응집 {b.Overcharge} ({ColstinProf.DerivativeTimes(lv)}) · 손패 {b.Hand.Count - hand:+0;-0;0}");
+            }
+            // 패시브 15단계: 진공관이 5번 뽑을 때마다 진공관 1장
+            foreach (int lv in new[] { 14, 15 })
+            {
+                var b = MakeK(lv);
+                b.AddToDeckTop(CardLibrary.Tube(CardColor.Blue), 5);
+                int count = b.CircuitCount; float cost = b.Cost;
+                b.DrawOne(DrawSource.Natural);
+                Check(b.CircuitCount - count == (lv >= 15 ? 1 : 0) && Near(cost - b.Cost, lv >= 15 ? 1f : 0f), $"{lv}단계 진공관 5번 드로우 → 진공관 {b.CircuitCount - count} · 코스트 {b.Cost - cost}");
+                Check(InDeck(b, "d_tube_blue") == (lv >= 15 ? 1 : 0), $"{lv}단계 직전에 소모된 파랑과 같은 색");
+            }
+            // 전파 증폭: 시간 · 코스트 회복 · 진공관 · 축전 · 더블 / 트리플
+            foreach (int lv in levels)
+                foreach (bool epi in new[] { false, true })
+                {
+                    string at = $"{(epi ? "강화 " : "")}{lv}단계 전파 증폭";
+                    var b = MakeK(lv);
+                    var amp = epi ? Epi(b, "k_amp") : Take(b, "k_amp");
+                    int tubes = TubesIn(b);
+                    b.Play(amp);
+                    Check(b.AmpDraw == 1 && TubesIn(b) - tubes == ColstinProf.AmpTubes(lv, epi), $"{at}: 드로우 +{b.AmpDraw} · 진공관 {TubesIn(b) - tubes} ({ColstinProf.AmpTubes(lv, epi)})");
+                    b.Cost = 10f;
+                    b.Play(Take(b, "m_aid")); // 축전 1장
+                    Check(b.AmpCharge == ColstinProf.AmpCharge(lv, epi), $"{at} 축전 {b.AmpCharge} ({ColstinProf.AmpCharge(lv, epi)})");
+                    foreach (var o in b.Enemies.Skip(1)) o.Hp = 0;
+                    b.Cost = 10f;
+                    // 대량 발주로 봄 (신호 교신은 직송한 진공관을 늘어난 드로우가 바로 뽑아서 수가 달라짐)
+                    var o1 = Take(b, "k_order");
+                    o1.HandCostMod = -9;
+                    Top(b, "c_load", "m_curtain", "c_shock");
+                    int hp = EnemyLoss(b), circuits = b.CircuitCount, hand = b.Hand.Count;
+                    b.Play(o1);
+                    int rep = ColstinProf.AmpRepeat(lv, epi), n = ColstinProf.CircuitTubes(lv);
+                    int zap = ColstinProf.Discharge(lv) + ColstinProf.AmpCharge(lv, epi);
+                    Check(b.Hand.Count == hand + 2 + (lv >= 30 ? 1 : 0) && EnemyLoss(b) - hp == zap * rep * 3, $"{at} → 대량 발주: 손패 {b.Hand.Count - hand:+0;-0;0} · 방전 {EnemyLoss(b) - hp} ({zap * rep * 3})");
+                    Check(b.CircuitCount - circuits == 3 * n * rep, $"{at} → 진공관 {b.CircuitCount - circuits} ({3 * n * rep})");
+                    float want = 10f + ColstinProf.AmpRefund(lv, epi);
+                    for (int i = 3 * (rep > 2 ? 1 : rep); i > 0 && n > 0 && want >= n; i--) want -= n; // 모자라면 그때부터 무료
+                    Check(Near(b.Cost, want), $"{at} → 코스트 {b.Cost} ({want})");
+                    Check(b.AmpDraw == 0 && b.AmpCharge == 0, $"{at}이 다 쓰임");
+                    b.Play(epi ? Take(b, "k_amp") : Take(b, "k_amp"));
+                    b.DrawTimer = 99f;
+                    for (int i = 0; i < 85; i++) b.Tick(0.1f);
+                    Check((b.AmpDraw > 0) == (lv >= 5), $"{at}: 8.5초 뒤 드로우 +{b.AmpDraw}");
+                }
+            // 대량 발주: 코스트 · 자연 드로우 당기기 · 복사본 · 손패로
+            foreach (int lv in levels)
+                foreach (bool epi in new[] { false, true })
+                {
+                    string at = $"{(epi ? "강화 " : "")}{lv}단계 대량 발주";
+                    var b = MakeK(lv);
+                    Top(b, "m_aid", "c_shock"); // 응급 준비보다 약점 저격이 비쌈
+                    var o = epi ? Epi(b, "k_order") : Take(b, "k_order");
+                    Check(b.BaseCost(o.Def) == (lv >= 4 ? 5 : lv >= 2 ? 6 : 7), $"{at} 코스트 {b.BaseCost(o.Def)}");
+                    b.DrawTimer = 5f;
+                    int hand = b.Hand.Count;
+                    b.Play(o);
+                    Check(Near(b.DrawTimer, 5f * (1f - ColstinProf.OrderDrawCut(lv, epi))), $"{at} 자연 드로우까지 {b.DrawTimer}");
+                    Check(b.Hand.Count == hand + 1 + (lv >= 30 ? 1 : 0) && o.Zone == (lv >= 30 ? Zone.Hand : Zone.Discard), $"{at}: 손패 {b.Hand.Count - hand:+0;-0;0} · 간 곳 {o.Zone}");
+                    var copies = b.Deck.Where(x => x.Def.IsCopy).ToList();
+                    int want = lv < 10 ? 0 : lv < 20 ? 1 : 2 * ColstinProf.OrderCopiesEach(lv, epi);
+                    Check(copies.Count == want, $"{at} 복사본 {copies.Count} ({want})");
+                    if (lv >= 15 && lv < 20) Check(copies.All(x => x.Def.Id == "c_shock"), $"{at}: 비싼 카드를 복사");
+                    Check(copies.All(x => x.Def.IsDerivative && x.Def.ExhaustOnPlay && b.EffectiveCost(x) == Math.Max(0, b.BaseCost(x.Def) - ColstinProf.OrderCopyCut(lv, epi))), $"{at} 복사본의 코스트 · 성질");
+                }
+            // 복사본: 콜스틴이 뽑으면 효과 2번 · 3번, 소멸로 셈, 복사본을 쓰면 원래 주인의 특성은 받지 않음
+            foreach (int lv in new[] { 10, 25 })
+            {
+                var b = MakeK(lv);
+                var src = Take(b, "m_aid");
+                var copy = b.AddToDeck(src.Def.Copy(), 1)[0];
+                b.Deck.Remove(copy); b.Deck.Insert(0, copy);
+                b.Play(Take(b, "k_signal"));
+                Check(copy.Zone == Zone.Hand, $"{lv}단계 복사본이 손에");
+                b.Cost = 10f;
+                int caps = InDeck(b, CardLibrary.CapsuleId), ex = b.DerivativesExhausted;
+                float cost = b.PayCost(copy);
+                b.Play(copy);
+                int put = InDeck(b, CardLibrary.CapsuleId) - caps;
+                Check(put == 4 * ColstinProf.DerivativeTimes(lv), $"{lv}단계 콜스틴이 뽑은 응급 준비 복사본: 캡슐 {put} ({4 * ColstinProf.DerivativeTimes(lv)})");
+                Check(copy.Zone == Zone.Exhausted && b.DerivativesExhausted == ex + 1 && Near(b.Cost, 10f - cost), $"{lv}단계 복사본은 소멸 {copy.Zone} · 코스트 {b.Cost}");
+            }
+            // 마이너스 발주 (강화 30단계)
+            {
+                var b = MakeK(30);
+                var o = Epi(b, "k_order");
+                o.HandCostMod = -5;
+                b.Cost = 10f;
+                b.Play(Take(b, "m_aid"));
+                Check(o.HandCostMod == -6 && b.EffectiveCost(o) == 0 && b.OrderOvershoot(o) == 1, $"마이너스 발주: 할인 {o.HandCostMod} · 0 아래 {b.OrderOvershoot(o)}");
+                var n = MakeK(29);
+                var o2 = Epi(n, "k_order");
+                o2.HandCostMod = -5;
+                n.Cost = 10f;
+                n.Play(Take(n, "m_aid"));
+                Check(o2.HandCostMod == -5 && n.OrderOvershoot(o2) == 0, "29단계는 0에서 멈춤");
+            }
+            // 우회 통신: 되돌리는 코스트 · 즉시 송신 · 전파 방해 · 전면 송신
+            foreach (int lv in levels)
+            {
+                var b = MakeK(lv, CardLibrary.Cols);
+                b.LeaderCooldown = 0f;
+                b.Cost = 6f;
+                Top(b, "m_curtain", "m_curtain");
+                foreach (var e in b.Enemies) { e.Gauge = e.GaugeMax * 0.5f; }
+                float gauge = b.Enemies.Sum(e => e.Gauge / e.GaugeMax);
+                int ex = b.DerivativesExhausted, tubes = TubesIn(b), hand = b.Hand.Count;
+                Check(b.UseLeader(), $"{lv}단계 우회 통신 사용");
+                int made = 2 * ColstinProf.CircuitTubes(lv), now = lv >= 30 ? made : Math.Min(made, ColstinProf.BypassInstant(lv));
+                Check(b.Hand.Count == hand + 2 && Near(b.Cost, 6f + ColstinProf.BypassReturn(lv)), $"{lv}단계 우회 통신 코스트 {b.Cost} ({6f + ColstinProf.BypassReturn(lv)})");
+                Check(b.DerivativesExhausted - ex == now && TubesIn(b) - tubes == (lv >= 30 ? made : made - now), $"{lv}단계 즉시 송신 {b.DerivativesExhausted - ex} ({now}) · 덱에 {TubesIn(b) - tubes}");
+                float moved = gauge - b.Enemies.Sum(e => e.Gauge / e.GaugeMax);
+                Check(Near(moved, 2 * ColstinProf.BypassJam(lv), 0.002f), $"{lv}단계 전파 방해 {moved} ({2 * ColstinProf.BypassJam(lv)})");
+            }
+            // 30단계 무한 교신 · 상시 발주 · 전 대역 · 트리플이 겹쳐도 멈추지 않음
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var run = RunState.FromIds(new[] { CardLibrary.Cols, CardLibrary.Mari, CardLibrary.Iso, CardLibrary.Rose }, CardLibrary.Cols); // 카스틸은 적이 바로 쓰러져서 뺌
+                run.UseFixedLevels(30);
+                var b = Battle.CreatePrototype(5, run);
+                foreach (var id in new[] { "k_signal", "k_amp", "k_order" }) b.ForceEpiphany(b.Deck.First(x => x.Def.Id == id).Def, false);
+                b.EnemiesHold = true;
+                foreach (var e in b.Enemies) { e.MaxHp = 2000000000; e.Hp = 2000000000; }
+                b.Start();
+                var ai = new AutoPlayer();
+                int most = 0;
+                for (int i = 0; i < 1200 && b.Result == BattleResult.None; i++)
+                {
+                    ai.Update(b, 0.05f); b.Tick(0.05f);
+                    most = Math.Max(most, b.Deck.Count);
+                    foreach (var e in b.Enemies.Where(x => x.Alive)) e.Hp = e.MaxHp; // 쓰러지지 않게 채움
+                    if (sw.ElapsedMilliseconds > 60000) break;
+                }
+                log($"  30단계 강화 콜스틴 60초: {sw.ElapsedMilliseconds}ms · 전투 시간 {b.Time:0.0}초 · 덱 최대 {most}장 · 진공관 {b.CircuitCount} · 결과 {b.Result}");
+                Check(sw.ElapsedMilliseconds < 60000, "30단계 강화 콜스틴이 너무 느림");
+            }
+        }
+
+        static CardInstance Take2(Battle b, string id) { var c = b.Deck.First(x => x.Def.Id == id); b.Deck.Remove(c); return c; }
+
+        /// <summary>0~30단계 콜스틴 문구가 수치 · 이정표와 맞는지</summary>
+        static void ColstinTexts()
+        {
+            log("[콜스틴 문구 0~30단계]");
+            var keep = RunState.LevelSource;
+            try
+            {
+                for (int lv = 0; lv <= 30; lv++)
+                {
+                    int at = lv;
+                    RunState.LevelSource = id => at;
+                    var ch = CardLibrary.Character(CardLibrary.Cols);
+                    CardDef C(string id) => ch.Cards.First(c => c.Id == id);
+                    Check(ch.PassiveDesc.Contains($"관통 피해 {ColstinProf.Discharge(lv)} ") && ch.PassiveDesc.Contains("전 대역") == (lv >= 30) && ch.PassiveDesc.Contains("번 더 발동") == (lv >= 10), $"{lv}단계 패시브 문구 ({ch.PassiveDesc})");
+                    var sig = C("k_signal"); var amp = C("k_amp"); var ord = C("k_order");
+                    Check(sig.Cost == (lv < 5 ? 1 : 0) && ord.Cost == ColstinProf.OrderCost(lv), $"{lv}단계 카드에 적힌 코스트 {sig.Cost} · {ord.Cost}");
+                    Check(sig.Desc.Contains("직송") == (lv >= 10) && sig.Desc.Contains("광역 송출") == (lv >= 15) && sig.Desc.Contains("무한 교신") == (lv >= 30) && !sig.Desc.Contains("이중 회선") && sig.DescEpiphany.Contains("이중 회선") == (lv >= 20), $"{lv}단계 신호 교신 문구");
+                    Check(amp.Desc.Contains("축전") == (lv >= 15) && amp.Desc.Contains("더블") == (lv >= 30) && amp.DescEpiphany.Contains("트리플") == (lv >= 30) && amp.DescEpiphany.Contains("[진공관]"), $"{lv}단계 전파 증폭 문구");
+                    Check(ord.Desc.Contains("[복사본]") == (lv >= 10) && ord.Desc.Contains("가장 비싼") == (lv >= 15 && lv < 20) && ord.Desc.Contains("상시 발주") == (lv >= 30) && ord.DescEpiphany.Contains("0 아래로도") == (lv >= 30), $"{lv}단계 대량 발주 문구");
+                    Check(ch.LeaderCard.Desc.Contains("즉시 송신") == (lv >= 10 && lv < 30) && ch.LeaderCard.Desc.Contains("전파 방해") == (lv >= 15) && ch.LeaderCard.Desc.Contains("전면 송신") == (lv >= 30), $"{lv}단계 우회 통신 문구");
+                    Check(CardLibrary.Tubes[0].Desc.Contains($"관통 피해 {ColstinProf.TubeRed(lv)}.") && CardLibrary.Tubes[0].Desc.Contains("다음에") == (lv >= 5), $"{lv}단계 빨강 진공관 문구");
+                    if (lv == 4 || lv == 5 || lv == 25 || lv == 30)
+                    {
+                        log($"  {lv}단계 패시브: {ch.PassiveDesc.Replace("\n", " / ")}");
+                        foreach (var c in new[] { sig, amp, ord }) log($"    {c.Name}: {c.Desc.Replace("\n", " / ")}\n      강화: {c.DescEpiphany.Replace("\n", " / ")}");
+                        log($"    {ch.LeaderCard.Name}: {ch.LeaderCard.Desc}");
+                        foreach (var t in CardLibrary.Tubes) log($"    {t.Name}: {t.Desc}");
+                    }
+                }
+            }
+            finally { RunState.LevelSource = keep; CardLibrary.Character(CardLibrary.Cols); }
         }
 
         // ───────────────────────────── 4) 자동 여정 ─────────────────────────────

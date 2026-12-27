@@ -121,16 +121,18 @@ namespace SteamPunkCard.Battle.EditorTools
                 Check(Near(b.Cost, cost + 0.1f + 1f), $"최신 기관 코스트 {cost} → {b.Cost} (+0.1 +1)");
                 Check(InDeck(b, CardLibrary.EngineId) == 0 && b.DerivativesExhausted == ex + 1, "최신 기관: 소멸하고 덱에 다시 생기지 않음");
             }
-            // 압력 조절: 패시브로 뽑은 카드가 0코스트
+            // 압력 조절: 카드 효과로 뽑은 카드만 0코스트, 이어서 특성으로 뽑은 카드는 원래 코스트 (2026-12-27)
             {
                 var b = Make(rm, CardLibrary.Mari);
                 b.DeckInsertOverride = d => int.MaxValue;
-                Top(b, "m_curtain");
+                Top(b, "m_curtain", "m_guard");
                 var t = Take(b, "r_tune");
                 b.Play(t);
                 var got = b.Hand.FirstOrDefault(c => c.Def.Id == "m_curtain");
-                Check(got != null && b.EffectiveCost(got) == 0, "압력 조절: 패시브로 뽑은 방열 커튼이 0코스트");
-                Check(!b.FreeNextRosettaDraw, "압력 조절: 표시가 남아 있음");
+                Check(got != null && b.EffectiveCost(got) == 0, "압력 조절: 카드 효과로 뽑은 방열 커튼이 0코스트");
+                var second = b.Hand.FirstOrDefault(c => c.Def.Id == "m_guard");
+                Check(second != null && b.EffectiveCost(second) == b.BaseCost(second.Def) && b.BaseCost(second.Def) > 0, "압력 조절: 이어서 특성으로 뽑은 방호 강화는 원래 코스트");
+                Check(!b.TuneDrawing, "압력 조절: 표시가 남아 있음");
                 // 다음 로제타 카드로 뽑은 카드는 공짜가 아님
                 Top(b, "m_aid");
                 b.Play(Take(b, "r_valve"));
@@ -264,7 +266,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 b.Play(Take(b, "k_signal"));
                 Check(Near(b.Cost, 0.4f) && InDeck(b, "d_tube_green") == 1, $"코스트가 없으면 무료로 초록 진공관: 코스트 {b.Cost}");
             }
-            // 진공관 5종: 뽑히면 발동 + 1장 드로우. 콜스틴이 뽑으면 효과 2번 (진공관 · 코스트 소모 없음)
+            // 진공관 5종 (5단계): 뽑히면 발동 + 1장 드로우. 2026-12-27: 콜스틴이 뽑아도 5단계에서는 효과 1번 (10단계부터 2번)
             {
                 var b = Make(km, CardLibrary.Mari);
                 b.DeckInsertOverride = d => int.MaxValue;
@@ -278,9 +280,9 @@ namespace SteamPunkCard.Battle.EditorTools
                 var sig = Take(b, "k_signal");
                 hand = b.Hand.Count; cost = b.Cost;
                 int tubes = b.CircuitCount;
-                b.Play(sig); // 손 −1, 진공관 2번 발동 (+3) → 대신 드로우 2장
-                Check(Near(b.Cost, cost + 3f), $"콜스틴이 뽑은 노랑 진공관: 코스트 +{b.Cost - cost:0.#} (효과 2번 = 3, 코스트 소모 없음)");
-                Check(b.Hand.Count == hand - 1 + 2, $"콜스틴이 뽑은 진공관: 손패 {b.Hand.Count - hand:+0;-0} (신호 교신 −1, 대신 드로우 2장)");
+                b.Play(sig); // 손 −1, 진공관 발동 (+1.5) → 대신 드로우 1장
+                Check(Near(b.Cost, cost + 1.5f), $"콜스틴이 뽑은 노랑 진공관: 코스트 +{b.Cost - cost:0.#} (1.5, 코스트 소모 없음)");
+                Check(b.Hand.Count == hand - 1 + 1, $"콜스틴이 뽑은 진공관: 손패 {b.Hand.Count - hand:+0;-0} (신호 교신 −1, 대신 드로우 1장)");
                 Check(b.CircuitCount == tubes, "진공관의 대신 드로우로는 진공관이 또 생기지 않음");
 
                 var e = b.Enemies[0];
@@ -289,7 +291,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 Top(b, "d_tube_red");
                 int hp = e.Hp;
                 b.DrawOne(DrawSource.Natural);
-                Check(hp - e.Hp >= 20 + 3, $"빨강 진공관: 피해 {hp - e.Hp} (방전 3 + 관통 20 이상)");
+                Check(hp - e.Hp >= 20 + 5, $"빨강 진공관: 피해 {hp - e.Hp} (방전 5 + 관통 20 이상)");
                 b.AddToDeck(CardLibrary.Tube(CardColor.Blue), 1);
                 Top(b, "d_tube_blue");
                 int sh = b.Allies.Min(a => a.Shield);
@@ -307,7 +309,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 b.DrawOne(DrawSource.Natural);
                 Check(hurt.Hp - hp0 == 32, $"초록 진공관: 회복 {hurt.Hp - hp0} (25 + 25% = 32)");
             }
-            // 콜스틴이 뽑은 밀도 증가: 탄약 응집 +2, 2장 드로우
+            // 콜스틴이 뽑은 밀도 증가 (5단계): 탄약 응집 +1, 1장 드로우
             {
                 var b = Make(km, CardLibrary.Mari);
                 b.DeckInsertOverride = d => int.MaxValue;
@@ -316,7 +318,7 @@ namespace SteamPunkCard.Battle.EditorTools
                 var sig = Take(b, "k_signal");
                 int hand = b.Hand.Count;
                 b.Play(sig);
-                Check(b.Overcharge == 2 && b.Hand.Count == hand - 1 + 2, $"콜스틴이 뽑은 밀도 증가: 탄약 응집 {b.Overcharge} (2) · 손패 {b.Hand.Count - hand:+0;-0} (+1)");
+                Check(b.Overcharge == 1 && b.Hand.Count == hand - 1 + 1, $"콜스틴이 뽑은 밀도 증가: 탄약 응집 {b.Overcharge} (1) · 손패 {b.Hand.Count - hand:+0;-0} (0)");
             }
             // 강화 대량 발주: 2장 드로우 → 2장을 맨 위로 → 2장 드로우 (같은 2장을 두 번 뽑음 = 진공관 4개)
             {

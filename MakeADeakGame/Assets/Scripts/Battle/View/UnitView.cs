@@ -495,6 +495,7 @@ namespace SteamPunkCard.Battle.View
                 if (traitFolded) chipList.Add(ChipInfo.Ghost(TraitChip, UIKit.Hex(0xD8B0FF)));
                 if (u.Cpu != null) chipList.Add(ChipInfo.Ghost($"피해 감소 {u.Cpu.Cut * 100f:0}%", UIKit.Hex(0x9FE0FF)));
                 foreach (var kv in u.Statuses) chipList.Add(ChipInfo.Solid($"{UIKit.StatusName(kv.Key)} {kv.Value:0}초", UIKit.StatusColor(kv.Key)));
+                if (u.TubeMarks.Count > 0) chipList.Add(ChipInfo.Solid($"받는 피해 +{(Battle.TubeVuln(u, DamageType.None) - 1.0) * 100:0}%", UIKit.Hex(0xC9A8FF))); // 콜스틴 보라 진공관 (5단계~)
                 if (u.AttackHalved) chipList.Add(ChipInfo.Solid("다음 공격 -50%", UIKit.Hex(0xC9A8FF))); // 콜스틴 방전 회로(보라)
                 chips.Set(alive ? chipList : null);
                 float more = Mathf.Max(0, chips.Lines - 1) * chips.Pitch;

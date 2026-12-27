@@ -41,7 +41,7 @@ namespace SteamPunkCard.Battle.View
         {
             var c = HandCard(id);
             if (c == null) return;
-            float need = Battle.EffectiveCost(c);
+            float need = Battle.PayCost(c);
             if (Battle.Cost < need) Battle.Cost = need;
         }
 

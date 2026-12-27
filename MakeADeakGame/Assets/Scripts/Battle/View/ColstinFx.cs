@@ -259,10 +259,10 @@ namespace SteamPunkCard.Battle.View
             Kill(img);
         }
 
-        // ───────── 패시브 ①: 드로우마다 관통 3 ─────────
+        // ───────── 패시브 ①: 드로우마다 관통 피해 (단계별 1 ~ 25) ─────────
         void OnZap(Unit e)
         {
-            if (e == null || !HasArt || !GameSettings.FxCards) return; // 끔: 번개 없이 관통 3이 바로 보임 (타격 묶음을 받지 않음)
+            if (e == null || !HasArt || !GameSettings.FxCards) return; // 끔: 번개 없이 관통 피해가 바로 보임 (타격 묶음을 받지 않음)
             var v = viewOf?.Invoke(e);
             if (v == null) return;
             if (zaps.Count > 120) { zaps[0].Hit?.ReleaseAll(); zaps.RemoveAt(0); }
@@ -273,21 +273,24 @@ namespace SteamPunkCard.Battle.View
         {
             if (zaps.Count == 0 || Now - lastZap < ZapGap) return;
             int n = 0;
-            Vector2 at = Vector2.zero;
+            var spots = new List<Vector2>(); // 맞은 적마다 한 줄기 (신호 교신 15단계 광역 송출은 모든 적), 한 번에 4줄기까지
             for (int i = zaps.Count - 1; i >= 0; i--)
             {
                 if (zaps[i].Due > Now) continue;
-                if (n == 0) at = zaps[i].At; // 가장 나중에 맞은 적에게
+                if (spots.Count < 4 && !spots.Contains(zaps[i].At)) spots.Add(zaps[i].At); // 나중에 맞은 적부터
                 n++;
-                zaps[i].Hit?.ReleaseAll(); // 번개가 나가는 순간 관통 3이 보임 (한 줄기로 합쳐진 것도 함께)
+                zaps[i].Hit?.ReleaseAll(); // 번개가 나가는 순간 관통 피해가 보임 (한 줄기로 합쳐진 것도 함께)
                 zaps.RemoveAt(i);
             }
             if (n == 0) return;
             lastZap = Now;
             int extra = Mathf.Min(n - 1, 4);
             ShowAntenna();
-            StartCoroutine(Bolt(Tip(), at, LimeLight, 34f + 9f * extra, 0.15f));
-            StartCoroutine(SparkPop(at, 70f + 14f * extra, 0.25f, LimeLight));
+            foreach (var at in spots)
+            {
+                StartCoroutine(Bolt(Tip(), at, LimeLight, 34f + 9f * extra, 0.15f));
+                StartCoroutine(SparkPop(at, 70f + 14f * extra, 0.25f, LimeLight));
+            }
         }
 
         // ───────── 패시브 ②: 색 효과 ─────────
