@@ -73,6 +73,7 @@ namespace SteamPunkCard.Battle.View
             // 2026-12-08: [상호작용] 탭 추가 (MainMenuView.Guide). 탭 번호(codexTab)는 예전 것을 그대로 두고 보이는 순서만 소개 다음에
             // 2026-12-15: [세이브 데이터] 탭은 로비에서 바로 들어가는 독립 화면으로 뺌 (MainMenuView.Saves.cs)
             // 2026-12-15: [숙련도] 탭 추가 (MainMenuView.Proficiency). 카드 다음에. 나유시우스는 숙련도 대상이 아니라 없음
+            // 2026-12-29: 0~30 단계 줄(숙련도 트리)은 자리를 많이 써서 탭에서 빼고, 숙련도 줄 오른쪽 끝의 [숙련도 트리] 버튼으로 들어가는 화면으로
             bool hasGuide = CharacterGuides.Has(ch.Id), hasProf = HasProficiency(ch.Id);
             if ((codexTab == GuideTab && !hasGuide) || codexTab == 2) codexTab = 0; // 나유시우스는 안내 없음
             if (codexTab == ProficiencyTab && !hasProf) codexTab = 0;
@@ -102,19 +103,22 @@ namespace SteamPunkCard.Battle.View
             string stat = $"{ch.Title} · 체력 {(int)System.Math.Round(ch.MaxHp * Proficiency.HpMul(lv))}";
             if (touch)
             {
-                // 한 줄 소개는 탭 왼쪽까지만 (넘치면 30까지 줄어듦), 푸는 방법은 숙련도 줄의 오른쪽 끝으로 옮김
+                // 한 줄 소개는 탭 왼쪽까지만 (넘치면 30까지 줄어듦), 푸는 방법은 숙련도 줄의 오른쪽 끝으로 옮김.
+                // 영혼석으로 푸는 전투원은 위 줄의 해금 버튼에 같은 말이 있고 그 자리에 [숙련도 트리] 버튼이 들어가서 적지 않음 (2026-12-29)
                 MenuKit.Fit(TouchType.Sans(MenuKit.Label(root, stat, UIKit.Pt(TS.Footnote), MenuKit.Text2, new Vector2(rx + 4, 838), new Vector2(segLeft - rx - 24, 46))), UIKit.MinFont);
-                if (locked)
+                if (locked && !hasProf)
                     MenuKit.Label(root, how.Trim(), UIKit.Pt(TS.Caption2), MenuKit.Text, new Vector2(R, 786), new Vector2(370, 40), TextAnchor.MiddleRight, FontStyle.Normal, new Vector2(1, 0.5f));
             }
             else MenuKit.Label(root, stat + how, MenuKit.Body, MenuKit.Text2, new Vector2(rx + 4, 850), new Vector2(790, 30));
-            BuildProficiencyBar(root, ch.Id, new Vector2(rx + 4, touch ? 786 : 816), R - rx - (locked ? 400f : 20f));
+            float treeW = touch ? 380f : 230f;
+            BuildProficiencyBar(root, ch.Id, new Vector2(rx + 4, touch ? 786 : 816), R - rx - (hasProf ? treeW + 24f : locked ? 400f : 20f));
+            if (hasProf) BuildProfTreeButton(root, ch.Id, new Vector2(R, touch ? 796f : 819f), new Vector2(treeW, touch ? 76f : 44f));
             BuildUnlockBar(root, ch);
             MenuKit.Segmented(root, new Vector2(segLeft, segY), segW, names, System.Array.IndexOf(order, codexTab), i => { codexTab = order[i]; codexGuideCard = null; Rebuild(); });
 
             if (codexTab == 0) BuildCharacterIntro(root, ch, rx);
             else if (codexTab == GuideTab) BuildCharacterGuide(root, ch, rx);
-            else if (codexTab == ProficiencyTab) BuildCharacterProficiency(root, ch, rx);
+            else if (codexTab == ProficiencyTab) BuildProfPanels(root, ch, rx, CodexTop, false);
             else BuildCharacterCards(root, ch, rx);
         }
 
@@ -150,8 +154,10 @@ namespace SteamPunkCard.Battle.View
             }
             UIKit.GaugeTicks(bg.rectTransform, 10, 0.4f, 2f); // 계기 눈금
             string next = max ? "최대 단계" : $"{Proficiency.Format(exp)} / {Proficiency.Format(to)}";
-            MenuKit.Label(root, next + (lv < Proficiency.BaseLevel ? $"   <color={MenuKit.Text3Hex}>(5단계 = 기본 수치)</color>" : ""),
-                UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text2, left + new Vector2(barX + barW + 16, 0), new Vector2(touch ? 430 : 520, touch ? 40 : 26), TextAnchor.MiddleLeft);
+            float nextW = Mathf.Min(touch ? 430f : 520f, width - barX - barW - 16f);
+            var nextLabel = MenuKit.Label(root, next + (lv < Proficiency.BaseLevel ? $"   <color={MenuKit.Text3Hex}>(5단계 = 기본 수치)</color>" : ""),
+                UIKit.FontSize(MenuKit.Caption, TS.Caption2), MenuKit.Text2, left + new Vector2(barX + barW + 16, 0), new Vector2(nextW, touch ? 40 : 26), TextAnchor.MiddleLeft);
+            if (nextLabel.preferredWidth > nextW) nextLabel.text = next; // 폭이 좁은 화면 (4:3): 덧붙인 말은 빼고 수치만
         }
 
         void BuildCharacterIntro(RectTransform root, CharacterDef ch, float rx)

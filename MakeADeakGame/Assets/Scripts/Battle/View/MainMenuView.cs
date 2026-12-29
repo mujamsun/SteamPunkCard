@@ -22,8 +22,9 @@ namespace SteamPunkCard.Battle.View
     /// </summary>
     public partial class MainMenuView : MonoBehaviour
     {
-        public enum Page { Hub, Entry, CardSwap, Party, Characters, Equipment, Saves, Tutorials, Challenge, Story, Archive } // Challenge = 세이브 데이터 도전 · 스테이지 고르기 (2026-12-01) · Story = 스토리 모드 · 장 고르기 (2026-12-02) · Archive = 기록관 (2026-12-15, MainMenuView.Archive.cs)
+        public enum Page { Hub, Entry, CardSwap, Party, Characters, Equipment, Saves, Tutorials, Challenge, Story, Archive, Proficiency } // Challenge = 세이브 데이터 도전 · 스테이지 고르기 (2026-12-01) · Story = 스토리 모드 · 장 고르기 (2026-12-02) · Archive = 기록관 (2026-12-15, MainMenuView.Archive.cs)
         // Saves = 세이브 데이터 (2026-12-15: 전투원 보기의 탭에서 다시 독립 화면으로, MainMenuView.Saves.cs)
+        // Proficiency = 숙련도 트리 (2026-12-29: 전투원 보기 [숙련도] 탭의 단계 줄을 독립 화면으로, MainMenuView.Proficiency.cs)
 
         PartyBook book;
         List<CharacterDef> roster;
@@ -122,6 +123,7 @@ namespace SteamPunkCard.Battle.View
                 case Page.Challenge: BuildChallenge(root); break; // MainMenuView.Challenge.cs
                 case Page.Story: BuildStory(root); break;         // MainMenuView.Story.cs
                 case Page.Archive: BuildArchive(root); break;     // MainMenuView.Archive.cs
+                case Page.Proficiency: BuildProficiency(root); break; // MainMenuView.Proficiency.cs (2026-12-29: 전투원 보기의 [숙련도 트리] 버튼)
                 default: BuildHub(root); break;
             }
             if (HasTabs(Current)) BuildTabBar(root);
@@ -220,8 +222,8 @@ namespace SteamPunkCard.Battle.View
 
         const float TabBarH = 124f;
 
-        /// <summary>아래 탭 줄이 있는 화면 (메뉴 깊이 1단계: 어디서든 한 번에 이동). 전투 진입 · 시작 카드 · 세이브 데이터 · 도전 · 기록관처럼 로비에서 한 단계 들어간 화면에는 없음</summary>
-        static bool HasTabs(Page p) => p != Page.Entry && p != Page.CardSwap && p != Page.Challenge && p != Page.Saves && p != Page.Archive;
+        /// <summary>아래 탭 줄이 있는 화면 (메뉴 깊이 1단계: 어디서든 한 번에 이동). 전투 진입 · 시작 카드 · 세이브 데이터 · 도전 · 기록관 · 숙련도 트리처럼 로비나 탭에서 한 단계 들어간 화면에는 없음</summary>
+        static bool HasTabs(Page p) => p != Page.Entry && p != Page.CardSwap && p != Page.Challenge && p != Page.Saves && p != Page.Archive && p != Page.Proficiency;
 
         /// <summary>탭 줄에서 이 화면이 속한 탭</summary>
         static Page TabOf(Page p) => p;

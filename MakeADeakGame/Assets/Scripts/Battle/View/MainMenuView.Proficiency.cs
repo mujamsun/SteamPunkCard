@@ -9,13 +9,15 @@ using TS = SteamPunkCard.Battle.View.UIKit.TypeStyle;
 namespace SteamPunkCard.Battle.View
 {
     /// <summary>
-    /// 전투원 보기의 [숙련도] 탭 (2026-12-15 사용자 요청): 0~30단계를 한 줄(단계 줄)로 보여 주고,
+    /// 전투원 보기의 [숙련도] 탭과 숙련도 트리 화면 (2026-12-15 사용자 요청): 0~30단계를 한 줄(단계 줄)로 보여 주고,
     /// 지금 단계와 고른 단계 사이에 무엇이 얼마나 강해지는지를 적음.
-    ///   위    단계 줄: 0 ~ 30 마디 (이정표 5 · 10 · … · 30은 큰 마디), 지금 단계까지 채움. 마디를 누르면 그 단계를 고름
+    /// 2026-12-29 사용자 요청: 단계 줄이 자리를 많이 써서 탭에서 빼고 [숙련도 트리] 버튼으로 들어가는 화면에만 둠. 탭 = 왼쪽 · 오른쪽 칸만 (고른 단계는 두 화면이 같이 씀).
+    ///   트리 화면 위 줄 오른쪽  전투원 얼굴: 누르면 이 화면에서 바로 그 전투원으로 (고른 전투원은 뒤로 가도 그대로)
+    ///   위    단계 줄 (트리 화면만): 0 ~ 30 마디 (이정표 5 · 10 · … · 30은 큰 마디), 지금 단계까지 채움. 마디를 누르면 그 단계를 고름
     ///   왼쪽  숙련도 (가진 양 · 고른 단계까지 필요한 누적 · 남은 양) · 체력 배율 · 이정표 목록
     ///   오른쪽 바뀌는 효과: 패시브 · 카드(강화 전 / 강화 후) · 필살기 · 파생 카드의 문구를 두 단계에서 만들어 비교 (ProfSheet)
     /// 수치는 직접 적지 않고 CardLibrary가 그 단계로 만든 문구에서 뽑음 → 단계표(XxxProf)가 들어온 전투원은 저절로 보임.
-    /// 문구가 0단계와 30단계에서 같으면 '단계표 준비 중' (체력만 바뀜). 나유시우스는 숙련도 대상이 아니라 탭이 없음
+    /// 문구가 0단계와 30단계에서 같으면 '단계표 준비 중' (체력만 바뀜). 나유시우스는 숙련도 대상이 아니라 탭 · 버튼이 없음
     /// </summary>
     public partial class MainMenuView
     {
@@ -27,18 +29,69 @@ namespace SteamPunkCard.Battle.View
         static readonly Color ProfUp = UIKit.Hex(0x7CFF9B);
         const string ProfUpHex = "#7CFF9B";
 
-        /// <summary>그 전투원의 [숙련도] 탭을 열고 단계를 고름 (-1 = 지금 단계 다음). 화면 점검(ScreenTour)용</summary>
+        /// <summary>그 전투원의 숙련도 트리 화면을 열고 단계를 고름 (-1 = 지금 단계 다음). 화면 점검(ScreenTour)용</summary>
         public void ShowProficiency(string charId, int level = -1)
         {
             profSelChar = charId;
             profSel = level;
-            ShowCharacterTab(charId, ProficiencyTab);
+            profInfoScroll = profDiffScroll = 0f;
+            codexChar = charId;
+            if (Current == Page.Proficiency) Rebuild(); else Go(Page.Proficiency);
         }
 
-        /// <summary>숙련도 탭이 있는 전투원 (나유시우스 제외)</summary>
+        /// <summary>숙련도 트리가 있는 전투원 (나유시우스 제외)</summary>
         public static bool HasProficiency(string charId) => charId != CardLibrary.Nayu;
 
-        void BuildCharacterProficiency(RectTransform root, CharacterDef ch, float rx)
+        /// <summary>전투원 보기의 숙련도 줄 오른쪽 끝: [숙련도 트리] → 숙련도 트리 화면. rightCenter = 버튼의 오른쪽 끝 가운데</summary>
+        void BuildProfTreeButton(RectTransform root, string charId, Vector2 rightCenter, Vector2 size)
+        {
+            var b = MenuKit.IconButton(root, SteamIcons.Mastery, "숙련도 트리", MenuKit.Kind.Secondary, rightCenter, size,
+                () => { codexChar = charId; Go(Page.Proficiency); }, new Vector2(1, 0.5f), UIKit.FontSize(MenuKit.Body, TS.Footnote));
+            b.name = "ProfTreeButton";
+            MinHit(b.GetComponent<Image>(), size);
+        }
+
+        /// <summary>위 줄 오른쪽: 숙련도 대상 전투원의 얼굴. 누르면 그 전투원의 트리로 바뀜. 좁은 화면은 칸을 줄여 제목과 겹치지 않게</summary>
+        void BuildProfFaces(RectTransform root, CharacterDef ch)
+        {
+            bool touch = MobileUI.Active;
+            var list = roster.Where(c => HasProficiency(c.Id)).ToList();
+            float cell = Mathf.Min(touch ? 120f : 84f, (EdgeW - (touch ? 850f : 700f)) / list.Count), face = Mathf.Min(touch ? 80f : 56f, cell - 20f);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var c = list[i];
+                bool on = c == ch;
+                var center = new Vector2(EdgeR - (list.Count - i - 0.5f) * cell, MenuKit.NavY);
+                var hit = UIKit.Img("ProfFace_" + c.Id, root, null, new Color(0, 0, 0, 0));
+                UIKit.Place(hit.rectTransform, center, new Vector2(cell, MenuKit.BarH));
+                MenuKit.Clickable(hit, () => { if (!on) { codexChar = c.Id; Rebuild(); } });
+                hit.raycastPadding = Vector4.zero; // 칸이 붙어 있어서 넓히지 않음
+                var mid = new Vector2(cell / 2f, MenuKit.BarH / 2f);
+                var pic = MenuKit.Face(hit.transform, c, face, mid, on ? MenuKit.Accent : SteamKit.Brass);
+                if (CharLocked(c.Id)) { DimPortrait(pic); MenuKit.Icon(hit.transform, Glyph.Lock, touch ? 34f : 24f, MenuKit.Text, mid); }
+                foreach (var g in hit.GetComponentsInChildren<Graphic>()) if (g != hit) g.raycastTarget = false;
+                if (!on) // 고른 전투원만 또렷하게 + 아래 줄. 반투명으로 하면 얼굴에 고리가 비쳐서 색만 어둡게
+                {
+                    if (!CharLocked(c.Id)) foreach (var g in pic.GetComponentsInChildren<Graphic>()) g.color *= new Color(0.6f, 0.6f, 0.6f, 1f);
+                }
+                else
+                {
+                    var bar = UIKit.Img("Selected", hit.transform, null, MenuKit.Accent);
+                    UIKit.Place(bar.rectTransform, new Vector2(cell / 2f, touch ? -7f : -5f), new Vector2(face, touch ? 6f : 4f));
+                }
+            }
+        }
+
+        void BuildProficiency(RectTransform root)
+        {
+            var ch = roster.FirstOrDefault(r => r.Id == codexChar && HasProficiency(r.Id)) ?? roster.First(r => HasProficiency(r.Id));
+            MenuKit.NavBar(root, $"{ch.Name} · 숙련도 트리", Back, EdgeL);
+            BuildProfFaces(root, ch);
+            BuildProfPanels(root, ch, EdgeL, MenuKit.ContentTop, true);
+        }
+
+        /// <summary>왼쪽 (숙련도 · 체력 · 이정표) · 오른쪽 (바뀌는 효과) 칸. track = 그 위에 단계 줄도 놓음 (트리 화면)</summary>
+        void BuildProfPanels(RectTransform root, CharacterDef ch, float left, float top, bool track)
         {
             bool touch = MobileUI.Active;
             if (profSelChar != ch.Id) { profSelChar = ch.Id; profSel = -1; profInfoScroll = profDiffScroll = 0f; }
@@ -47,15 +100,15 @@ namespace SteamPunkCard.Battle.View
             int sel = profSel >= 0 ? Proficiency.Clamp(profSel) : Mathf.Min(cur + 1, Proficiency.MaxLevel);
             bool hasTable = ProfSheet.HasTable(ch.Id);
 
-            float L = rx, R = EdgeR, W = R - L, bot = Bot, top = CodexTop;
+            float L = left, R = EdgeR, W = R - L, bot = Bot;
             int headF = UIKit.FontSize(MenuKit.Headline, TS.Subhead), bodyF = UIKit.FontSize(MenuKit.Body, TS.Footnote), capF = UIKit.FontSize(MenuKit.Caption, TS.Caption2);
 
-            // ── 위: 단계 줄 ──
-            float trackH = MobileUI.Pick(128f, 206f);
-            BuildProfTrack(root, new Vector2(L, top - trackH), new Vector2(W, trackH), cur, sel, ch);
+            // ── 위: 단계 줄 (트리 화면만) ──
+            float trackH = track ? MobileUI.Pick(128f, 206f) : 0f;
+            if (track) BuildProfTrack(root, new Vector2(L, top - trackH), new Vector2(W, trackH), cur, sel, ch);
 
             // ── 왼쪽: 숙련도 · 체력 · 이정표 ──
-            float gap = touch ? 20f : 24f, panelTop = top - trackH - gap, ph = panelTop - bot;
+            float gap = touch ? 20f : 24f, panelTop = track ? top - trackH - gap : top, ph = panelTop - bot;
             float iw = touch ? Mathf.Clamp(W * 0.4f, 640f, 860f) : 520f;
             var info = MenuKit.Panel(root, new Vector2(L, bot), new Vector2(iw, ph), null, "숙련도 정보");
             float pad = touch ? 30f : 26f, tw = iw - pad * 2 - 16f;
@@ -128,7 +181,7 @@ namespace SteamPunkCard.Battle.View
             }
             else if (from == sel)
             {
-                dy += MenuKit.Block(dbody, "숙련도는 0단계에서 시작해요. 위 단계 줄의 마디를 누르면 그 단계에서 무엇이 바뀌는지 볼 수 있어요.", bodyF, MenuKit.Text2, 0, dy, dtw) + 10;
+                dy += MenuKit.Block(dbody, "숙련도는 0단계에서 시작해요. 단계를 고르면 그 단계에서 무엇이 바뀌는지 볼 수 있어요.", bodyF, MenuKit.Text2, 0, dy, dtw) + 10;
             }
             else
             {
@@ -266,7 +319,7 @@ namespace SteamPunkCard.Battle.View
     }
 
     /// <summary>
-    /// 전투원의 문구를 숙련도 단계마다 만들어 두 단계를 비교함 (숙련도 탭).
+    /// 전투원의 문구를 숙련도 단계마다 만들어 두 단계를 비교함 (숙련도 탭 · 트리 화면).
     /// CardLibrary.Character는 RunState.LevelSource로 단계를 읽어 문구를 만들므로(DescLevel), 잠깐 그 단계를 돌려주게 바꿔서 만든 뒤 되돌림.
     /// 파생 카드처럼 정적으로 하나뿐인 카드의 문구도 덮어쓰므로, 만든 직후 글만 떼어 두고 마지막에 내 단계로 다시 만들어 원래대로 돌림
     /// </summary>
@@ -328,7 +381,7 @@ namespace SteamPunkCard.Battle.View
         /// </summary>
         public static int OpenLevel(CardDef d) => d.Id == CardLibrary.EngineId ? Proficiency.BaseLevel : Proficiency.MinLevel;
 
-        /// <summary>숙련도 탭의 파생 카드 칸 한 장</summary>
+        /// <summary>숙련도 탭 · 트리 화면의 파생 카드 칸 한 장</summary>
         public class Der { public CardDef Def; public string Title, Text; public bool Open; public int OpenLevel; }
 
         /// <summary>그 단계의 파생 카드 (아직 안 생긴 것도 Open = false로 넣음)</summary>
