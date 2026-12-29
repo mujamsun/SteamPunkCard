@@ -183,7 +183,7 @@ namespace SteamPunkCard.Battle
         bool suppressLeaderReduce;
         int capsuleDrawDepth;         // 뽑히면 발동하는 카드(구급 캡슐 등)의 대신 드로우 중: 능력 드로우로 세지만 리더 대기시간(드로우 조건)은 줄이지 않고, 방전 회로의 진공관도 생기지 않음
         int burstDepth;               // 뽑히면 발동하는 카드가 겹쳐 터지는 깊이 (덱에 그런 카드가 수백 장 이어져 있어도 호출이 끝없이 깊어지지 않게 함)
-        readonly Queue<string> deferredBurstDraws = new Queue<string>(); // 깊이 한도를 넘어 미뤄 둔 대신 드로우 (그 드로우의 주인 id). 맨 바깥에서 차례로 처리
+        readonly Queue<CardDef> deferredBurstDraws = new Queue<CardDef>(); // 깊이 한도를 넘어 미뤄 둔 대신 드로우 (터진 카드). 맨 바깥에서 차례로 처리
         int ampActive;                // 지금 처리 중인 노랑 카드에 걸린 전파 증폭 장수: 그 카드의 첫 드로우에 더해지고, 드로우가 없는 카드면 효과가 끝난 뒤 따로 뽑음
         int drawBatchDepth;           // 여러 장을 한 번에 뽑는 중 (Draw)
         float circuitBank;            // 이번에 한꺼번에 뽑는 동안 방전 회로 노랑 효과로 회복한 코스트: 같은 드로우의 다른 색 효과가 이 몫을 쓰지 않음
@@ -449,15 +449,15 @@ namespace SteamPunkCard.Battle
             if (names.Count > 0) Toast?.Invoke("이번 전투에 반짝이는 카드: " + string.Join(", ", names));
         }
 
-        public bool IsPendingEpiphany(CardDef def) => PendingEpiphany.Contains(def.Id);
-        public bool IsPendingDivine(CardDef def) => PendingDivine.Contains(def.Id);
+        public bool IsPendingEpiphany(CardDef def) => !def.IsCopy && PendingEpiphany.Contains(def.Id); // [복사본]은 강화 · 발현을 일으키지 않음
+        public bool IsPendingDivine(CardDef def) => !def.IsCopy && PendingDivine.Contains(def.Id);
         /// <summary>이 카드를 쓰면 발현으로 얻는 카드 (없으면 null)</summary>
-        public CardDef FlashRewardOf(CardDef def) => PendingFlash.TryGetValue(def.Id, out var r) ? r : null;
+        public CardDef FlashRewardOf(CardDef def) => !def.IsCopy && PendingFlash.TryGetValue(def.Id, out var r) ? r : null;
 
         /// <summary>발현: 반짝이는 카드를 사용하면 약속된 카드 1장을 얻음. 여정 덱에 1장 추가되고 바로 손으로 들어옴</summary>
         void ManifestFlash(CardDef trigger)
         {
-            if (!PendingFlash.TryGetValue(trigger.Id, out var reward)) return;
+            if (trigger.IsCopy || !PendingFlash.TryGetValue(trigger.Id, out var reward)) return;
             PendingFlash.Remove(trigger.Id);
             if (Run.IsComplete(reward)) // 이미 다 모았으면 같은 캐릭터의 다른 카드로
             {
@@ -506,8 +506,9 @@ namespace SteamPunkCard.Battle
 
         public EpiphanyState EpiState(CardDef def) => Run.EpiState(def);
 
-        public bool IsEpiphany(CardDef def) => def.CanEpiphany && EpiState(def).Epiphany;
-        public DivineKind DivineOf(CardDef def) => def.CanEpiphany ? EpiState(def).Divine : DivineKind.None;
+        // [복사본]은 원래 카드의 강화 상태를 그대로 따름 (콜스틴 복제 발주)
+        public bool IsEpiphany(CardDef def) => (def.CopyOf ?? def).CanEpiphany && EpiState(def).Epiphany;
+        public DivineKind DivineOf(CardDef def) => (def.CopyOf ?? def).CanEpiphany ? EpiState(def).Divine : DivineKind.None;
 
         public int HandLimit
         {
@@ -794,7 +795,7 @@ namespace SteamPunkCard.Battle
                 if (OwnerHas(c, Status.Shock)) up += 1; // 감전 (적이 건 것): 그 전투원의 카드 코스트 +1
                 if (OwnerCpuMarked(c)) up += CpuMarkCostUp; // CPU 표적 (2026-11-30): 다음 공격을 받을 때까지 그 전투원의 카드 코스트 +2
             }
-            return BaseCost(c.Def) + c.HandCostMod + up - cut;
+            return BaseCost(c.Def) + c.HandCostMod + c.CarryCostMod + up - cut;
         }
 
         /// <summary>CPU가 표적으로 삼은 아군의 카드에 붙는 코스트</summary>
@@ -827,7 +828,11 @@ namespace SteamPunkCard.Battle
         }
 
         /// <summary>카드에 적힌 코스트. 강화되면 코스트가 바뀌는 카드는 강화 후 값</summary>
-        public int BaseCost(CardDef def) => def.CostEpiphany >= 0 && IsEpiphany(def) ? def.CostEpiphany : def.Cost;
+        public int BaseCost(CardDef def)
+        {
+            int cols = ColstinBaseCost(def); // 신호 교신 · 대량 발주: 0~4단계는 코스트가 다름
+            return cols >= 0 ? cols : def.CostEpiphany >= 0 && IsEpiphany(def) ? def.CostEpiphany : def.Cost;
+        }
 
         public int EffectiveCost(CardInstance c)
         {
@@ -851,7 +856,7 @@ namespace SteamPunkCard.Battle
         public bool CanPlay(CardInstance c)
         {
             return Result == BattleResult.None && !IsWaitingChoice && !InWaveBreak && c.Zone == Zone.Hand
-                   && OwnerAlive(c) && !OwnerHas(c, Status.Freeze) && !(SealTimer > 0f && c.Def.Color == SealedColor) && UseConditionMet(c.Def) && EffectiveCost(c) <= Cost + 0.0001f; // 동결된 전투원의 카드는 못 냄
+                   && OwnerAlive(c) && !OwnerHas(c, Status.Freeze) && !(SealTimer > 0f && c.Def.Color == SealedColor) && UseConditionMet(c.Def) && PayCost(c) <= Cost + 0.0001f; // 동결된 전투원의 카드는 못 냄
         }
 
         /// <summary>카드 · 리더 스킬 · 버리기를 모두 막는 전투 상태의 이유. 막는 게 없으면 null (2026-11-30)</summary>
@@ -876,7 +881,7 @@ namespace SteamPunkCard.Battle
             if (SealTimer > 0f && c.Def.Color == SealedColor) return $"{ColorName(SealedColor)} 카드 봉인 중 ({SealTimer:0.0}초)";
             if (!UseConditionMet(c.Def))
                 return $"사용 조건 부족{(c.Def.UseHint != null ? $" ({c.Def.UseHint(this)})" : "")}";
-            if (EffectiveCost(c) > Cost + 0.0001f) return $"코스트 부족 ({EffectiveCost(c)} 필요 · 지금 {Math.Floor(Cost + 0.0001f):0})";
+            if (PayCost(c) > Cost + 0.0001f) return $"코스트 부족 ({PayCost(c):0.##} 필요 · 지금 {Math.Floor(Cost + 0.0001f):0})";
             return null;
         }
 
@@ -903,6 +908,7 @@ namespace SteamPunkCard.Battle
             Time += dt;
             burstsThisTick = 0;
             if (deferredBurstDraws.Count > 0 && burstDepth == 0 && !flushingBurstDraws) FlushBurstDraws(); // 앞 프레임에서 한도로 미룬 대신 드로우
+            TickColstin(dt); // 콜스틴 전파 증폭이 남는 시간 (0~4단계)
             TickCastil(dt); // 카스틸 관통탄 · 약점 저격 되돌이
             if (Result != BattleResult.None) return;
             TickPurge(dt); // 최종 보스 (아멜칸토): 예고한 손패 소멸
@@ -1002,7 +1008,7 @@ namespace SteamPunkCard.Battle
                 foreach (var s in e.Statuses.Keys.ToList())
                 {
                     e.Statuses[s] -= dt;
-                    if (e.Statuses[s] <= 0f) e.Statuses.Remove(s);
+                    if (e.Statuses[s] <= 0f) RemoveStatus(e, s);
                 }
                 if (EnemiesHold) continue; // 튜토리얼: 설명하는 동안 적의 행동 게이지가 차지 않음
                 float speed = e.Statuses.ContainsKey(Status.Freeze) ? 0f : e.Statuses.ContainsKey(Status.Shock) ? 0.7f : 1f;
@@ -1230,6 +1236,15 @@ namespace SteamPunkCard.Battle
                 }
             }
 
+            // 콜스틴 파랑 진공관 (5단계~): 다음에 맞는 아군 1명이 쌓인 배율을 한꺼번에 소모 (내림). 줄인 양은 콜스틴의 보호막 기여
+            if (!covered && BlueMul < 1f && dmg > 0)
+            {
+                int cutTo = (int)Math.Floor(dmg * BlueMul + 0.0001f);
+                Stats.Of(CardLibrary.Cols).Shield += Math.Min(dmg, t.Hp + t.Shield) - Math.Min(cutTo, t.Hp + t.Shield);
+                dmg = cutTo;
+                BlueMul = 1f;
+            }
+
             if (gear)
             {
                 // 장비 (대리 수신관): 다른 아군이 낀 수신관이 이 피해의 일부를 대신 받음 (내림). 대신 받는 쪽의 피해 감소도 적용됨
@@ -1371,6 +1386,7 @@ namespace SteamPunkCard.Battle
         // ───────── 드로우 ─────────
         public List<CardInstance> Draw(int n)
         {
+            if (suppressDraws) return new List<CardInstance>(); // [복사본]의 두 번째 · 세 번째 효과: 드로우 제외
             n += TakeAmp(); // 전파 증폭: 지금 처리 중인 노랑 카드의 첫 드로우에 더해짐
             var list = new List<CardInstance>();
             drawBatchDepth++;
@@ -1427,119 +1443,25 @@ namespace SteamPunkCard.Battle
         CardInstance Receive(CardInstance c, DrawSource src)
         {
             bool colsDraw = IsColstinDraw(src);
+            // 콜스틴이 자기 카드 효과로 뽑은 파생 카드 (뽑히면 바로 발동하는 카드 · [복사본])는 효과를 더 처리. 2026-12-27: 10단계 2번 · 25단계 3번, 드로우는 늘지 않음
+            int derivTimes = colsDraw ? ColstinProf.DerivativeTimes(ColsLevel) : 1;
             if (c.Def.OnDrawn != null)
             {
                 CountDraw(src);
-                Discharge(c, colsDraw);
+                Discharge(c, src, colsDraw);
                 RecycleBoosterShock();
-                // 콜스틴이 자기 카드 효과로 뽑은 "뽑히면 바로 발동하는 파생 카드"는 효과를 한 번 더 처리 (2026-12-05)
-                return BurstOnDraw(c, colsDraw ? 2 : 1);
+                return BurstOnDraw(c, derivTimes);
             }
+            c.DerivTimes = c.Def.IsCopy ? derivTimes : 1;
             PutIntoHand(c, src);
             CountDraw(src);
-            Discharge(c, colsDraw);
+            Discharge(c, src, colsDraw);
             RecycleBoosterShock();
             if (c.Def.IsCurse) { CurseHit(); TickCurseCrack(); } // 저주: 뽑을 때도 고정 피해
             return c;
         }
 
-        // ───────── 콜스틴: 방전 회로 · 전파 증폭 ─────────
-        /// <summary>
-        /// 콜스틴 패시브 방전 회로. 카드를 1장 뽑을 때마다 (자연 드로우 · 가져오기 포함) 무작위 적에게 관통 피해 3.
-        /// 2026-12-05 개편: 콜스틴 자신의 카드 효과나 리더 스킬로 뽑은 카드는 코스트 1을 쓰고 (코스트가 1 미만이면 무료)
-        /// 그 카드 색의 [진공관]을 덱에 넣음. 색 효과는 그 진공관이 뽑힐 때 발동 (TubeEffect).
-        /// 뽑힌 카드가 "뽑히면 바로 발동하는 파생 카드"면 진공관 대신 그 카드의 효과를 한 번 더 처리 (Receive)
-        /// </summary>
-        void Discharge(CardInstance c, bool colsDraw)
-        {
-            if (!HasCharacter(CardLibrary.Cols)) return;
-            sources.Push(CardLibrary.Cols);
-            try
-            {
-                var e = RandomEnemy();
-                if (e != null) DischargeZapped?.Invoke(e);
-                DealDamage(e, 3, DamageType.Pierce, null);
-                if (colsDraw && c.Def.OnDrawn == null) Circuit(c);
-            }
-            finally { sources.Pop(); }
-        }
-
-        /// <summary>
-        /// 이 드로우가 콜스틴 자신의 카드 효과 · 리더 스킬로 뽑는 것인지. 자연 드로우와,
-        /// 뽑히면 발동하는 카드가 소멸한 뒤 대신 뽑는 드로우(진공관 자신의 대신 드로우 포함)는 아님
-        /// </summary>
-        bool IsColstinDraw(DrawSource src) =>
-            src != DrawSource.Natural && capsuleDrawDepth == 0 && Src == CardLibrary.Cols && HasCharacter(CardLibrary.Cols);
-
-        void Circuit(CardInstance c)
-        {
-            var tube = CardLibrary.Tube(c.Def.Color);
-            if (tube == null) return; // 주황(트리플) · 검정(저주)은 진공관이 없어서 코스트도 내지 않음
-            // 같은 드로우에서 노랑 진공관으로 회복한 코스트(circuitBank)는 빼고 셈: 그 몫으로는 내지 않고, 모자라면 무료
-            bool paid = Cost - circuitBank >= 1f - 0.0001f;
-            if (paid)
-            {
-                Cost = Math.Max(0f, Cost - 1f);
-                CircuitCostSpent += 1f;
-                OnCostSpent();
-            }
-            CircuitCount++;
-            Deck.Insert(DeckInsertIndex(tube), NewInstance(tube, Zone.Deck));
-            var s = Stats.Of(CardLibrary.Cols);
-            if (s != null) s.Generated++;
-            TubeAdded?.Invoke(c, tube, paid);
-        }
-
-        /// <summary>
-        /// 색 진공관이 뽑혀서 발동 (CardLibrary의 진공관 5종 OnDrawn). 효과는 개편 전 방전 회로의 색 효과 그대로:
-        /// 빨강 무작위 적 관통 20 · 파랑 모든 아군 보호막 10 · 초록 체력 비율이 가장 낮은 아군 25 회복 · 노랑 코스트 1.5 · 보라 무작위 적 상태이상 2종 5초
-        /// </summary>
-        public void TubeEffect(CardInstance c)
-        {
-            // 대상을 먼저 골라 화면 연출에 넘김 (이벤트 처리에서는 난수를 쓰지 않음)
-            var col = c.Def.Color;
-            Unit target = col == CardColor.Red || col == CardColor.Purple ? RandomEnemy() : col == CardColor.Green ? LowestAlly() : null;
-            CircuitTriggered?.Invoke(c, false, target); // 코스트는 진공관을 덱에 넣을 때 이미 냄
-            switch (col)
-            {
-                case CardColor.Red:
-                    DealDamage(target, 20, DamageType.Pierce, null); // 카드 없이 넘김: 예전처럼 콜스틴의 피해 (장비 적용)
-                    break;
-                case CardColor.Blue:
-                    foreach (var a in AliveAllies()) AddShield(a, 10);
-                    break;
-                case CardColor.Green:
-                    Heal(target, 25);
-                    break;
-                case CardColor.Yellow: // 여러 장을 한 번에 뽑는 중이면 이 1.5는 같은 드로우의 진공관 값(코스트 1)에 쓰이지 않음
-                    GainCost(1.5f);
-                    if (drawBatchDepth > 0) circuitBank += 1.5f;
-                    break;
-                default: // 보라
-                    RandomNewStatus(target, BattleConfig.StatusDuration, 2);
-                    break;
-            }
-        }
-
         static readonly Status[] AllStatuses = (Status[])Enum.GetValues(typeof(Status));
-
-        /// <summary>
-        /// 그 적에게 아직 걸려 있지 않은 상태이상 중 무작위 1개를 duration초 동안 부여 (콜스틴 방전 회로 보라).
-        /// 이미 모든 상태이상이 걸려 있으면 대신 전부의 지속시간을 duration으로 갱신 (남은 시간이 더 길면 그대로)
-        /// </summary>
-        /// <summary>아직 걸리지 않은 상태이상 중 무작위 count종을 부여. 남은 게 count보다 적으면 남은 것만, 모두 걸려 있으면 전부 지속시간 갱신</summary>
-        void RandomNewStatus(Unit e, float duration, int count = 1)
-        {
-            if (e == null || !e.Alive) return;
-            var missing = AllStatuses.Where(s => !e.Statuses.ContainsKey(s)).ToList();
-            if (missing.Count == 0) { foreach (var s in AllStatuses) ApplyStatus(e, s, duration); return; }
-            for (int i = 0; i < count && missing.Count > 0; i++)
-            {
-                int k = Rng.Next(missing.Count);
-                ApplyStatus(e, missing[k], duration);
-                missing.RemoveAt(k);
-            }
-        }
 
         /// <summary>나유시우스 패시브 트리플 리사이클 부스터: 카드를 1장 뽑을 때마다 (자연 드로우 · 가져오기 포함) 모든 적에게 피해 5 (2026-11-20)</summary>
         void RecycleBoosterShock()
@@ -1553,39 +1475,12 @@ namespace SteamPunkCard.Battle
             finally { sources.Pop(); }
         }
 
-        /// <summary>콜스틴 전파 증폭: 다음에 쓰는 노랑 카드의 드로우 +n (여러 번 쓰면 더해짐)</summary>
-        public void AddAmp(int n)
-        {
-            AmpDraw += n;
-            Toast?.Invoke($"전파 증폭: 다음 노랑 카드의 드로우 +{AmpDraw}");
-        }
-
-        /// <summary>노랑 카드(또는 노랑 리더 스킬)를 쓰기 시작할 때: 쌓인 전파 증폭을 이 카드에 걸어 둠</summary>
-        void ArmAmp(CardDef def)
-        {
-            if (def.Color != CardColor.Yellow || AmpDraw <= 0) return;
-            ampActive = AmpDraw;
-            AmpDraw = 0;
-        }
-
-        int TakeAmp()
-        {
-            int n = ampActive;
-            ampActive = 0;
-            return n;
-        }
-
-        /// <summary>카드 효과가 끝났는데 전파 증폭이 남아 있으면 (드로우가 없는 카드) 그 카드의 효과로 따로 드로우</summary>
-        void FlushAmp()
-        {
-            if (ampActive > 0) Draw(0);
-        }
-
         /// <summary>아군이 코스트를 쓸 때마다 (카드 사용 · 추가 소모 · 방전 회로): 손에 있는 대량 발주의 코스트 -1</summary>
         void OnCostSpent()
         {
             foreach (var h in Hand)
-                if (h.Def.DiscountOnCostSpent && BaseCost(h.Def) + h.HandCostMod > 0) h.HandCostMod--;
+                if (h.Def.DiscountOnCostSpent && (BaseCost(h.Def) + h.HandCostMod + h.CarryCostMod > 0
+                    || ColstinProf.OrderNegative(ColsLevel, IsEpiphany(h.Def)))) h.HandCostMod--; // 마이너스 발주 (강화 30단계): 0 아래로도
         }
 
         void CountDraw(DrawSource src)
@@ -1610,10 +1505,10 @@ namespace SteamPunkCard.Battle
 
         /// <summary>
         /// 뽑히면 바로 발동하는 파생 카드 (구급 캡슐 · 최신 기관 · 밀도 증가 · 색 진공관): 발동(times번) → 소멸 → 대신 드로우 (그 카드 주인의 능력 드로우).
-        /// 처음 대신 뽑은 카드를 돌려줌 (없으면 null). 2026-12-05: 이렇게 터진 것도 그 카드를 "사용한" 것으로 셈
+        /// 처음 대신 뽑은 카드를 돌려줌 (없으면 null). 발동을 여러 번 해도 대신 드로우는 1번 (2026-12-27). noDraw = 대신 드로우 없음 (우회 통신 즉시 송신). 2026-12-05: 이렇게 터진 것도 그 카드를 "사용한" 것으로 셈
         /// (로제타 패시브 자동 급수 · 로제타 리더 대기시간 · 장비 연동 급지기)
         /// </summary>
-        CardInstance BurstOnDraw(CardInstance c, int times)
+        CardInstance BurstOnDraw(CardInstance c, int times, bool noDraw = false)
         {
             // 마리엔 응급 준비 30단계: 이 카드로 넣은 캡슐은 소멸하지 않고 뽑을 패 맨 아래로 1번 돌아감 (돌아갈 때는 소멸로 세지 않음)
             bool returning = c.ReturnsLeft > 0;
@@ -1649,7 +1544,7 @@ namespace SteamPunkCard.Battle
                 }
                 if (Leader != null) ReduceLeaderCooldown(Leader.LeaderReducePerCardPlayed); // 로제타 리더: 사용한 카드 1장당
                 if (Run.HasEquips) EquipOnCapsuleBurst(owner); // 연동 급지기: 터진 것도 1장 쓴 것으로 셈 (2026-12-02 캡슐, 12-05 뽑히면 발동하는 카드 전부)
-                int draws = c.Def.DrawnDraws * times;
+                int draws = noDraw ? 0 : c.Def.DrawnDraws;
                 // 로제타 패시브 자동 급수: 최신 기관이 터진 것도 로제타 카드를 쓴 것 → 1장 드로우, 코스트 1 회복 (최신 기관이라 덱에 더 넣지는 않음)
                 if (owner == CardLibrary.Rose && HasCharacter(CardLibrary.Rose)) { draws++; GainCost(RosettaProf.PassiveCost(RoseLevel)); }
                 // 대신 뽑는 카드는 터진 카드가 차지했던 드로우를 채우는 것이라 리더 스킬의 "능력 드로우 1장마다" 단축(나유시우스 · 콜스틴)에 넣지 않음
@@ -1660,8 +1555,10 @@ namespace SteamPunkCard.Battle
                 {
                     for (int i = 0; i < draws; i++)
                     {
-                        if (burstDepth > MaxBurstDepth || burstsThisTick >= BurstBudgetPerTick) { deferredBurstDraws.Enqueue(owner); continue; }
+                        if (burstDepth > MaxBurstDepth || burstsThisTick >= BurstBudgetPerTick) { deferredBurstDraws.Enqueue(c.Def); continue; }
+                        if (owner == CardLibrary.Cols) colsDerivDrawColor = c.Def.Color; // 콜스틴 패시브 15단계: 진공관이 뽑는 드로우
                         var got = DrawOne(DrawSource.Ability);
+                        colsDerivDrawColor = null;
                         if (first == null) first = got;
                     }
                 }
@@ -1684,10 +1581,12 @@ namespace SteamPunkCard.Battle
             {
                 while (deferredBurstDraws.Count > 0 && Result == BattleResult.None && burstsThisTick < BurstBudgetPerTick)
                 {
-                    sources.Push(deferredBurstDraws.Dequeue());
+                    var from = deferredBurstDraws.Dequeue();
+                    sources.Push(from.Owner);
                     capsuleDrawDepth++;
+                    if (from.Owner == CardLibrary.Cols) colsDerivDrawColor = from.Color;
                     try { DrawOne(DrawSource.Ability); }
-                    finally { capsuleDrawDepth--; sources.Pop(); }
+                    finally { colsDerivDrawColor = null; capsuleDrawDepth--; sources.Pop(); }
                 }
                 if (Result != BattleResult.None) deferredBurstDraws.Clear(); // 한도로 멈췄으면 남은 것은 다음 프레임 (Tick)
             }
@@ -1696,31 +1595,32 @@ namespace SteamPunkCard.Battle
 
         /// <summary>
         /// 로제타 패시브 자동 급수 (2026-12-05): 로제타의 카드(리더 스킬 포함)를 사용하면 1장 드로우, 코스트 1 회복, [최신 기관] 1장을 덱에 넣음.
-        /// 최신 기관이 뽑혀서 발동한 경우는 BurstOnDraw에서 처리 (덱에 더 넣지 않음). 뽑은 카드를 돌려줌 (압력 조절이 그 카드를 0코스트로)
+        /// 최신 기관이 뽑혀서 발동한 경우는 BurstOnDraw에서 처리 (덱에 더 넣지 않음). 2026-12-27부터 압력 조절의 0코스트와는 상관없음 (TuneDraw)
         /// </summary>
-        List<CardInstance> RosettaOnUse(CardDef used)
+        void RosettaAfterUse(CardDef used)
         {
-            if (used == null || used.Owner != CardLibrary.Rose || !HasCharacter(CardLibrary.Rose)) return null;
-            var drawn = Draw(1);
+            if (used == null || used.Owner != CardLibrary.Rose || used.IsCopy || !HasCharacter(CardLibrary.Rose)) return; // [복사본]은 콜스틴의 파생 카드
+            Draw(1);
             int lv = RoseLevel;
             GainCost(RosettaProf.PassiveCost(lv)); // 숙련도: 0단계 0.2 · 5단계 1 · 30단계 2.5
             int engines = RosettaProf.PassiveEngines(lv); // 0~4단계 없음 · 5단계 1장 · 25단계 5장
             if (used.Id != CardLibrary.EngineId && engines > 0) AddToDeck(CardLibrary.EngineCard, engines); // 최신 기관은 보통 뽑히면 발동하지만 (BurstOnDraw), 손에 생긴 최신 기관을 낸 경우에도 더 넣지 않음
-            return drawn;
         }
 
-        /// <summary>압력 조절: 이 카드로 발동한 자동 급수가 뽑는 카드를 0코스트로 (이미 0이면 코스트 1 회복). 카드 효과가 끝나면 꺼짐</summary>
-        public bool FreeNextRosettaDraw;
-        /// <summary>FreeNextRosettaDraw를 건 압력 조절이 강화된 카드였음 (돌려받는 코스트가 다름)</summary>
-        public bool FreeNextRosettaDrawEpi;
+        /// <summary>압력 조절이 자기 효과로 뽑는 중 (화면 연출: 이때 손에 들어온 카드에만 김을 씌움)</summary>
+        public bool TuneDrawing { get; private set; }
 
-        /// <summary>카드 · 리더 스킬 효과가 끝난 뒤: 로제타의 카드였으면 자동 급수, 압력 조절이면 그때 뽑은 카드를 0코스트로</summary>
-        void RosettaAfterUse(CardDef used)
+        /// <summary>
+        /// 압력 조절 (2026-12-27 사용자): 카드 효과로 1장 드로우하고, 그렇게 뽑은 카드만 0코스트로 (이미 0이면 코스트 회복).
+        /// 카드 효과가 끝난 뒤 특성(자동 급수)이 뽑는 카드는 원래 코스트. 전파 증폭이 걸려 있으면 늘어난 드로우도 카드 효과라 같이 0코스트
+        /// </summary>
+        public void TuneDraw(bool epi)
         {
-            var drawn = RosettaOnUse(used);
-            if (!FreeNextRosettaDraw) return;
-            FreeNextRosettaDraw = false;
-            if (drawn != null) foreach (var d in drawn) MakeFreeOrRefund(d, FreeNextRosettaDrawEpi);
+            List<CardInstance> drawn;
+            TuneDrawing = true;
+            try { drawn = Draw(1); }
+            finally { TuneDrawing = false; }
+            foreach (var d in drawn) MakeFreeOrRefund(d, epi);
         }
 
         /// <summary>파생 카드가 소멸할 때 (손에서 사용 · 뽑혀서 발동): 마리엔 리더 대기시간 단축, 기관 최신화 코스트 회복, 방호 강화 보호막</summary>
@@ -1953,12 +1853,15 @@ namespace SteamPunkCard.Battle
         {
             if (!CanPlay(c)) return false;
 
-            int cost = EffectiveCost(c);
+            float cost = PayCost(c); // 노랑 진공관의 할인이 있으면 소수
+            if (EffectiveCost(c) > 0) YellowMul = 1f; // 0코스트 카드는 할인을 소모하지 않음
             bool refund = RefundsOnPlay(c);
+            int orderRefund = OrderOvershoot(c); // 대량 발주 강화 30단계: 0 아래로 깎인 할인
             float tuneRefund = c.TuneRefund + OverclockOvershoot(c); // 로제타 30단계: 압력 조절로 0코스트가 된 카드 · 오버클럭으로 0 아래로 깎인 코스트
-            Cost -= cost;
+            Cost = Math.Max(0f, Cost - cost);
             Hand.Remove(c);
             c.HandCostMod = 0;
+            c.CarryCostMod = 0;
             c.TuneRefund = 0f;
             c.Zone = Zone.Limbo;
             if (cost > 0) OnCostSpent();
@@ -1969,6 +1872,7 @@ namespace SteamPunkCard.Battle
             if (Leader != null) ReduceLeaderCooldown(Leader.LeaderReducePerCardPlayed); // 로제타 리더: 사용한 카드 1장당
 
             bool exhaust = c.Def.ExhaustOnPlay;
+            c.AfterPlay = AfterPlayZone(c); // 화면이 카드를 날려 보낼 곳 (버린 패 · 뽑을 패 · 손패)
             CardPlayed?.Invoke(c, exhaust);
             if (c.Def.IsLeaderCard) UltimateUsed?.Invoke(c.Def);
 
@@ -1979,10 +1883,14 @@ namespace SteamPunkCard.Battle
             cardFrameDepth = sources.Count; // 여기서 직접 일어난 피해 · 회복 · 보호막 = 이 카드의 효과 (잔향 산란)
             activePiston = PistonOf(c.Def.Owner); // 증기 피스톤: 이 카드가 피해 · 보호막 · 회복을 내면 그 수치에 더하고 다 씀
             pistonHit = false;
+            BeginRed(c.Def); // 빨강 진공관: 이 카드가 피해를 주면 쌓인 몫을 다 씀
+            if (c.Def.IsDerivative) derivPlayDepth++;
             try
             {
                 ArmAmp(c.Def);
-                int times = CastilTimes(c, cost); // 카스틸 25단계 두 번 쏘기: 코스트를 한 번 더 내고 효과 2번
+                if (!ampOn && AmpDraw > 0) AmpCharge += ampChargeRate; // 축전: 증폭이 붙은 카드 자신은 세지 않음
+                int times = c.Def.IsCopy ? 0 : CastilTimes(c, cost); // 카스틸 25단계 두 번 쏘기: 코스트를 한 번 더 내고 효과 2번
+                if (c.Def.IsCopy) PlayCopy(c);
                 for (int i = 0; i < times; i++)
                 {
                     cannonHold = times > 1 && i == 0; // 첫 발의 전탄 발사는 응집 · 화약 보너스를 소모하지 않음
@@ -1994,13 +1902,17 @@ namespace SteamPunkCard.Battle
                 FlushAmp();
                 if (refund) GainCost(1);
                 if (tuneRefund > 0f) { sources.Push(CardLibrary.Rose); GainCost(tuneRefund); sources.Pop(); }
-                if (c.Def.Owner == CardLibrary.Spil) RenewPartyBuffs(); // 스필디 패시브 기간 갱신: 카드 효과가 끝난 뒤
+                if (orderRefund > 0) GainCost(orderRefund);
+                if (c.Def.Owner == CardLibrary.Spil && !c.Def.IsCopy) RenewPartyBuffs(); // 스필디 패시브 기간 갱신: 카드 효과가 끝난 뒤
                 MarienAfterPlay(c.Def); // 마리엔 패시브 캡슐 생성 (10단계~) · 방호 강화 30단계 (카드 사용도 소멸로 셈)
                 CastilAfterPlay(c.Def); // 카스틸 패시브 15단계 (카드 → 밀도 증가) · 10단계 (필살기 → 밀도 증가)
             }
             finally
             {
                 cardFrameDepth = savedFrame;
+                EndRed();
+                ampOn = false;
+                if (c.Def.IsDerivative) derivPlayDepth--;
                 if (pistonHit && c.Def.Owner != null) pistons.Remove(c.Def.Owner); // 수치가 있는 카드였으면 피스톤을 다 씀 (없으면 다음 카드로)
                 activePiston = 0f;
                 pistonHit = false;
@@ -2014,6 +1926,13 @@ namespace SteamPunkCard.Battle
                 Exhausted.Add(c);
                 if (c.Def.IsDerivative) { OnDerivativeExhausted(); ReplayDerivative(c, false); }
             }
+            else if (c.AfterPlay == Zone.Deck) // 신호 교신 30단계 무한 교신: 뽑을 패 맨 아래로 (덱으로 돌아갈 때 효과는 리셔플과 같이)
+            {
+                c.Zone = Zone.Deck;
+                Deck.Add(c);
+                if (DivineOf(c.Def) == DivineKind.DiscardCost) { sources.Push(c.Def.Owner); GainCost(1); sources.Pop(); }
+            }
+            else if (c.AfterPlay == Zone.Hand) PutIntoHand(c, DrawSource.Generated); // 대량 발주 30단계 상시 발주: 할인은 초기화
             else { c.Zone = Zone.Discard; Discard.Add(c); }
 
             ManifestEpiphany(c.Def);
@@ -2028,6 +1947,7 @@ namespace SteamPunkCard.Battle
         /// 결과는 RunState에 저장되어 여정 동안 유지되고, 같은 카드는 전부 공유</summary>
         void ManifestEpiphany(CardDef def)
         {
+            if (def.IsCopy) return;
             if (PendingEpiphany.Remove(def.Id))
             {
                 EpiState(def).Epiphany = true;
@@ -2147,6 +2067,7 @@ namespace SteamPunkCard.Battle
             {
                 cardFrameDepth = sources.Count; // 리더 스킬도 카드 효과 (잔향 산란)
                 ArmAmp(Leader.LeaderCard); // 전파 증폭은 노랑 카드가 리더 스킬이 된 경우에도 걸림
+                BeginRed(Leader.LeaderCard);
                 int times = Leader.Id == CardLibrary.Cast && CastilProf.DoubleFire(CastLevel) ? 2 : 1; // 카스틸 25단계: 리더 스킬은 언제나 2번
                 for (int i = 0; i < times; i++)
                 {
@@ -2162,7 +2083,7 @@ namespace SteamPunkCard.Battle
                 if (Run.HasEquips) EquipOnLeaderUsed(); // 리더 스킬 처리 중이라 이 회복으로는 리더 대기시간이 줄지 않음
                 CastilAfterLeader(); // 카스틸 패시브 10단계: 리더 스킬 → 밀도 증가
             }
-            finally { cardFrameDepth = savedFrame; ampActive = 0; sources.Pop(); resolvingLeader = null; }
+            finally { cardFrameDepth = savedFrame; ampActive = 0; ampOn = false; EndRed(); sources.Pop(); resolvingLeader = null; }
             FlushLifesteal();
             FlushHealTransfer();
             CheckEnd();
@@ -2418,9 +2339,9 @@ namespace SteamPunkCard.Battle
             if (count > 0) Toast?.Invoke($"{def.Name} {count}장을 뽑을 패 맨 위에 넣음");
         }
 
-        /// <summary>콜스틴 우회 통신: 코스트를 0으로 만들고 n장 드로우한 뒤 코스트를 원래 값 + bonus로 되돌림.
+        /// <summary>콜스틴 우회 통신: 코스트를 0으로 만들고 n장 드로우한 뒤 코스트를 원래 값 + bonus로 되돌림 (0~3단계는 bonus가 음수, 0 아래로는 안 내려감).
         /// 코스트가 0인 동안 뽑으므로 방전 회로의 색 효과가 코스트 없이 발동. 그 사이에 얻은 코스트(노랑 효과 등)도 더해짐</summary>
-        public List<CardInstance> DrawOffTheBooks(int n, int bonus = 0)
+        public List<CardInstance> DrawOffTheBooks(int n, float bonus = 0f)
         {
             float saved = Cost;
             Cost = 0f;
@@ -2428,7 +2349,8 @@ namespace SteamPunkCard.Battle
             finally
             {
                 Cost = Math.Max(saved, Math.Min(Cost + saved, CostLimit)); // 원래 코스트는 그대로, 그 사이에 얻은 몫은 한계까지
-                if (bonus > 0) GainCost(bonus); // 되돌릴 때 더 받는 몫은 그 효과 주인(콜스틴)의 코스트 기여
+                if (bonus < 0f) Cost = Math.Max(0f, Cost + bonus);
+                else if (bonus > 0f) GainCost(bonus); // 되돌릴 때 더 받는 몫은 그 효과 주인(콜스틴)의 코스트 기여
             }
         }
 
@@ -2520,6 +2442,8 @@ namespace SteamPunkCard.Battle
                 if (src != null && DivineOf(src.Def) == DivineKind.Power) amt = (float)Math.Ceiling(amt * 1.4f);
                 amt += RecycleBonus + GraftBonus; // 나유시우스 리사이클 보너스 + 비스티 접목광
                 if (t.IsEnemy) amt *= PistonMul(); // 로제타 [최신 기관] 15단계 증기 피스톤 (적에게 주는 피해만)
+                float red = t.IsEnemy ? RedMul() : 1f; // 콜스틴 빨강 진공관: 다음 빨강 카드의 피해 (올림)
+                if (red > 1f) amt = (float)Math.Ceiling(amt * red - 0.001f);
                 // 카스틸 패시브 포신 예열 (5단계 +35%, 숙련도로 단 수 · % · 걸리는 카드가 바뀜) · 조준경 (20단계)
                 if (owner == CardLibrary.Cast) amt *= CastilDamageMul(src, t);
                 equipped = owner != null && Run.HasEquips && HasCharacter(owner); // 장비: 착용자가 살아 있을 때 그 전투원의 피해에 적용
@@ -2538,6 +2462,7 @@ namespace SteamPunkCard.Battle
                 if (corroded) amt *= BattleConfig.CorrodeDamageTaken;
                 if (type != DamageType.None && t.WeakType == type) amt *= BattleConfig.TypeWeakMul;
                 if (type != DamageType.None && t.ResistType == type && !CastilIgnoresResist(owner)) amt *= BattleConfig.TypeResistMul; // 카스틸 관통탄 (10단계): 내성 무시
+                if (t.TubeMarks.Count > 0) amt = (float)Math.Ceiling(amt * TubeVuln(t, type) - 0.001); // 콜스틴 보라 진공관: 건 상태이상이 남아 있는 동안 (올림)
             }
             bool frozen = t.Statuses.ContainsKey(Status.Freeze), shocked = t.Statuses.ContainsKey(Status.Shock);
 
@@ -2560,7 +2485,7 @@ namespace SteamPunkCard.Battle
             if (weak && cracked && type == DamageType.Blunt && t.GaugeMax > 0f)
                 PushGauge(t, BattleConfig.CrackWeakGaugeLoss);
             // 동결 상태에서 약점(참격)으로 맞으면 동결이 깨짐 (파쇄)
-            if (weak && frozen && type == DamageType.Slash) { t.Statuses.Remove(Status.Freeze); UnitNote?.Invoke(t, "파쇄"); }
+            if (weak && frozen && type == DamageType.Slash) { RemoveStatus(t, Status.Freeze); UnitNote?.Invoke(t, "파쇄"); }
             // 감전 상태에서 약점(관통)으로 맞으면 적 줄에서 바로 옆 적에게 감전이 옮음 (남은 시간 그대로)
             if (weak && shocked && type == DamageType.Pierce && t.IsEnemy && t.Statuses.TryGetValue(Status.Shock, out var shockLeft))
             {
@@ -2576,7 +2501,7 @@ namespace SteamPunkCard.Battle
             int burst = 0;
             if (weak && corroded && type == DamageType.Burn && t.Alive)
             {
-                t.Statuses.Remove(Status.Corrode);
+                RemoveStatus(t, Status.Corrode);
                 burst = Math.Max(1, (int)Math.Ceiling(t.MaxHp * BattleConfig.CorrodeBurstPct));
                 if (t.Rules != null && t.Rules.DamageTakenCut > 0f && !fixedHit) burst = BossRules.Cut(burst, t.Rules.DamageTakenCut);
                 int before = t.Hp + t.Shield;
@@ -2632,6 +2557,8 @@ namespace SteamPunkCard.Battle
             amount += RecycleBonus;
             // 마리엔 응급 준비 응급 처치 (6단계~): 아군이 받는 다음 회복 1번에 쌓아 둔 양을 더함 (치유증폭 전)
             if (!u.IsEnemy && AidPending > 0 && amount > 0) { amount += AidPending; AidPending = 0; }
+            // 콜스틴 초록 진공관 (20단계~): 아군이 받는 다음 회복 1번을 늘림 (올림). 진공관 자신의 회복과 회복 전이는 소모하지 않음
+            if (!u.IsEnemy && !transfer && !tubeHealing && GreenBoost > 0f && amount > 0) { amount += (int)Math.Ceiling(amount * GreenBoost - 0.0001f); GreenBoost = 0f; }
             // 장비 (응급 수복 키트): 착용자의 효과로 주는 회복량 증가 (올림). 회복 전이는 제외
             if (!transfer && Run.HasEquips && Src != null && HasCharacter(Src))
                 amount += (int)Math.Ceiling(amount * Run.EquipSum(Src, e => e.HealPct));
@@ -3084,6 +3011,7 @@ namespace SteamPunkCard.Battle
         /// <summary>뽑을 패(위에서부터) → (allowDiscard면) 버린 패 순서로 조건에 맞는 카드 1장을 찾아 손으로 가져옴. 드로우 취급</summary>
         public CardInstance FetchToHand(Func<CardDef, bool> match, bool allowDiscard)
         {
+            if (suppressDraws) return null; // [복사본]의 두 번째 · 세 번째 효과
             var pick = Deck.FirstOrDefault(c => match(c.Def));
             var src = DrawSource.DeckPick;
             if (pick != null) Deck.Remove(pick);
@@ -3099,6 +3027,7 @@ namespace SteamPunkCard.Battle
         /// <summary>뽑을 패에서 조건에 맞는 카드를 전부 손으로 가져옴 (1장씩 드로우 취급). 가져온 장수를 돌려줌</summary>
         public int FetchAllFromDeck(Func<CardDef, bool> match)
         {
+            if (suppressDraws) return 0;
             int n = 0;
             CardInstance pick;
             while ((pick = Deck.FirstOrDefault(c => match(c.Def))) != null)

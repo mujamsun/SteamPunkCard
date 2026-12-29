@@ -46,7 +46,6 @@ namespace SteamPunkCard.Battle.View
         RectTransform root;
         Image vignette;
         float vigAlpha, lastOverclock, lastCost;
-        int tuneFrame = -1;
 
         public static RosettaFx Create(RectTransform layer, Battle battle, System.Func<UnitView> rosetta,
             System.Func<CardInstance, CardView> viewOf, Vector2 deckPos, Vector2 costPos)
@@ -141,13 +140,12 @@ namespace SteamPunkCard.Battle.View
         /// <summary>카드를 냈거나 리더 스킬을 씀 (리더 스킬은 리더 카드로)</summary>
         public void OnCardPlayed(CardDef def)
         {
-            tuneFrame = -1;
             if (def == null || def.Owner != Who || !GameSettings.FxCards) return; // 설정 [카드 이펙트: 끔]이면 카드 이펙트 없음 (2026-12-01)
             var v = rose?.Invoke();
             if (v == null) return;
             switch (def.Id)
             {
-                case "r_tune": tuneFrame = Time.frameCount; StartCoroutine(Tune(Above(v))); break;
+                case "r_tune": StartCoroutine(Tune(Above(v))); break;
                 // b.Cost = 카드 값을 내고 난 뒤 · 회복하기 전 (Battle.Play: CardPlayed가 OnPlay보다 먼저) → 구슬이 꽂힐 "이제 찰 칸"의 시작
                 case "r_valve": StartCoroutine(Valve(Above(v), b.IsEpiphany(def) ? 3 : 2, b.Cost)); break;
                 case "r_update": StartCoroutine(EngineUpdate(Above(v) + new Vector2(0, 10))); break;
@@ -163,8 +161,8 @@ namespace SteamPunkCard.Battle.View
         {
             if (!GameSettings.FxCards) return;
             if (src == DrawSource.Natural) { PassiveRing(); return; }
-            // 압력 조절은 CardPlayed 바로 뒤 같은 프레임에 뽑음 (다른 카드를 내면 tuneFrame이 풀림)
-            if (tuneFrame == Time.frameCount && v != null) StartCoroutine(SteamOnCard(c, v));
+            // 압력 조절이 카드 효과로 뽑은 카드만 (그 뒤의 특성 드로우는 코스트가 그대로라 김이 없음)
+            if (b.TuneDrawing && v != null) StartCoroutine(SteamOnCard(c, v));
         }
 
         void Update()

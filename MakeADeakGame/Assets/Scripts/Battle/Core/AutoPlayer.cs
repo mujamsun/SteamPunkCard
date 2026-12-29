@@ -62,7 +62,7 @@ namespace SteamPunkCard.Battle
         public static CardInstance PickDiscard(Battle b) =>
             b.Hand.FirstOrDefault(c => c.Def.IsCurse)
             ?? b.Hand.FirstOrDefault(c => c.Def.OnDiscard != null)
-            ?? b.Hand.OrderBy(c => b.EffectiveCost(c)).FirstOrDefault();
+            ?? b.Hand.OrderBy(c => b.PayCost(c)).FirstOrDefault();
 
         static CardInstance Find(Battle b, string id) => b.Hand.FirstOrDefault(c => c.Def.Id == id && b.CanPlay(c));
 
@@ -167,12 +167,12 @@ namespace SteamPunkCard.Battle
         }
 
         /// <summary>난망질 직전에 쓸 설상가상. 첫 대상에게 균열이 없고, 쓰고 나서도 난망질에 낼 코스트(keepCost)가 남을 때만</summary>
-        static CardInstance CrackBeforeHammer(Battle b, int keepCost)
+        static CardInstance CrackBeforeHammer(Battle b, float keepCost)
         {
             var low = b.LowestHpEnemy();
             if (low == null || low.Statuses.ContainsKey(Status.Crack)) return null;
             var crack = Find(b, "b_crack");
-            return crack != null && b.Cost - b.EffectiveCost(crack) >= keepCost ? crack : null;
+            return crack != null && b.Cost - b.PayCost(crack) >= keepCost ? crack : null;
         }
 
         // ───────── 카드 고르기 ─────────
@@ -252,7 +252,7 @@ namespace SteamPunkCard.Battle
             bool hammerArmed = HammerArmed(b);
             if (hammerArmed)
             {
-                var crack = CrackBeforeHammer(b, b.EffectiveCost(hammerInHand));
+                var crack = CrackBeforeHammer(b, b.PayCost(hammerInHand));
                 if (crack != null) return crack;
                 if (b.CanPlay(hammerInHand)) return hammerInHand;
             }
@@ -264,7 +264,7 @@ namespace SteamPunkCard.Battle
                 if (eq != null)
                 {
                     var prep = LucifPrep(b);
-                    if (prep != null && b.Cost - b.EffectiveCost(prep) >= b.EffectiveCost(eq)) return prep;
+                    if (prep != null && b.Cost - b.PayCost(prep) >= b.PayCost(eq)) return prep;
                     return eq;
                 }
             }
@@ -310,13 +310,13 @@ namespace SteamPunkCard.Battle
                 { var by = F("k_bypass"); if (by != null) return by; } // 리더가 아닐 때의 1코스트 필살기
                 // 대량 발주는 아군이 코스트를 쓸수록 싸지니 2 이하로 내려가면 사용. 코스트가 넉넉하면 바로
                 var order = F("k_order");
-                if (order != null && (b.EffectiveCost(order) <= 2 || b.Cost >= 10f)) return order;
+                if (order != null && (b.PayCost(order) <= 2 || b.Cost >= 10f)) return order;
             }
             if (crowded && b.Cost < 10f) { var v = F("r_valve"); if (v != null) return v; }
 
             { var joker = F("n_joker"); if (joker != null) return joker; } // 2026-11-21: 0코스트라 코스트를 모으는 중에도
             // 압력 조절: 1장 뽑고 그 카드를 공짜로 만드니 낼 수 있으면 사용 (강화되면 0코스트라 필살기 코스트를 모으는 중에도)
-            { var t = F("r_tune"); if (t != null && (!saving || b.EffectiveCost(t) == 0)) return t; }
+            { var t = F("r_tune"); if (t != null && (!saving || b.PayCost(t) == 0)) return t; }
 
             if (!saving)
             {
@@ -362,7 +362,7 @@ namespace SteamPunkCard.Battle
             if (handFull)
             {
                 var spill = b.Hand.Where(c => b.CanPlay(c) && !(c.Def.Id == "c_cannon" && b.Overcharge < 6))
-                    .OrderBy(c => b.EffectiveCost(c)).FirstOrDefault();
+                    .OrderBy(c => b.PayCost(c)).FirstOrDefault();
                 if (spill != null) return spill;
             }
             return null;

@@ -51,7 +51,7 @@ namespace SteamPunkCard.Battle
                 case Cast: return Castil();
                 case Iso: return Isoka();
                 case Beast: return Beasty();
-                case Cols: return Colstin();
+                case Cols: return Colstin(DescLevel(Cols));
                 case Luci: return Lucif();
                 case Spil: return Spildi();
                 default: return null;
@@ -375,7 +375,7 @@ namespace SteamPunkCard.Battle
                 Quote = "압력은 낮추고, 효율은 올리고. 계산은 끝났어요.",
                 Rgb = 0xE0A030, MaxHp = 190,
                 PassiveName = "증기 저장 탱크",
-                // 2026-12-05 기본덱 개편 (사용자 요청): 카드마다 있던 "1장 드로우 · 코스트 1 회복"을 전부 빼서 패시브로 옮김 (Battle.RosettaOnUse)
+                // 2026-12-05 기본덱 개편 (사용자 요청): 카드마다 있던 "1장 드로우 · 코스트 1 회복"을 전부 빼서 패시브로 옮김 (Battle.RosettaAfterUse)
                 PassiveDesc = $"자연 드로우 속도와 자연 코스트 회복 속도 +{RosettaProf.PassiveSpeed(lv) * 100f:0.##}%\n" +
                               $"로제타의 카드를 사용하면 (리더 스킬 · 뽑혀서 발동한 [최신 기관] 포함) 1장 드로우, 코스트 {N(RosettaProf.PassiveCost(lv))} 회복." +
                               (engines > 0 ? $"\n사용한 카드가 [최신 기관]이 아니면 [최신 기관] {engines}장을 덱에 넣음" : "") +
@@ -392,9 +392,10 @@ namespace SteamPunkCard.Battle
                               (RosettaProf.EnginePriority(lv) ? "\n덱에 들어갈 때 뽑을 패 위쪽 절반에 들어감" : "") +
                               (RosettaProf.EngineDirect(lv) ? "\n손패가 가득 차 있어도 뽑을 차례가 오면 발동" : "");
 
-            // 압력 조절: 패시브로 뽑은 카드를 공짜로. 강화되면 이 카드 자신도 0코스트
+            // 압력 조절: 카드 효과로 뽑은 카드를 공짜로. 강화되면 이 카드 자신도 0코스트
             // 2026-11-23 너프: 2장 → 1장 드로우, 코스트 회복 2 → 1
             // 2026-12-05: 이 카드의 1장 드로우 · 코스트 1 회복은 패시브가 대신 함 → 그 패시브 드로우로 뽑은 카드를 0코스트로
+            // 2026-12-27 (사용자): 카드 자체 1장 드로우를 다시 넣고, 그 카드만 0코스트로. 특성 드로우로 뽑은 카드는 원래 코스트
             // 2026-12-09 숙련도: 드로우 장수는 늘리지 않음 (사용자). 10단계부터 손패의 다른 카드 코스트 감소 (강화 후 같은 장수에서 -2)
             string TuneText(bool epi)
             {
@@ -403,7 +404,7 @@ namespace SteamPunkCard.Battle
                 string handText = hand <= 0 ? "" : $" 손패의 {(hand == int.MaxValue ? "모든 카드" : $"다른 카드 {hand}장 (코스트가 높은 순)")} 코스트 -{RosettaProf.TuneHandCut(epi)} (손에 있는 동안).";
                 float free = RosettaProf.TuneFreePlayRefund(lv, epi);
                 return (epi ? "이 카드의 코스트가 0이 됨. " : "") + handText.TrimStart() + (handText.Length > 0 ? " " : "") +
-                       $"이 카드를 써서 [증기 저장 탱크]로 뽑은 카드의 {drawn} (손에 있는 동안). 이미 코스트가 0인 카드는 대신 코스트 {N(RosettaProf.TuneRefund(lv, epi))} 회복." +
+                       $"1장 드로우, 이 효과로 뽑은 카드의 {drawn} (손에 있는 동안). 이미 코스트가 0인 카드는 대신 코스트 {N(RosettaProf.TuneRefund(lv, epi))} 회복." +
                        (free > 0f ? $" 이렇게 0코스트가 된 카드를 쓰면 코스트 {N(free)} 회복." : "") + Eng(RosettaProf.TuneEngines(lv, epi));
             }
             ch.Cards.Add(new CardDef
@@ -414,9 +415,8 @@ namespace SteamPunkCard.Battle
                 {
                     bool epi = b.IsEpiphany(c.Def);
                     int rl = b.RoseLevel;
-                    b.TuneCutHand(RosettaProf.TuneHandCount(rl), RosettaProf.TuneHandCut(epi), epi); // 패시브 드로우 전에: 뽑을 카드는 대상이 아님
-                    b.FreeNextRosettaDraw = true; // 카드 효과가 끝난 뒤의 패시브 드로우에 적용 (Battle.RosettaAfterUse)
-                    b.FreeNextRosettaDrawEpi = epi;
+                    b.TuneCutHand(RosettaProf.TuneHandCount(rl), RosettaProf.TuneHandCut(epi), epi); // 드로우 전에: 뽑을 카드는 대상이 아님
+                    b.TuneDraw(epi);
                     int n = RosettaProf.TuneEngines(rl, epi);
                     if (n > 0) b.AddToDeck(EngineCard, n);
                 },
@@ -822,23 +822,53 @@ namespace SteamPunkCard.Battle
 
         // ───────── 콜스틴의 파생 카드 [색 진공관] 5종 (2026-12-05) ─────────
         // 콜스틴이 자기 카드 효과로 카드를 뽑을 때마다 그 카드 색의 진공관이 덱에 들어가고 (Battle.Circuit),
-        // 진공관은 구급 캡슐처럼 뽑히면 바로 발동 → 소멸 → 1장 드로우. 효과는 개편 전 방전 회로의 색 효과 그대로 (Battle.TubeEffect)
-        static CardDef MakeTube(string id, string name, CardColor color, string effect) => new CardDef
+        // 진공관은 구급 캡슐처럼 뽑히면 바로 발동 → 소멸 → 1장 드로우. 2026-12-27 숙련도: 효과는 Battle.TubeEffect · ColstinProf, 문구는 TubeText (Colstin(lv)가 단계에 맞게 다시 씀)
+        static CardDef MakeTube(string id, string name, CardColor color) => new CardDef
         {
             Id = id, Name = name, Owner = Cols, Color = color, Cost = 0,
             IsDerivative = true, ExhaustOnPlay = true,
-            Desc = $"뽑히면 손에 들어오지 않고 바로 발동: {effect}. 소멸하고 1장 드로우",
+            Desc = TubeDesc(color, Proficiency.BaseLevel),
             OnDrawn = (b, c) => b.TubeEffect(c),
         };
 
         public static readonly CardDef[] Tubes =
         {
-            MakeTube("d_tube_red", "빨강 진공관", CardColor.Red, "무작위 적에게 관통 피해 20"),
-            MakeTube("d_tube_blue", "파랑 진공관", CardColor.Blue, "모든 아군 보호막 10"),
-            MakeTube("d_tube_green", "초록 진공관", CardColor.Green, "체력 비율이 가장 낮은 아군 25 회복"),
-            MakeTube("d_tube_yellow", "노랑 진공관", CardColor.Yellow, "코스트 1.5 회복"),
-            MakeTube("d_tube_purple", "보라 진공관", CardColor.Purple, "무작위 적 1명에게 아직 걸리지 않은 상태이상 중 무작위 2개 (5초). 모두 걸려 있으면 지속시간 갱신"),
+            MakeTube("d_tube_red", "빨강 진공관", CardColor.Red),
+            MakeTube("d_tube_blue", "파랑 진공관", CardColor.Blue),
+            MakeTube("d_tube_green", "초록 진공관", CardColor.Green),
+            MakeTube("d_tube_yellow", "노랑 진공관", CardColor.Yellow),
+            MakeTube("d_tube_purple", "보라 진공관", CardColor.Purple),
         };
+
+        static string TubeDesc(CardColor color, int lv) => $"뽑히면 손에 들어오지 않고 바로 발동: {TubeText(color, lv)} 소멸하고 1장 드로우";
+
+        /// <summary>진공관의 단계별 효과 문구 (기본 효과 + 5단계부터의 부가 효과)</summary>
+        public static string TubeText(CardColor color, int lv)
+        {
+            string Pct(float v) => ColstinProf.Pct(v);
+            bool extra = lv >= 5;
+            switch (color)
+            {
+                case CardColor.Red:
+                    return $"무작위 적에게 관통 피해 {ColstinProf.TubeRed(lv)}." +
+                           (extra ? $" 다음에 쓰는 빨강 카드의 피해 +{Pct(ColstinProf.RedBoost(lv))} (누적)." : "");
+                case CardColor.Blue:
+                    return $"모든 아군 보호막 {ColstinProf.TubeBlue(lv)}." +
+                           (extra ? $" 다음에 아군이 받는 피해 -{Pct(1f - ColstinProf.BlueMul(lv))} (누적)." : "");
+                case CardColor.Green:
+                    int n = ColstinProf.GreenTargets(lv);
+                    return (n == int.MaxValue ? "모든 아군" : n > 1 ? $"체력 비율이 낮은 아군 {n}명" : "체력 비율이 가장 낮은 아군") + $" {ColstinProf.TubeGreen(lv)} 회복." +
+                           (ColstinProf.GreenBoost(lv) > 0f ? $" 다음에 아군이 받는 회복량 +{Pct(ColstinProf.GreenBoost(lv))} (누적)." : "");
+                case CardColor.Yellow:
+                    return $"코스트 {ColstinProf.N(ColstinProf.TubeYellow(lv))} 회복." +
+                           (extra ? $" 다음에 쓰는 카드의 코스트 -{Pct(1f - ColstinProf.YellowMul(lv))} (누적)." : "");
+                default:
+                    return $"무작위 적 1명에게 아직 걸리지 않은 상태이상 중 무작위 2개 ({ColstinProf.TubePurpleSeconds(lv):0}초, 모두 걸려 있으면 지속시간 갱신)." +
+                           (ColstinProf.TubePurplePierce(lv) > 0 ? $" 관통 피해 {ColstinProf.TubePurplePierce(lv)}." : "") +
+                           (extra ? $" 그 상태이상이 남아 있는 동안 받는 피해 +{Pct(ColstinProf.PurpleVuln(lv))} (중첩)." : "") +
+                           (ColstinProf.PurpleWeakBonus(lv) > 0f ? $" 그 상태이상의 약점으로 맞으면 +{Pct(ColstinProf.PurpleWeakBonus(lv))} 더." : "");
+            }
+        }
 
         /// <summary>그 색의 진공관 (주황 · 검정은 없음 → null)</summary>
         public static CardDef Tube(CardColor color)
@@ -857,87 +887,112 @@ namespace SteamPunkCard.Battle
         public static bool IsTube(CardDef def) => def != null && System.Array.IndexOf(Tubes, def) >= 0;
 
         // ───────────────────────────── 콜스틴: 드로우 · 짤딜 · 남는 코스트를 효과로 ─────────────────────────────
-        static CharacterDef Colstin()
+        /// <summary>
+        /// 콜스틴. 2026-12-27 숙련도: 수치는 ColstinProf (단계표 Docs/Characters/Colstin_숙련도.md), 효과는 Battle (BattleColstin.cs).
+        /// 효과는 전투 중 Run의 콜스틴 단계로 계산하고, 설명 문구는 만들 때의 단계(lv, 보통 내 숙련도)로 씀
+        /// </summary>
+        static CharacterDef Colstin(int lv)
         {
+            string N(float v) => ColstinProf.N(v);
+            string Pct(float v) => ColstinProf.Pct(v);
+            int tubes = ColstinProf.CircuitTubes(lv), times = ColstinProf.DerivativeTimes(lv), per = ColstinProf.DerivativeDrawsPerTube(lv);
             var ch = new CharacterDef
             {
                 Id = Cols, Name = "콜스틴", Title = "무전 통신병 · 방전 회로", BasicCardId = "k_signal",
                 Quote = "하나만 하라고? 묻고 더블로 가!",
                 Rgb = 0xA6D93A, MaxHp = 200,
                 PassiveName = "방전 회로",
-                // 전투 중 도감 칸(폭 약 440)에 다 들어가게 짧게. 자세한 규칙은 Docs/Characters/Colstin.md
-                // 2026-12-05 기본덱 개편 (사용자 요청): 뽑는 순간 색 효과 → 그 색의 [진공관]을 덱에 넣고, 색 효과는 진공관이 뽑힐 때 발동
-                // (색 효과 수치는 진공관 카드 설명 · Battle.TubeEffect. 2026-11-20 ~ 21 너프 뒤 값 그대로: 빨강 20 · 파랑 10 · 초록 25 · 노랑 1.5 · 보라 2종)
-                PassiveDesc = "카드를 1장 뽑을 때마다 무작위 적에게 관통 피해 3 (자연 드로우 포함).\n" +
-                              "콜스틴의 카드 · 리더 스킬로 카드를 뽑으면 코스트 1을 쓰고 (코스트가 없으면 무료) 그 카드 색의 [진공관] 1장을 덱에 넣음.\n" +
-                              "그렇게 뽑은 카드가 '뽑히면 바로 발동하고 소멸하는 파생 카드'면, 진공관 대신 그 카드의 효과를 한 번 더 처리.\n" +
-                              "[진공관] (뽑히면 바로 발동 · 소멸 · 1장 드로우): 빨강 관통 피해 20 · 파랑 모든 아군 보호막 10 · 초록 회복 25 · " +
-                              "노랑 코스트 1.5 · 보라 상태이상 2종 (5초)",
+                // 전투 중 도감 칸(폭 약 440)에 다 들어가게 짧게. 진공관 수치는 진공관 카드 설명에
+                PassiveDesc = $"카드를 1장 뽑을 때마다 무작위 적에게 관통 피해 {ColstinProf.Discharge(lv)} (자연 드로우 포함)." +
+                              (tubes > 0 ? $"\n콜스틴의 카드 · 리더 스킬로 카드를 뽑으면 코스트 {ColstinProf.CircuitCost(lv)}{(tubes == 2 ? "를" : "을")} 쓰고 (모자라면 무료) 그 카드 색의 [진공관] {tubes}장을 덱에 넣음." : "") +
+                              (times > 1 ? $"\n콜스틴의 카드 효과로 뽑은 파생 카드는 효과를 {times - 1}번 더 발동 (드로우 제외)." : "") +
+                              (per > 0 ? $"\n콜스틴의 파생 카드 효과로 {per}번 드로우할 때마다 코스트 1을 쓰고, 직전에 소모된 파생 카드와 같은 색의 [진공관] 1장을 덱에 넣음." : "") +
+                              (ColstinProf.FullBand(lv) ? "\n전 대역: 자연 드로우와 다른 아군의 드로우로 뽑은 카드도 코스트 1을 쓰고 그 색의 [진공관] 1장을 덱에 넣음 (파생 카드의 드로우 제외)." : ""),
                 LeaderCooldown = 30f, LeaderReducePerDraw = 1f, // 2026-11-20 너프: 드로우 1장당 5 → 1초
                 LeaderConditionDesc = "재사용 대기시간 30초, 능력 드로우 1장마다 1초 감소",
             };
+            foreach (var t in Tubes) t.Desc = TubeDesc(t.Color, lv);
             ch.Derivatives.AddRange(Tubes);
 
+            // 신호 교신. 2026-11-20: 1 → 0코스트. 2026-11-29 사용자 요청: 강화 = 뽑은 카드를 뽑을 패 맨 위로 → 1장 드로우 (같은 카드를 두 번 뽑아 방전 회로가 두 번)
+            string SignalText(bool epi)
+            {
+                float plus = ColstinProf.SignalDischarge(lv, epi), sick = ColstinProf.SignalSickMul(lv, epi);
+                int direct = ColstinProf.SignalDirect(lv);
+                return (epi ? "1장 드로우, 뽑은 카드를 뽑을 패 맨 위에 넣음" + (ColstinProf.SignalReturnCut(lv) > 0 ? $" (그 카드의 코스트 -{ColstinProf.SignalReturnCut(lv)}, 쓸 때까지 유지)" : "") + ", 1장 드로우" : "1장 드로우") +
+                       (ColstinProf.SignalRefund(lv) > 0f ? $", 코스트 {N(ColstinProf.SignalRefund(lv))} 회복" : "") + "." +
+                       (plus > 0f ? $" 이 카드로 뽑을 때 방전 회로 피해 +{N(plus)}." : "") +
+                       (ColstinProf.SignalAll(lv) ? " 광역 송출: 그 피해를 모든 적에게" + (sick > 1f ? $", 상태이상에 걸린 적에게는 {N(sick)}배." : ".") : "") +
+                       (direct > 0 ? $" 직송: 이 카드로 넣는 [진공관]{(direct == int.MaxValue ? "을 모두" : $" {direct}장을")} 뽑을 패 맨 위에." : "") +
+                       (ColstinProf.SignalDual(lv, epi) ? " 이중 회선: 직송한 [진공관]은 무작위 다른 색의 효과도 냄." : "") +
+                       (ColstinProf.SignalLoops(lv) ? " 무한 교신: 쓰면 버린 패 대신 뽑을 패 맨 아래로 돌아감." : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                Id = "k_signal", Name = "신호 교신", Owner = Cols, Color = CardColor.Yellow, Cost = 0, Copies = 2, // 2026-11-20: 1 → 0코스트
-                // 2026-11-29 사용자 요청: 강화 2장 드로우 → 1장 드로우, 뽑은 카드를 뽑을 패 맨 위로, 1장 드로우 (같은 카드를 두 번 뽑아 방전 회로 · 색 효과가 두 번)
-                Desc = "1장 드로우", DescEpiphany = "1장 드로우, 뽑은 카드를 뽑을 패 맨 위에 넣음, 1장 드로우",
-                OnPlay = (b, c) =>
-                {
-                    var drawn = b.Draw(1);
-                    if (!b.IsEpiphany(c.Def)) return;
-                    if (drawn.Count > 0) b.ReturnToDeckTop(drawn[0]); // 전파 증폭으로 여러 장 뽑았으면 첫 장만. 손에 없으면 (합쳐짐 · 넘침) 넣지 않고 드로우만
-                    b.Draw(1);
-                },
+                Id = "k_signal", Name = "신호 교신", Owner = Cols, Color = CardColor.Yellow, Cost = ColstinProf.SignalCost(lv), Copies = 2,
+                Desc = SignalText(false), DescEpiphany = SignalText(true),
+                OnPlay = (b, c) => b.SendSignal(b.IsEpiphany(c.Def)),
             });
+
+            // 전파 증폭. 2026-11-20: 1 → 0코스트. 늘어난 드로우는 그 카드의 효과로 취급하고, 여러 번 쓰면 더해짐. 증폭은 그 카드의 첫 드로우에만 붙음
+            // 나유시우스 카드는 뽑은 카드 색마다 파생 카드를 만들어서, 늘어난 드로우만큼 파생 카드도 늘어남
+            string AmpText(bool epi)
+            {
+                float sec = ColstinProf.AmpSeconds(lv), refund = ColstinProf.AmpRefund(lv, epi);
+                int put = ColstinProf.AmpTubes(lv, epi), charge = ColstinProf.AmpCharge(lv, epi), repeat = ColstinProf.AmpRepeat(lv, epi);
+                return (sec > 0f ? $"{sec:0}초 안에" : "다음에") + " 쓰는 노랑 카드(리더 스킬 포함)의 드로우 +1. 드로우가 없는 카드면 1장 드로우를 붙임." +
+                       (refund > 0f ? $" 증폭이 쓰일 때 코스트 {N(refund)} 회복." : "") +
+                       (put > 0 ? $" 무작위 색 [진공관] {put}장을 뽑을 패에 넣음." : "") +
+                       (charge > 0 ? $" 축전: 증폭이 쓰일 때까지 아군이 손에서 카드를 쓸 때마다, 증폭이 붙은 카드의 방전 회로 피해 +{charge}." : "") +
+                       (repeat > 1 ? $" {(repeat > 2 ? "트리플" : "더블")}: 증폭이 붙은 카드로 뽑은 카드는 방전 회로를 {repeat}번 일으킴" + (repeat > 2 ? " (더 넣는 [진공관]은 코스트 없음)." : ".") : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                Id = "k_amp", Name = "전파 증폭", Owner = Cols, Color = CardColor.Purple, Cost = 0, Copies = 2, // 2026-11-20: 1 → 0코스트
-                // 늘어난 드로우는 그 카드의 효과로 취급. 여러 번 쓰면 더해짐
-                // 나유시우스 카드는 뽑은 카드 색마다 파생 카드를 만들어서, 늘어난 드로우만큼 파생 카드도 늘어남:
-                // 드로우 · 셔플 · 리셔플은 1장 더 뽑고 그 색의 파생 카드도 1장 더, 조커는 1장 더 가져오고 가져온 카드마다 파생 카드 1장 (2026-11-20 나유시우스 개편)
-                // 증폭은 그 카드의 첫 드로우에만 붙음: 리셔플에 건 증폭은 리셔플의 4장 드로우가 가져가서, 셔플이 덱으로 돌아갈 때의 드로우는 늘지 않음
-                // 2026-12-05 사용자 요청: 강화 드로우 +2 → +1 그대로, 대신 무작위 색 [진공관] 1장을 뽑을 패에 넣음
-                Desc = "다음에 쓰는 노랑 카드(리더 스킬 포함)의 드로우 +1. 드로우가 없는 카드면 1장 드로우를 붙임",
-                DescEpiphany = "다음에 쓰는 노랑 카드(리더 스킬 포함)의 드로우 +1. 드로우가 없는 카드면 1장 드로우를 붙임. 무작위 색 [진공관] 1장을 뽑을 패에 넣음",
-                OnPlay = (b, c) =>
-                {
-                    b.AddAmp(1);
-                    if (b.IsEpiphany(c.Def)) b.AddToDeck(Tubes[b.Rng.Next(Tubes.Length)], 1);
-                },
+                Id = "k_amp", Name = "전파 증폭", Owner = Cols, Color = CardColor.Purple, Cost = 0, Copies = 2,
+                Desc = AmpText(false), DescEpiphany = AmpText(true),
+                OnPlay = (b, c) => b.AmpUp(b.IsEpiphany(c.Def)),
             });
+
+            // 대량 발주. 2026-12-05 사용자 요청: 강화 = 2장 드로우 → 뽑은 2장을 뽑을 패 맨 위로 → 2장 드로우 (같은 2장을 두 번 뽑아 방전 회로가 네 번)
+            string OrderText(bool epi)
+            {
+                float cut = ColstinProf.OrderDrawCut(lv, epi);
+                int kinds = ColstinProf.OrderCopyKinds(lv), each = ColstinProf.OrderCopiesEach(lv, epi), cheap = ColstinProf.OrderCopyCut(lv, epi);
+                return (epi ? "2장 드로우, 뽑은 2장을 뽑을 패 맨 위에 넣음, 2장 드로우." : "2장 드로우.") +
+                       (cut > 0f ? $" 다음 자연 드로우까지 남은 시간 -{Pct(cut)}." : "") +
+                       (kinds > 0 ? $" 뽑은 카드 {(kinds == int.MaxValue ? "모두" : ColstinProf.OrderCopiesDearest(lv) ? "중 가장 비싼 1장" : "중 무작위 1장")}의 [복사본]을 " +
+                                    (kinds == int.MaxValue ? $"{each}장씩" : "1장") + " 덱에 넣음" +
+                                    (cheap > 0 ? $" (복사본의 코스트 -{cheap})." : ".") +
+                                    " 복사본은 쓰면 소멸하는 콜스틴의 파생 카드 (필살기 · 콜스틴 카드 · 파생 카드는 복사하지 않음)." : "") +
+                       (ColstinProf.OrderStays(lv) ? " 상시 발주: 쓰면 버린 패 대신 손패로 돌아옴 (할인은 초기화)." : "") +
+                       "\n손에 있는 동안: 아군이 코스트를 쓸 때마다 이 카드의 코스트 -1" +
+                       (ColstinProf.OrderNegative(lv, epi) ? ". 0 아래로도 내려가고, 0 아래로 깎인 만큼 쓸 때 코스트 회복" : "");
+            }
             ch.Cards.Add(new CardDef
             {
-                Id = "k_order", Name = "대량 발주", Owner = Cols, Color = CardColor.Yellow, Cost = 5, Copies = 1,
+                Id = "k_order", Name = "대량 발주", Owner = Cols, Color = CardColor.Yellow, Cost = ColstinProf.OrderCost(lv), Copies = 1,
                 DiscountOnCostSpent = true,
-                // 2026-11-20: 3 / 5장 → 2 / 3장
-                // 2026-12-02 사용자 요청: 강화 3장 드로우 → 기본 카드(신호 교신)의 강화 효과와 똑같이
-                // (뽑은 카드를 뽑을 패 맨 위로 → 1장 드로우). 같은 날 이어서: 강화 후에도 기본처럼 2장 드로우는 그대로
-                // → 2장 드로우 → 처음 뽑은 카드를 맨 위로 → 1장 드로우. 손패는 강화 전과 같이 2장 늘고, 처음 뽑은 카드는 두 번 뽑혀 방전 회로 · 색 효과가 두 번
-                // 2026-12-05 사용자 요청: 강화 = 2장 드로우 → 뽑은 2장을 뽑을 패 맨 위로 → 2장 드로우 (같은 2장을 두 번 뽑아 방전 회로가 네 번)
-                Desc = "2장 드로우\n손에 있는 동안: 아군이 코스트를 쓸 때마다 이 카드의 코스트 -1",
-                DescEpiphany = "2장 드로우, 뽑은 2장을 뽑을 패 맨 위에 넣음, 2장 드로우\n손에 있는 동안: 아군이 코스트를 쓸 때마다 이 카드의 코스트 -1",
-                OnPlay = (b, c) =>
-                {
-                    var drawn = b.Draw(2);
-                    if (!b.IsEpiphany(c.Def)) return;
-                    // 이 카드가 뽑은 2장만 (전파 증폭으로 더 뽑은 카드는 손에 남음). 나중에 뽑은 카드부터 넣어서 다시 뽑는 순서가 처음과 같게.
-                    // 손에 없는 카드(합쳐짐 · 넘침 · 뽑히자마자 발동)는 넣지 않고 드로우만
-                    for (int i = System.Math.Min(2, drawn.Count) - 1; i >= 0; i--) b.ReturnToDeckTop(drawn[i]);
-                    b.Draw(2);
-                },
+                Desc = OrderText(false), DescEpiphany = OrderText(true),
+                OnPlay = (b, c) => b.PlaceOrder(b.IsEpiphany(c.Def)),
             });
+
+            float back = ColstinProf.BypassReturn(lv), jam = ColstinProf.BypassJam(lv);
+            int instant = ColstinProf.BypassInstant(lv);
             ch.LeaderCard = new CardDef
             {
-                Id = "k_bypass", Name = "우회 통신", Owner = Cols, Color = CardColor.Yellow, Cost = 0, Copies = 1, // 2026-11-20: 1 → 0코스트
+                Id = "k_bypass", Name = "우회 통신", Owner = Cols, Color = CardColor.Yellow, Cost = 0, Copies = 1, // 2026-11-20: 1 → 0코스트, 4장 → 2장
                 IsLeaderCard = true,
-                Desc = "코스트를 0으로 만들고 2장 드로우한 뒤, 코스트를 원래 값으로 되돌림 (방전 회로의 [진공관]이 코스트 없이 덱에 들어감)",
-                OnPlay = (b, c) => b.DrawOffTheBooks(2), // 2026-11-20: 4장 → 2장. 되돌릴 때 +2 → +0 (너프)
+                Desc = "코스트를 0으로 만들고 2장 드로우한 뒤, 코스트를 " + (back == 0f ? "원래 값으로 되돌림" : $"원래 값보다 {N(System.Math.Abs(back))} {(back > 0f ? "많게" : "적게")} 되돌림") +
+                       (tubes > 0 ? " (방전 회로의 [진공관]이 코스트 없이 덱에 들어감)." : ".") +
+                       (ColstinProf.BypassAll(lv) ? " 전면 송신: 이번에 넣는 [진공관]이 모두 바로 발동하고, 덱에도 그대로 들어감."
+                           : instant > 0 ? $" 즉시 송신: 이번에 넣는 [진공관] 중 {instant}장은 덱 대신 바로 발동 (대신 드로우 없음)." : "") +
+                       (jam > 0f ? $" 전파 방해: 이번에 뽑은 카드 1장마다 무작위 적의 행동 게이지 -{Pct(jam)}." : ""),
+                OnPlay = (b, c) => b.Bypass(),
             };
             ch.Cards.Add(ch.LeaderCard);
             return ch;
         }
+
 
         // ───────────────────────────── 이소카: 지속 회복 · 전투 불능 방지 ─────────────────────────────
         public const string ChainId = "s_chain";
