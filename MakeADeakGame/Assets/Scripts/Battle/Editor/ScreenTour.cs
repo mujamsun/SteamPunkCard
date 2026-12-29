@@ -233,7 +233,8 @@ namespace SteamPunkCard.Battle.EditorTools
             yield return Page("char_prof_tab", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Rose, MainMenuView.ProficiencyTab)); // 단계 줄을 뺀 [숙련도] 탭
             yield return Page("char_prof_click", MainMenuView.Page.Characters, () => m.ShowCharacterTab(CardLibrary.Cast, MainMenuView.ProficiencyTab), () => { if (Click("Milestone_25")) Click("숙련도 트리"); }); // 탭에서 고른 단계 그대로 버튼으로 들어가지는지
             yield return Page("char_prof_face", MainMenuView.Page.Characters, () => Click("숙련도 트리"), () => Click("ProfFace_" + CardLibrary.Mari)); // 트리 화면에서 전투원 바꾸기
-            yield return Page("char_prof_none", MainMenuView.Page.Characters, () => m.ShowProficiency(CardLibrary.Cast));
+            yield return Page("char_prof_cols", MainMenuView.Page.Characters, () => m.ShowProficiency(CardLibrary.Cols, 10)); // 파생 카드가 가장 많은 전투원 (진공관 다섯 색)
+            yield return Page("char_prof_none", MainMenuView.Page.Characters, () => m.ShowProficiency(CardLibrary.Iso)); // 단계표가 아직 없는 전투원
             yield return Page("equip", MainMenuView.Page.Equipment);
             yield return Page("equip_engine", MainMenuView.Page.Equipment, () => Click("기관 2"));
             yield return Page("equip_attack", MainMenuView.Page.Equipment, () => Click("공격 1"));
@@ -640,6 +641,17 @@ namespace SteamPunkCard.Battle.EditorTools
                 }
                 upCard.HandCostMod -= 2;
                 if (downCard != null) downCard.HandCostMod += 1;
+            }
+            // 2026-12-29: 콜스틴 숙련도 표시: 진공관 상태 아이콘 · 노랑 할인의 소수 코스트 · 손패의 [복사본] · 적의 '받는 피해' 표시. 점검용 전투라 진공관 상태만 되돌림
+            if (WantShot("battle", "colstin"))
+            {
+                b.RedBoost = 0.4f; b.BlueMul = 0.6f; b.GreenBoost = 0.1f; b.YellowMul = 0.6f; b.AmpDraw = 1; b.AmpCharge = 6;
+                foreach (var e in b.Enemies.Where(x => x.Alive).Take(2)) { e.Statuses[Status.Shock] = 5f; e.TubeMarks.Add(new TubeMark { On = new List<Status> { Status.Shock }, Pct = 0.4f }); }
+                var src = b.Hand.FirstOrDefault(c => c.Def.CanCopy && c.Def.Cost > 0);
+                if (src != null) { b.Deck.Insert(0, new CardInstance { Uid = 990001, Def = src.Def.Copy(), Zone = Zone.Deck }); b.Draw(1); }
+                b.Cost = 9f;
+                yield return Shot("battle_colstin", 0.9f);
+                b.RedBoost = 0f; b.BlueMul = 1f; b.GreenBoost = 0f; b.YellowMul = 1f; b.AmpDraw = 0; b.AmpCharge = 0;
             }
             // 2026-12-15: 오버클럭이 걸린 동안의 화면 가장자리 열기 (모바일은 화면 양 끝까지 · 걸리는 순간 번쩍인 뒤 옅게)
             if (WantShot("battle", "overclock")) { b.OverclockTimer = 8f; yield return Shot("battle_overclock", 1.2f); b.OverclockTimer = 0f; yield return 0.5f; }
